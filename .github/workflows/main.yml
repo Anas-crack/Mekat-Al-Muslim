@@ -31,9 +31,10 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Set up Flutter (Stable)
+      - name: Set up Flutter (3.27.4)
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.27.4'
           channel: 'stable'
           cache: true
 
@@ -53,7 +54,7 @@ jobs:
           fi
 
       - name: Build Debug APK
-        run: flutter build apk --debug --android-skip-build-dependency-validation
+        run: flutter build apk --debug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
