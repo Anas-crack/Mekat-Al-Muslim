@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "611944001729",
+    "project_id": "muslim-keep-time",
+    "storage_bucket": "muslim-keep-time.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:611944001729:android:cd84b2b0ff67d874152440",
+        "android_client_info": {
+          "package_name": "com.muslimtimekeeper.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA_eU2zhTg5nCYz_TGcfnhJlI_nCbwwFyg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

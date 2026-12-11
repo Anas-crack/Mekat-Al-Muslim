@@ -1,0 +1,6873 @@
+package com.muslimtimekeeper.app.ui
+
+import android.app.AlertDialog
+import android.app.Dialog
+import android.app.TimePickerDialog
+import android.app.admin.DevicePolicyManager
+import android.app.usage.UsageStatsManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.view.animation.OvershootInterpolator
+import android.Manifest
+import android.app.NotificationManager
+import android.hardware.GeomagneticField
+import android.location.Geocoder
+import java.util.TimeZone
+import android.location.LocationManager
+import androidx.core.app.ActivityCompat
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.icu.util.IslamicCalendar
+import android.media.MediaPlayer
+import android.net.Uri
+import android.net.VpnService
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.muslimtimekeeper.app.R
+import com.muslimtimekeeper.app.core.AdhkarData
+import com.muslimtimekeeper.app.core.MuslimAiEngine
+import com.muslimtimekeeper.app.core.AppRule
+import com.muslimtimekeeper.app.core.PrayerCalculator
+import com.muslimtimekeeper.app.core.PrefsStore
+import com.muslimtimekeeper.app.core.DuaData
+import com.muslimtimekeeper.app.core.RanksManager
+import com.muslimtimekeeper.app.core.QuranData
+import com.muslimtimekeeper.app.core.ScheduleItem
+import com.muslimtimekeeper.app.core.Strings
+import com.muslimtimekeeper.app.core.UpdateManager
+import com.muslimtimekeeper.app.service.DeviceAdminProtectionReceiver
+import com.muslimtimekeeper.app.service.GuardianService
+import com.muslimtimekeeper.app.service.SafeDnsVpnService
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var store: PrefsStore
+    private var parentUnlocked = false
+    private var currentTab = 0
+    private var testPlayer: MediaPlayer? = null
+    private var prayerWaveView: AdhanWaveView? = null
+    private var tasbeehTts: TextToSpeech? = null
+    private var tasbeehSessionCount = 0
+    private var adhkarCategory = 0 // 0=Daily, 1=Morning, 2=Evening, 3=Sleep, 4=Waking
+    private var adhkarCatIdx = 0
+    private var manageSubTab = 0 // 0=Apps, 1=Data, 2=Safety
+    private var mushafDownloading = false
+    private var mushafDownloadCancelled = false
+    private var showFadlInTasbeeh = true
+    private var adhkarMenuOpen = true
+    private var adhkarFontSp = 22f
+    private var freeTasbeehSelectedIdx = 0
+    private var selectedDuaWirdIdx = -1
+    private var selectedDuaItemIdx = 0
+    private var devPreviewLevel = 0
+    private var devPreviewGmLevel = 0 // 0 = use actual user level; 1..10 = developer preview
+    private var devVersionTapCount = 0
+    private var devLastTapMs = 0L
+    private var cachedOnThisDayDate: String = ""
+    private var cachedOnThisDayText: String = ""
+
+    private fun checkAndAwardFivePrayersMission(scopeKey: String, showToast: Boolean = true) {
+        val allFiveDone = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha").all {
+            store.getPrayerTaskStatus(scopeKey, it) == "done"
+        }
+        if (allFiveDone && store.completeDailyMissionOnce("five_prayers", 5)) {
+            if (showToast) {
+                Toast.makeText(
+                    this,
+                    if (store.isArabic) "🕌 ما شاء الله! أتممت الصلوات الخمس اليوم (+5 نقاط طاعة)" else "🕌 All 5 daily prayers completed! (+5 pts)",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+    private lateinit var contentContainer: FrameLayout
+    private lateinit var navButtons: List<TextView>
+    private var liquidNavBar: LiquidGlassNavBar? = null
+    private var permissionsGateSkipped = false
+    private var waterRippleOverlay: WaterRippleOverlay? = null
+    private lateinit var lockStatusChip: TextView
+
+    private var liveTimerTv: TextView? = null
+    private var livePctTv: TextView? = null
+    private var liveBar: ProgressBar? = null
+    private var liveMosqueSky: MosqueSkyView? = null
+    private var selectedScheduleDay: Int = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+    private var selectedPrayerKey: String? = null
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val liveClockRunnable = object : Runnable {
+        override fun run() {
+            if (currentTab == 0 || currentTab == 3) updateLiveTimerUi()
+            if (currentTab == 4) updateLiveMosqueSky()
+            uiHandler.postDelayed(this, 1000L)
+        }
+    }
+
+    private val muslimAiHistory = mutableListOf<Pair<Boolean, String>>() // Pair(isUser, text)
+
+    private val googleAccountPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == RESULT_OK) {
+            val email = res.data?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME) ?: ""
+            if (email.isNotBlank()) {
+                store.googleEmail = email
+                if (store.userName.isBlank()) {
+                    store.userName = email.substringBefore("@")
+                }
+                Toast.makeText(this, if (store.isArabic) "✅ تم تسجيل الدخول بحساب جوجل: $email" else "✅ Signed in: $email", Toast.LENGTH_LONG).show()
+                buildShell()
+                renderTab(currentTab)
+            }
+        }
+    }
+
+    private fun launchGoogleAccountSignIn() {
+        try {
+            val intent = android.accounts.AccountManager.newChooseAccountIntent(
+                null, null, arrayOf("com.google"), null, null, null, null
+            )
+            googleAccountPickerLauncher.launch(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, if (store.isArabic) "⚠️ تعذر فتح قائمة حسابات جوجل" else "⚠️ Could not open Google account picker", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openParentRemoteDashboard() {
+        val ar = store.isArabic
+        if (store.familyCode.length < 4) {
+            store.familyCode = com.muslimtimekeeper.app.core.FamilyCloudSync.generateFamilyCode()
+        }
+        val code = store.familyCode
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 24)
+        }
+        box.addView(TextView(this).apply {
+            text = if (ar) "👨‍👩‍👦 لوحة متابعة الأبناء عن بُعد (Firebase Live)" else "👨‍👩‍👦 Remote Child Monitor (Firebase Live)"
+            textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(6))
+        })
+        box.addView(TextView(this).apply {
+            text = if (ar) "كود الربط العائلي الخاص بك:  $code\n(أدخله في هاتف ابنك من تبويب الإدارة ← الربط العائلي)" else "Your Family Pairing Code: $code"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(10))
+        })
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(420))
+        }
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val loadingTv = TextView(this).apply {
+            text = if (ar) "⏳ جاري تحميل تقارير الأبناء الحية من السحابة..." else "⏳ Loading live child reports..."
+            textSize = 13f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(20))
+        }
+        listCol.addView(loadingTv)
+        scroll.addView(listCol)
+        box.addView(scroll)
+
+        val dlg = AlertDialog.Builder(this).setView(box).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        val closeBtn = TextView(this).apply {
+            text = if (ar) "إغلاق" else "Close"; gravity = Gravity.CENTER; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#475569", "#334155", 16); setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+            setOnClickListener { dlg.dismiss() }
+        }
+        box.addView(closeBtn)
+        dlg.show()
+
+        Thread {
+            val children = com.muslimtimekeeper.app.core.FamilyCloudSync.fetchLinkedChildren(code)
+            uiHandler.post {
+                listCol.removeAllViews()
+                if (children.isEmpty()) {
+                    listCol.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "لا يوجد أبناء مربوطون بهذا الكود ($code) بعد.\nافتح التطبيق على هاتف ابنك (فئة ≤ 15 سنة) وأدخل الكود $code واضغط «مزامنة الآن»." else "No linked children yet for code $code."
+                        textSize = 13f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(dp(8), dp(24), dp(8), dp(24))
+                    })
+                    return@post
+                }
+                for (ch in children) {
+                    val cCard = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, if (ch.isBanned) "#EF4444" else "#10B981", 18)
+                        setPadding(dp(12), dp(12), dp(12), dp(14))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+                    }
+                    val agoMin = maxOf(0L, (System.currentTimeMillis() - ch.lastSeenMs) / 60_000L)
+                    cCard.addView(TextView(this@MainActivity).apply {
+                        text = "👦 ${ch.name} (${ch.age} سنة)  •  آخر تحديث منذ $agoMin د"
+                        textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399"))
+                    })
+                    val tH = ch.todayTotalMinutes / 60; val tM = ch.todayTotalMinutes % 60
+                    val wH = ch.weeklyTotalMinutes / 60; val wM = ch.weeklyTotalMinutes % 60
+                    cCard.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "⏱️ استخدام اليوم: ${tH}س ${tM}د  |  الأسبوع: ${wH}س ${wM}د" else "⏱️ Today: ${tH}h ${tM}m | Week: ${wH}h ${wM}m"
+                        textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, dp(4), 0, dp(4))
+                    })
+                    if (ch.isBanned) {
+                        cCard.addView(TextView(this@MainActivity).apply {
+                            text = if (ar) "⛔ الهاتف متبند حاليًا (متبقي ${ch.banRemainingMinutes} دقيقة)" else "⛔ Phone currently banned (${ch.banRemainingMinutes}m left)"
+                            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F87171"))
+                        })
+                    }
+                    // Prayer statuses summary
+                    val pSummary = listOf("Fajr" to "الفجر", "Dhuhr" to "الظهر", "Asr" to "العصر", "Maghrib" to "المغرب", "Isha" to "العشاء")
+                        .joinToString("  ") { (k, nm) ->
+                            val ic = when (ch.prayers[k]) { "done" -> "✅"; "excused" -> "🟡"; "missed" -> "❌"; else -> "⏳" }
+                            "$nm $ic"
+                        }
+                    cCard.addView(TextView(this@MainActivity).apply {
+                        text = pSummary; textSize = 11.5f; setTextColor(Color.parseColor("#FDE68A")); setPadding(0, dp(4), 0, dp(8))
+                    })
+
+                    // Remote Control Buttons (Unban + Add 30m)
+                    val ctrlRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) } }
+                    ctrlRow.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "🔓 فك التبنيد عن بُعد" else "🔓 Remote Unban"
+                        gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                        background = gradientBg("#059669", "#10B981", 12); setPadding(dp(10), dp(8), dp(10), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                        setOnClickListener {
+                            Thread {
+                                val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.sendRemoteCommand(code, ch.childId, "UNBAN")
+                                uiHandler.post { Toast.makeText(this@MainActivity, if (ok) "✅ تم إرسال أمر فك التبنيد لهاتف ${ch.name}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                            }.start()
+                        }
+                    })
+                    ctrlRow.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "⏱️ +30 دقيقة" else "⏱️ +30 Min"
+                        gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                        background = gradientBg("#0284C7", "#0EA5E9", 12); setPadding(dp(10), dp(8), dp(10), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        setOnClickListener {
+                            Thread {
+                                val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.sendRemoteCommand(code, ch.childId, "ADD_30_MIN")
+                                uiHandler.post { Toast.makeText(this@MainActivity, if (ok) "✅ تم إرسال +30 دقيقة لهاتف ${ch.name}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                            }.start()
+                        }
+                    })
+                    cCard.addView(ctrlRow)
+                    cCard.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "🌐 تحديد باقة الإنترنت للابن عن بُعد (MB)" else "🌐 Set Remote Internet Quota (MB)"
+                        gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                        background = gradientBg("#7C3AED", "#8B5CF6", 12); setPadding(dp(10), dp(8), dp(10), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                        setOnClickListener {
+                            val opts = arrayOf("200 MB", "500 MB", "1000 MB (1 GB)", "2000 MB (2 GB)", if (ar) "إلغاء حد الإنترنت" else "Remove Limit")
+                            val vals = intArrayOf(200, 500, 1000, 2000, 0)
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle(if (ar) "🌐 حد الإنترنت اليومي لـ ${ch.name}" else "🌐 Daily Data Quota")
+                                .setItems(opts) { _, which ->
+                                    val mb = vals[which]
+                                    Thread {
+                                        val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.sendRemoteCommand(code, ch.childId, "SET_DATA_LIMIT", minutes = mb)
+                                        uiHandler.post { Toast.makeText(this@MainActivity, if (ok) "✅ تم إرسال حد الإنترنت (${opts[which]}) لهاتف ${ch.name}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                                    }.start()
+                                }
+                                .show()
+                        }
+                    })
+
+                    // Detailed Per-App Usage Breakdown (Today & Week) with visual usage bars!
+                    cCard.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "📱 التطبيقات التي فتحها اليوم والأسبوع:" else "📱 Apps Used Today & This Week:"
+                        textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); setPadding(0, dp(2), 0, dp(4))
+                    })
+                    val maxMin = maxOf(1, ch.apps.maxOfOrNull { it.todayMinutes } ?: 1)
+                    for (ap in ch.apps.take(10)) {
+                        val aRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(3), 0, dp(3)) }
+                        val aHdr = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                        aHdr.addView(TextView(this@MainActivity).apply {
+                            text = "• ${ap.appName} — اليوم: ${ap.todayMinutes} د | الأسبوع: ${ap.weeklyMinutes} د"
+                            textSize = 11.5f; setTextColor(textPrimary())
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        })
+                        aHdr.addView(TextView(this@MainActivity).apply {
+                            text = if (ar) "🚫 قفل/تقييد" else "🚫 Block"
+                            textSize = 10.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                            background = gradientBg("#DC2626", "#EF4444", 10); setPadding(dp(8), dp(4), dp(8), dp(4))
+                            setOnClickListener {
+                                val opts = arrayOf(if (ar) "🚫 حظر كامل اليوم" else "🚫 Block All Day", "⏱️ 15 دقيقة", "⏱️ 30 دقيقة", "⏱️ 60 دقيقة")
+                                val minsArr = intArrayOf(0, 15, 30, 60)
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle(if (ar) "تقييد ${ap.appName} على هاتف ${ch.name}" else "Restrict ${ap.appName}")
+                                    .setItems(opts) { _, which ->
+                                        val lim = minsArr[which]
+                                        Thread {
+                                            val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.sendRemoteCommand(code, ch.childId, "LIMIT_APP", pkg = ap.packageName, appName = ap.appName, minutes = lim)
+                                            uiHandler.post { Toast.makeText(this@MainActivity, if (ok) "✅ تم إرسال أمر تقييد ${ap.appName}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                                        }.start()
+                                    }
+                                    .show()
+                            }
+                        })
+                        aRow.addView(aHdr)
+                        aRow.addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                            max = maxMin; progress = ap.todayMinutes
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6))
+                        })
+                        cCard.addView(aRow)
+                    }
+                    listCol.addView(cCard)
+                }
+            }
+        }.start()
+    }
+
+    private val exportMtkLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) {
+            try {
+                val json = store.exportToMtkJson()
+                contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                Toast.makeText(this, if (store.isArabic) "✅ تم تصدير ملف النسخة الاحتياطية (.mtk) بنجاح!" else "✅ Backup (.mtk) exported!", Toast.LENGTH_LONG).show()
+            } catch (_: Exception) {
+                Toast.makeText(this, if (store.isArabic) "⚠️ تعذر تصدير الملف" else "⚠️ Export failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private val importMtkLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importMtkFromUri(uri)
+        }
+    }
+
+    private fun importMtkFromUri(uri: Uri) {
+        try {
+            val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.readText() ?: ""
+            if (store.importFromMtkJson(raw)) {
+                Toast.makeText(this, if (store.isArabic) "✅ تم استرجاع كل إعداداتك وجداولك بنجاح!" else "✅ All settings & schedules restored!", Toast.LENGTH_LONG).show()
+                buildShell()
+                renderTab(0)
+            } else {
+                Toast.makeText(this, if (store.isArabic) "❌ هذا الملف ليس نسخة احتياطية صالحة (.mtk)" else "❌ Invalid .mtk backup file", Toast.LENGTH_LONG).show()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, if (store.isArabic) "⚠️ تعذر قراءة ملف النسخة الاحتياطية" else "⚠️ Could not read backup file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun promptAgeAndRole() {
+        val ar = store.isArabic
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 26)
+        }
+        box.addView(TextView(this).apply {
+            text = if (ar) "👥 اختر الفئة العمرية ونوع الحساب" else "👥 Choose Age Group & Role"
+            textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
+        })
+        box.addView(TextView(this).apply {
+            text = if (ar)
+                "يتم ضبط خصائص التطبيق تلقائيًا حسب العمر:\n• حتى 15 سنة (طفل/طالب): يشمل المراقبة والمؤقتات وحماية الويب والتبنيد.\n• 16 سنة فأكثر (والد/كبير): واجهة عبادة وتنظيم بدون قيود المراقبة."
+            else
+                "App features adapt to your age:\n• Up to 15 (Child/Student): Full timers, Safe DNS & limits.\n• 16+ (Parent/Adult): Clean worship & schedule experience."
+            textSize = 12.5f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(14))
+        })
+        val ageInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            if (store.userAge > 0) setText(store.userAge.toString())
+            hint = if (ar) "اكتب عمرك بالأرقام (مثال: 15 أو 35)" else "Enter your age (e.g. 15 or 35)"
+            setTextColor(textPrimary()); setHintTextColor(textMuted())
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+        }
+        box.addView(ageInput)
+
+        val dlg = AlertDialog.Builder(this).setView(box).setCancelable(false).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        box.addView(TextView(this).apply {
+            text = if (ar) "👦 فئة الأطفال / الطلاب (حتى 15 سنة — وضع المراقبة)" else "👦 Child / Student (Up to 15 — Monitored)"
+            gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0284C7", "#0EA5E9", 16)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            setOnClickListener {
+                val ageVal = ageInput.text.toString().toIntOrNull()?.coerceIn(5, 15) ?: 15
+                store.userAge = ageVal
+                store.userRole = "child"
+                dlg.dismiss()
+                buildShell()
+                renderTab(0)
+            }
+        })
+        box.addView(TextView(this).apply {
+            text = if (ar) "👨‍👩‍👦 فئة الوالد / الكبار (16 سنة فأكثر — وضع التحكم)" else "👨‍👩‍👦 Parent / Adult (16+ — Control Mode)"
+            gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 16)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener {
+                val ageVal = ageInput.text.toString().toIntOrNull()?.coerceAtLeast(16) ?: 18
+                store.userAge = ageVal
+                store.userRole = "parent"
+                store.dailyTimerEnabled = false
+                store.bedtimeEnabled = false
+                store.webSafetyEnabled = false
+                dlg.dismiss()
+                buildShell()
+                renderTab(0)
+            }
+        })
+        dlg.show()
+    }
+
+    private val avatarPickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openInputStream(uri)?.use { inp ->
+                    val raw = android.graphics.BitmapFactory.decodeStream(inp)
+                    if (raw != null) {
+                        val size = minOf(raw.width, raw.height)
+                        val sq = android.graphics.Bitmap.createBitmap(raw, (raw.width - size) / 2, (raw.height - size) / 2, size, size)
+                        val scaled = android.graphics.Bitmap.createScaledBitmap(sq, 256, 256, true)
+                        val outFile = java.io.File(filesDir, "user_avatar.jpg")
+                        java.io.FileOutputStream(outFile).use { fos ->
+                            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, fos)
+                        }
+                        store.userAvatarPath = outFile.absolutePath
+                        Toast.makeText(this, if (store.isArabic) "✅ تم حفظ صورتك الشخصية!" else "✅ Profile photo saved!", Toast.LENGTH_SHORT).show()
+                        buildShell()
+                        renderTab(currentTab)
+                    }
+                }
+            } catch (_: Exception) {
+                Toast.makeText(this, if (store.isArabic) "⚠️ تعذر قراءة الصورة" else "⚠️ Could not load image", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun loadUserAvatarBitmap(): android.graphics.Bitmap? {
+        val p = store.userAvatarPath
+        if (p.isBlank()) return null
+        val f = java.io.File(p)
+        if (!f.exists()) return null
+        return try {
+            val bmp = android.graphics.BitmapFactory.decodeFile(f.absolutePath)
+            if (bmp != null) NeonGlassStyle.makeCircularBitmap(bmp) else null
+        } catch (_: Exception) { null }
+    }
+
+    private fun makeSenderAvatarView(isUser: Boolean, sizeDp: Int = 36): View {
+        val sz = dp(sizeDp)
+        if (!isUser) {
+            val raw = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.muslim_ai_badge)
+            return ImageView(this).apply {
+                if (raw != null) setImageBitmap(NeonGlassStyle.makeCircularBitmap(raw))
+                else setImageResource(R.drawable.muslim_ai_logo)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = LinearLayout.LayoutParams(sz, sz)
+            }
+        }
+        val userBmp = loadUserAvatarBitmap()
+        return if (userBmp != null) {
+            ImageView(this).apply {
+                setImageBitmap(userBmp)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = LinearLayout.LayoutParams(sz, sz)
+            }
+        } else {
+            val initial = store.userName.trim().firstOrNull()?.toString() ?: "أ"
+            TextView(this).apply {
+                text = initial
+                gravity = Gravity.CENTER
+                textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#0284C7", "#10B981", sizeDp)
+                layoutParams = LinearLayout.LayoutParams(sz, sz)
+            }
+        }
+    }
+
+    private val vpnLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == RESULT_OK) {
+            startService(Intent(this, SafeDnsVpnService::class.java))
+            store.webSafetyEnabled = true
+            renderTab(currentTab)
+        }
+    }
+
+    // Translucent Glass Palette over Phone Wallpaper (Pure Native Kotlin — Zero AGSL/WebView Lag!)
+    private fun bgCanvas(): Int = when (activeSeason()) {
+        "RAMADAN" -> Color.parseColor("#D40A1124")
+        "EID" -> Color.parseColor("#AA06241C")
+        else -> Color.parseColor(if (store.isDarkMode) "#7807111F" else "#96EBF3F9")
+    }
+    private fun activeSeason(): String = PrayerCalculator.getActiveSeason(store.hijriOffsetDays, store.seasonThemeOverride)
+
+    private fun bgBar(): Int {
+        return when (activeSeason()) {
+            "RAMADAN" -> Color.parseColor("#E6091022")
+            "EID" -> Color.parseColor("#CC0B2D2A")
+            else -> Color.parseColor(if (store.isDarkMode) "#99091526" else "#B8FFFFFF")
+        }
+    }
+    private fun bgCard(): Int = when (activeSeason()) {
+        "RAMADAN" -> Color.parseColor("#C8111D35")
+        "EID" -> Color.parseColor("#990D3B2E")
+        else -> Color.parseColor(if (store.isDarkMode) "#780F2036" else "#A6FFFFFF")
+    }
+    private fun borderCol(): Int = when (activeSeason()) {
+        "RAMADAN" -> Color.parseColor("#AAD4AF37")
+        "EID" -> Color.parseColor("#10B981")
+        else -> Color.parseColor(if (store.isDarkMode) "#254668" else "#CBD5E1")
+    }
+    private fun textPrimary(): Int = Color.parseColor(if (store.isDarkMode) "#F8FAFC" else "#0F172A")
+    private fun textMuted(): Int = Color.parseColor(if (store.isDarkMode) "#CBD5E1" else "#475569")
+    private fun btnNeutralBg(): String = if (store.isDarkMode) "#1E293B" else "#E2E8F0"
+    private fun btnNeutralFg(): String = if (store.isDarkMode) "#F8FAFC" else "#0F172A"
+    private fun accentCol(): Int {
+        return when (activeSeason()) {
+            "RAMADAN" -> Color.parseColor("#F5D061")
+            "EID" -> Color.parseColor("#34D399")
+            else -> Color.parseColor(if (store.isDarkMode) "#38BDF8" else "#0284C7")
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Performance fix (v4.2.2): Removed full-screen FLAG_BLUR_BEHIND (55px per-frame blur) to achieve buttery 60fps scrolling!
+        store = PrefsStore(this)
+        uiHandler.post { try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { } }
+        buildShell()
+        renderTab(0)
+        intent?.data?.let { dataUri ->
+            if (dataUri.toString().endsWith(".mtk", ignoreCase = true) || intent.action == Intent.ACTION_VIEW) {
+                importMtkFromUri(dataUri)
+            }
+        }
+        uiHandler.post(liveClockRunnable)
+        // Sync global seasonal theme (Ramadan / Eid / Normal) controlled by Developer Mode via Firebase
+        Thread {
+            val remoteSeason = com.muslimtimekeeper.app.core.FamilyCloudSync.fetchGlobalSeason()
+            if (remoteSeason != null && remoteSeason != store.seasonThemeOverride) {
+                store.seasonThemeOverride = remoteSeason
+                uiHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        buildShell()
+                        renderTab(currentTab)
+                    }
+                }
+            }
+        }.start()
+        when {
+            !store.termsAccepted -> uiHandler.postDelayed({ showPrivacyTermsDialog() }, 250L)
+            !store.onboardingDemoDone -> uiHandler.postDelayed({ showAppDemoDialog(afterDemoContinueSetup = true) }, 250L)
+            !store.languageChosen -> uiHandler.postDelayed({ showLanguagePickerDialog(true) }, 300L)
+            else -> {
+                if (store.userName.isBlank()) promptUserName()
+                else if (store.userRole.isBlank()) uiHandler.postDelayed({ promptAgeAndRole() }, 350L)
+                if (store.autoLocationEnabled) detectLocationAndCityAsync(silent = true)
+            }
+        }
+    }
+
+    private var autoUpdateCheckedOnce = false
+
+    private fun vibrateDhikr(completed: Boolean) {
+        try {
+            val vib: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vib == null || !vib.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (completed) {
+                    // Distinct double-pulse vibration whenever any Dhikr finishes (even target == 1)
+                    vib.vibrate(VibrationEffect.createWaveform(longArrayOf(0L, 120L, 65L, 150L), -1))
+                } else {
+                    vib.vibrate(VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE))
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                if (completed) vib.vibrate(longArrayOf(0L, 120L, 65L, 150L), -1)
+                else vib.vibrate(18L)
+            }
+        } catch (_: Exception) { }
+    }
+
+    private var updateInProgress = false
+
+    private fun showLoadingSpinnerDialog(message: String): AlertDialog {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(20))
+            background = solidBg(if (store.isDarkMode) "#0F172A" else "#FFFFFF", 18, "#38BDF8")
+        }
+        box.addView(ProgressBar(this).apply {
+            isIndeterminate = true
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(14) }
+        })
+        box.addView(TextView(this).apply {
+            text = message
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(textPrimary())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val dlg = AlertDialog.Builder(this).setView(box).setCancelable(false).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dlg.show()
+        return dlg
+    }
+
+    private fun launchApkUpdate(apkUrl: String) {
+        if (updateInProgress) return
+        val ar = store.isArabic
+        if (UpdateManager.needsInstallPermission(this)) {
+            Toast.makeText(
+                this,
+                if (ar) "يرجى تفعيل إذن (تثبيت التطبيقات غير المعروفة) لـ ميقات المسلم ثم الضغط على تحديث مرة أخرى"
+                else "Please allow 'Install unknown apps' for Muslim Miqat, then tap Update again",
+                Toast.LENGTH_LONG
+            ).show()
+            UpdateManager.openInstallPermissionSettings(this)
+            return
+        }
+        updateInProgress = true
+        val spinner = showLoadingSpinnerDialog(
+            if (ar) "جاري تحميل التحديث الآن، يرجى الانتظار..." else "Downloading update, please wait..."
+        )
+        Thread {
+            val (ok, err) = UpdateManager.downloadAndInstallApk(this, apkUrl)
+            uiHandler.post {
+                updateInProgress = false
+                try { spinner.dismiss() } catch (_: Exception) { }
+                if (!ok) {
+                    Toast.makeText(
+                        this,
+                        if (ar) "تعذر تحميل التحديث: ${err ?: "خطأ في الشبكة"}" else "Update failed: ${err ?: "Network error"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Privacy Policy & Terms and Conditions Onboarding Gate (matching User Reference Image #2).
+     */
+    private fun showPrivacyTermsDialog() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(22), dp(28), dp(22), dp(24))
+        }
+        // Top decorative soft-blue shield hero
+        val heroWrap = FrameLayout(this).apply {
+            background = gradientBg("#EEF6FC", "#E0F2FE", 28)
+            layoutParams = LinearLayout.LayoutParams(dp(168), dp(168)).apply { bottomMargin = dp(20) }
+        }
+        heroWrap.addView(ImageView(this).apply {
+            setImageResource(R.drawable.app_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(26), dp(26), dp(26), dp(26))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        })
+        root.addView(heroWrap)
+
+        root.addView(TextView(this).apply {
+            text = "الخصوصية أولاً"
+            textSize = 21f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0F172A"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(12))
+        })
+
+        val checkRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(18) }
+        }
+        val agreeBox = CheckBox(this).apply {
+            isChecked = false
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) }
+        }
+        val termsCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        termsCol.addView(TextView(this).apply {
+            text = "أوافق على الشروط والأحكام ومعالجة المعلومات على النحو المبين في سياسة الخصوصية"
+            textSize = 13f
+            setTextColor(Color.parseColor("#1E293B"))
+        })
+        val linksRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        linksRow.addView(TextView(this).apply {
+            text = "قراءة الشروط والأحكام"
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0D9488"))
+            setPadding(0, 0, dp(14), 0)
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("📜 الشروط والأحكام")
+                    .setMessage("• تطبيق ميقات المسلم مخصص لمساعدتك على المحافظة على الصلاة، الأذكار، القرآن، وتنظيم الوقت والرقابة الأبوية.\n• جميع إعداداتك وبياناتك محفوظة محلياً على جهازك، ولا يتم مزامنة تقارير الطفل إلا بموافقة الوالد عبر كود العائلة الخاص.\n• استخدامك للتطبيق يعني موافقتك على الالتزام بالاستخدام الحسن وعدم محاولة العبث بقاعدة البيانات أو التعديل غير المصرح به.")
+                    .setPositiveButton("فهمت", null).show()
+            }
+        })
+        linksRow.addView(TextView(this).apply {
+            text = "سياسة الخصوصية"
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0D9488"))
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("🔒 سياسة الخصوصية")
+                    .setMessage("• نحترم خصوصيتك بالكامل: لا نبيع بياناتك ولا نشاركها مع أي طرف ثالث أو شبكات إعلانية.\n• يُستخدم الموقع الجغرافي فقط لحساب مواقيت الصلاة واتجاه القبلة بدقة.\n• تُستخدم صلاحية بيانات الاستخدام فقط لحساب وقت تطبيقاتك وحجب التطبيقات وقت الصلاة أو عند تجاوز الحد اليومي.")
+                    .setPositiveButton("فهمت", null).show()
+            }
+        })
+        termsCol.addView(linksRow)
+        checkRow.addView(agreeBox)
+        checkRow.addView(termsCol)
+        root.addView(checkRow)
+
+        val nextBtn = Button(this).apply {
+            text = "التالي"
+            textSize = 15.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            isAllCaps = false
+            isEnabled = false
+            alpha = 0.45f
+            background = gradientBg("#67B7DC", "#38BDF8", 28)
+            layoutParams = LinearLayout.LayoutParams(dp(210), dp(48))
+        }
+        agreeBox.setOnCheckedChangeListener { _, checked ->
+            nextBtn.isEnabled = checked
+            nextBtn.alpha = if (checked) 1f else 0.45f
+            nextBtn.background = if (checked) gradientBg("#0284C7", "#0EA5E9", 28) else gradientBg("#67B7DC", "#38BDF8", 28)
+        }
+        root.addView(nextBtn)
+
+        val dlg = AlertDialog.Builder(this).setView(root).setCancelable(false).create()
+        nextBtn.setOnClickListener {
+            store.termsAccepted = true
+            dlg.dismiss()
+            if (!store.onboardingDemoDone) {
+                showAppDemoDialog(afterDemoContinueSetup = true)
+            } else if (!store.languageChosen) {
+                showLanguagePickerDialog(true)
+            }
+        }
+        dlg.show()
+    }
+
+    /**
+     * LIVE Interactive Tab-by-Tab Guided Tour (الديمو التفاعلي الحقيقي):
+     * Actually switches the user through every real screen of the app (Home -> Adhkar -> Schedule -> Prayer -> Muslim AI -> Admin/Manage sub-tabs)
+     * with a sleek bottom floating coach-mark bar so the user sees the real live UI above!
+     */
+    private fun showAppDemoDialog(afterDemoContinueSetup: Boolean = false) {
+        val ar = store.isArabic
+        data class TourStep(
+            val tabIdx: Int,
+            val subTab: Int,
+            val icon: String,
+            val title: String,
+            val body: String,
+            val accent: String
+        )
+        val steps = listOf(
+            TourStep(
+                0, -1, "🏠",
+                if (ar) "1. الشاشة الرئيسية (كارت الوسام ثلاثي الأبعاد)" else "1. Home Screen (3D Rank Card)",
+                if (ar) "هنا ترى وسامك الحالي ودرعك ومستواك (من 1 إلى 10) ونقاط طاعتك وعدد تسبيحاتك، وتحته بطاقة الترحيب وحالة حماية التطبيقات والويب."
+                else "See your 3D Rank Shield, Level (1–10), Obedience Points, Tasbeeh count, plus your Greeting & Protection status.",
+                "#0284C7"
+            ),
+            TourStep(
+                2, -1, "📿",
+                if (ar) "2. قسم الأذكار وطاعتك والسبحة والدعاء" else "2. Adhkar, Ta'atak, Free Tasbeeh & Dua",
+                if (ar) "هنا لوحة أوسمتك ومستوياتك، وقسم «طاعتك» للمهام اليومية الثابتة، و«السبحة الحرة» بدون عدد محدد، و«الدعاء» بـ 5 أوراد يومية مع الأجر بالنشر!"
+                else "Your 10-level badges, Ta'atak daily missions, Free Prophetic Tasbeeh, 5 Daily Dua Wirds, and Share Reward!",
+                "#D97706"
+            ),
+            TourStep(
+                3, -1, "📅",
+                if (ar) "3. قسم الجدول اليومي والمهام" else "3. Daily Schedule & Tasks",
+                if (ar) "رتّب يومك ومذاكرتك وتابع صلواتك الخمس وورد الصلاة على النبي، وكل التزام حقيقي يمنحك +5 نقاط طاعة!"
+                else "Organize your daily study schedule and track your 5 daily prayers — every completed item earns +5 pts!",
+                "#059669"
+            ),
+            TourStep(
+                4, -1, "🕌",
+                if (ar) "4. قسم مواقيت الصلاة وبوصلة القبلة" else "4. Prayer Times & Qibla Compass",
+                if (ar) "مواقيت دقيقة للأذان والإقامة مع إسكات فوري بزر الصوت، وبوصلة قبلة إسلامية فائقة الدقة بتصميم فاخر."
+                else "Accurate Adhan & Iqama alerts with instant volume-key silence, plus the ornate Islamic Qibla compass.",
+                "#0EA5E9"
+            ),
+            TourStep(
+                6, -1, "🤖",
+                if (ar) "5. المساعد الذكي «مسلم AI»" else "5. Muslim AI Smart Assistant",
+                if (ar) "اسأله في أي مسألة دينية أو حديث أو تنظيم وقت — يفهم سياق محادثتك ويجيبك فوراً بوضوح!"
+                else "Ask about Islamic rulings, Hadith, or time planning — context-aware and instant!",
+                "#7C3AED"
+            ),
+            TourStep(
+                5, 0, "🛡️",
+                if (ar) "6. لوحة الإدارة: حجب التطبيقات والحدود" else "6. Admin Panel: App Blocking & Limits",
+                if (ar) "هنا تتحكم في كل تطبيق على جهازك: ضع له حداً يومياً أو احجبه وقت الصلاة أو قفله بالكامل لحماية وقتك!"
+                else "Control every app on your device: set daily time limits or lock distracting apps during prayers!",
+                "#DC2626"
+            ),
+            TourStep(
+                5, 1, "👨‍👩‍👦",
+                if (ar) "7. لوحة الإدارة: الرقابة العائلية والبيانات" else "7. Admin Panel: Cloud Family Control",
+                if (ar) "اربط جهاز الوالد بجهاز الطفل بكود عائلي آمن لمتابعة استهلاك التطبيقات يومياً، وحظر التطبيقات أو تحديد حد الإنترنت عن بُعد!"
+                else "Link Parent & Child devices with a 6-digit Family Code to view live usage, block apps, or set remote data limits!",
+                "#0284C7"
+            ),
+            TourStep(
+                5, 2, "⚙️",
+                if (ar) "8. لوحة الإدارة: الأمان والنسخ الاحتياطي والتحديث" else "8. Admin Panel: Safety, Backup & OTA",
+                if (ar) "فعّل حماية الويب الآمن (Safe DNS)، بدّل لثيم رمضان أو العيد، صدّر إعداداتك بملف .mtk، وحدّث التطبيق تلقائياً!"
+                else "Enable Safe DNS web protection, switch to Ramadan/Eid theme, export .mtk backups, and auto-update!",
+                "#059669"
+            )
+        )
+
+        var step = 0
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            background = solidBg(if (store.isDarkMode) "#F00F172A" else "#F5FFFFFF", 22, "#38BDF8")
+        }
+        val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val iconTv = TextView(this).apply { textSize = 28f; setPadding(0, 0, dp(10), 0) }
+        val headCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
+        val badgeTv = TextView(this).apply { textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8")) }
+        val titleTv = TextView(this).apply { textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()) }
+        headCol.addView(badgeTv); headCol.addView(titleTv)
+        topRow.addView(iconTv); topRow.addView(headCol)
+        card.addView(topRow)
+
+        val bodyTv = TextView(this).apply {
+            textSize = 13f; setTextColor(textMuted())
+            setPadding(0, dp(8), 0, dp(14))
+        }
+        card.addView(bodyTv)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        val prevBtn = Button(this).apply {
+            text = if (ar) "السابق" else "Prev"
+            textSize = 12.5f; isAllCaps = false
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+            setTextColor(Color.parseColor(btnNeutralFg()))
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 0.9f).apply { marginEnd = dp(6) }
+        }
+        val skipBtn = Button(this).apply {
+            text = if (ar) "إنهاء" else "Finish"
+            textSize = 12.5f; isAllCaps = false
+            background = gradientBg("#475569", "#334155", 12)
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 0.85f).apply { marginEnd = dp(6) }
+        }
+        val nextStepBtn = Button(this).apply {
+            textSize = 13f; setTypeface(null, Typeface.BOLD); isAllCaps = false; setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1.35f)
+        }
+        btnRow.addView(prevBtn); btnRow.addView(skipBtn); btnRow.addView(nextStepBtn)
+        card.addView(btnRow)
+
+        val wrap = FrameLayout(this).apply {
+            setPadding(dp(10), 0, dp(10), dp(14))
+            addView(card)
+        }
+
+        val dlg = Dialog(this)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dlg.setContentView(wrap)
+        dlg.setCancelable(!afterDemoContinueSetup)
+        dlg.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+            setGravity(Gravity.BOTTOM)
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+        }
+
+        fun bindLiveStep() {
+            val st = steps[step]
+            // LIVE navigation into the actual app screen!
+            permissionsGateSkipped = true
+            if (st.tabIdx == 2) adhkarMenuOpen = true
+            if (st.tabIdx == 5 && st.subTab >= 0) manageSubTab = st.subTab
+            renderTab(st.tabIdx)
+
+            iconTv.text = st.icon
+            badgeTv.text = if (ar) "جولة تفاعلية حية • الخطوة ${step + 1} من ${steps.size}" else "Live Interactive Tour • Step ${step + 1} of ${steps.size}"
+            titleTv.text = st.title
+            bodyTv.text = st.body
+            prevBtn.visibility = if (step > 0) View.VISIBLE else View.GONE
+            nextStepBtn.background = gradientBg(st.accent, st.accent, 12)
+            nextStepBtn.text = if (step == steps.lastIndex) (if (ar) "ابدأ الاستخدام 🚀" else "Start Now 🚀") else (if (ar) "القسم التالي ←" else "Next Section →")
+        }
+
+        fun finishTour() {
+            store.onboardingDemoDone = true
+            dlg.dismiss()
+            renderTab(0)
+            if (afterDemoContinueSetup) {
+                if (!store.languageChosen) showLanguagePickerDialog(true)
+                else {
+                    if (store.userName.isBlank()) promptUserName()
+                    else if (store.userRole.isBlank()) promptAgeAndRole()
+                    if (store.autoLocationEnabled) detectLocationAndCityAsync(silent = true)
+                }
+            }
+        }
+
+        prevBtn.setOnClickListener { if (step > 0) { step--; bindLiveStep() } }
+        skipBtn.setOnClickListener { finishTour() }
+        nextStepBtn.setOnClickListener {
+            if (step < steps.lastIndex) { step++; bindLiveStep() } else finishTour()
+        }
+        dlg.show()
+        bindLiveStep()
+    }
+
+    private fun autoCheckUpdateOnStart() {
+        if (autoUpdateCheckedOnce) return
+        autoUpdateCheckedOnce = true
+        val repo = store.updateRepo.ifBlank { "Anas-crack/Muslim-keep-time" }
+        Thread {
+            val res = UpdateManager.checkLatestReleaseDetailed(this, repo)
+            val rel = res.release ?: return@Thread
+            uiHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                val ar = store.isArabic
+                AlertDialog.Builder(this)
+                    .setTitle(if (ar) "🚀 تحديث جديد متاح (${rel.versionTag})" else "🚀 New Update Available (${rel.versionTag})")
+                    .setMessage(
+                        if (ar) "يتوفر إصدار أحدث من ميقات المسلم (${rel.versionTag}).\nهل تريد تحميله وتثبيته الآن؟"
+                        else "A newer version (${rel.versionTag}) is available.\nDownload and install now?"
+                    )
+                    .setPositiveButton(if (ar) "تحديث الآن" else "Update Now") { _, _ ->
+                        launchApkUpdate(rel.apkDownloadUrl)
+                    }
+                    .setNegativeButton(if (ar) "لاحقاً" else "Later", null)
+                    .show()
+            }
+        }.start()
+    }
+
+    private fun promptUserName() {
+        val ar = store.isArabic
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 26)
+        }
+        box.addView(TextView(this).apply {
+            text = if (ar) "👤 ملفك الشخصي في ميقات المسلم" else "👤 Your Profile"
+            textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12))
+        })
+        val avPreview = makeSenderAvatarView(true, 68).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(68), dp(68)).apply { bottomMargin = dp(8) }
+        }
+        box.addView(avPreview)
+        val pickPhotoBtn = TextView(this).apply {
+            text = if (ar) "📷 اختيار صورة شخصية من المعرض" else "📷 Choose Profile Photo"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#0284C7", "#0EA5E9", 14)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+        }
+        box.addView(pickPhotoBtn)
+
+        val input = EditText(this).apply {
+            setText(store.userName)
+            hint = if (ar) "اكتب اسمك (مثال: أنس)" else "Enter your name (e.g. Anas)"
+            setTextColor(textPrimary()); setHintTextColor(textMuted())
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
+        }
+        box.addView(input)
+
+        val dlg = AlertDialog.Builder(this).setView(box).setCancelable(true).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        pickPhotoBtn.setOnClickListener {
+            dlg.dismiss()
+            avatarPickerLauncher.launch("image/*")
+        }
+
+        val saveBtn = TextView(this).apply {
+            text = if (ar) "💾 حفظ الاسم والصورة" else "💾 Save Profile"
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#059669", "#10B981", 16)
+            setPadding(dp(16), dp(11), dp(16), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener {
+                store.userName = input.text.toString().trim().ifEmpty { if (ar) "أنس" else "Anas" }
+                dlg.dismiss()
+                if (store.userRole.isBlank()) {
+                    promptAgeAndRole()
+                } else {
+                    buildShell()
+                    renderTab(currentTab)
+                }
+            }
+        }
+        box.addView(saveBtn)
+        dlg.show()
+    }
+
+    private fun s(key: String): String = Strings.get(store.appLanguage, key)
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun cardBg(borderHex: String? = null): GradientDrawable = GradientDrawable().apply {
+        setColor(bgCard())
+        cornerRadius = dp(20).toFloat()
+        setStroke(dp(1), if (borderHex != null) Color.parseColor(borderHex) else borderCol())
+    }
+
+    private fun showCurvedNeonDialog(
+        title: String,
+        message: String,
+        neonHex: String = "#38BDF8",
+        positiveText: String,
+        negativeText: String? = null,
+        onPositive: () -> Unit
+    ) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, neonHex, 26)
+        }
+        box.addView(TextView(this).apply {
+            text = title
+            textSize = 17f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(neonHex))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(10))
+        })
+        box.addView(TextView(this).apply {
+            text = message
+            textSize = 14f; setTextColor(textPrimary())
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+            setPadding(0, 0, 0, dp(18))
+        })
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        }
+        val dlg = AlertDialog.Builder(this).setView(box).setCancelable(negativeText != null).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        val bPos = TextView(this).apply {
+            text = positiveText; gravity = Gravity.CENTER; textSize = 13.5f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = gradientBg(neonHex, "#0284C7", 16)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+            setOnClickListener { dlg.dismiss(); onPositive() }
+        }
+        btnRow.addView(bPos)
+        if (negativeText != null) {
+            val bNeg = TextView(this).apply {
+                text = negativeText; gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD)
+                setTextColor(textPrimary())
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 16)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) }
+                setOnClickListener { dlg.dismiss() }
+            }
+            btnRow.addView(bNeg)
+        }
+        box.addView(btnRow)
+        dlg.show()
+    }
+
+    private fun activateFourHourPrayerBan(prayerLabel: String) {
+        if (store.isParentRole) return
+        val banMs = 4L * 60L * 60L * 1000L
+        store.prayerBanUntilMs = System.currentTimeMillis() + banMs
+        val reason = if (store.isArabic)
+            "⛔ تم تفعيل تبنيد الهاتف لمدة 4 ساعات بسبب التقصير في صلاة $prayerLabel.\nاستغفر الله واقضِ صلاتك وحافظ على مواقيتك."
+        else
+            "⛔ 4-Hour Phone Ban activated due to missed $prayerLabel prayer."
+        try {
+            startActivity(Intent(this, LockOverlayActivity::class.java).apply {
+                putExtra("LOCK_MODE", "PRAYER_BAN")
+                putExtra("LOCK_REASON", reason)
+                putExtra("DURATION_MS", banMs)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+        } catch (_: Exception) { }
+    }
+
+    private fun solidBg(bgHex: String, radiusDp: Int = 14, strokeHex: String? = null): GradientDrawable {
+        return GradientDrawable().apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(Color.parseColor(bgHex))
+            if (!strokeHex.isNullOrBlank()) setStroke(dp(1), Color.parseColor(strokeHex))
+        }
+    }
+
+    private fun gradientBg(c1: String, c2: String, radius: Int = 20): GradientDrawable = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.parseColor(c1), Color.parseColor(c2))
+    ).apply { cornerRadius = dp(radius).toFloat() }
+
+    private fun requireParentPin(onSuccess: () -> Unit) {
+        requireParentPinWithCancel(onCancel = null, onSuccess = onSuccess)
+    }
+
+    private fun requireParentPinWithCancel(onCancel: (() -> Unit)?, onSuccess: () -> Unit) {
+        if (parentUnlocked) { onSuccess(); return }
+        val input = EditText(this).apply {
+            hint = s("auth_msg")
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        var handled = false
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(s("auth_title"))
+            .setMessage(s("auth_msg"))
+            .setView(input)
+            .setPositiveButton(s("save")) { _, _ ->
+                handled = true
+                if (store.verifyPin(input.text.toString())) {
+                    parentUnlocked = true; updateLockChip(); onSuccess()
+                } else {
+                    Toast.makeText(this, s("wrong_pin"), Toast.LENGTH_SHORT).show()
+                    onCancel?.invoke()
+                }
+            }
+            .setNegativeButton(s("cancel")) { _, _ ->
+                handled = true
+                onCancel?.invoke()
+            }
+            .create()
+        dlg.setOnDismissListener { if (!handled) onCancel?.invoke() }
+        dlg.show()
+    }
+
+    private fun bindProtectedSwitch(sw: Switch, getVal: () -> Boolean, applyVal: (Boolean) -> Unit) {
+        sw.isChecked = getVal()
+        sw.setOnClickListener {
+            val want = sw.isChecked
+            sw.isChecked = getVal()
+            requireParentPinWithCancel(
+                onCancel = { sw.isChecked = getVal() },
+                onSuccess = {
+                    applyVal(want)
+                    sw.isChecked = getVal()
+                }
+            )
+        }
+    }
+
+    private fun updateLockChip() {
+        lockStatusChip.text = if (parentUnlocked) s("unlocked") else s("locked")
+        lockStatusChip.background = if (parentUnlocked) gradientBg("#059669", "#10B981", 12) else gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+        lockStatusChip.setTextColor(if (parentUnlocked) Color.WHITE else Color.parseColor(btnNeutralFg()))
+    }
+
+    private fun showLanguagePickerDialog(isFirstLaunch: Boolean) {
+        val labels = Strings.supportedLanguages.map { "${it.third}  ${it.second}" }.toTypedArray()
+        val builder = AlertDialog.Builder(this)
+            .setTitle("🌐 Choose Your Language / اختر لغتك")
+            .setItems(labels) { _, which ->
+                val code = Strings.supportedLanguages[which].first
+                store.appLanguage = code
+                store.languageChosen = true
+                buildShell()
+                renderTab(currentTab)
+                if (isFirstLaunch) {
+                    val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (!hasFine) {
+                        ActivityCompat.requestPermissions(
+                            this,
+                            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                            2027
+                        )
+                    }
+                    detectLocationAndCityAsync(silent = true)
+                    if (store.userName.isBlank()) promptUserName()
+                }
+            }
+        if (!isFirstLaunch) builder.setNegativeButton(s("cancel"), null)
+        builder.show()
+    }
+
+    private fun detectLocationAndCityAsync(silent: Boolean) {
+        val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) {
+            if (!silent) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    2027
+                )
+            }
+            return
+        }
+        Thread {
+            val gotGps = tryUpdateLocationFromGps()
+            if (gotGps) {
+                store.timezoneOffset = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 3_600_000.0
+                try {
+                    val geo = Geocoder(this, Locale(store.appLanguage))
+                    @Suppress("DEPRECATION")
+                    val list = geo.getFromLocation(store.latitude, store.longitude, 1)
+                    if (!list.isNullOrEmpty()) {
+                        val addr = list[0]
+                        val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: ""
+                        val country = addr.countryName ?: ""
+                        val combined = listOf(city, country).filter { it.isNotBlank() }.joinToString("، ")
+                        if (combined.isNotBlank()) store.cityName = combined
+                    }
+                } catch (_: Exception) { }
+                uiHandler.post {
+                    if (!silent) {
+                        Toast.makeText(
+                            this,
+                            if (store.isArabic) "📍 تم تحديث موقعك وتوقيت الصلاة: ${store.cityName}" else "📍 Location updated: ${store.cityName}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    if (currentTab == 4) renderTab(4)
+                }
+            } else if (!silent) {
+                uiHandler.post {
+                    Toast.makeText(
+                        this,
+                        if (store.isArabic) "تأكد من تشغيل GPS ثم حاول مجدداً أو اختر مدينتك من القائمة" else "Enable GPS and retry, or select your city below",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun skyPhaseForKey(k: String): String = when (k) {
+        "Fajr" -> "FAJR"
+        "Sunrise" -> "SUNRISE"
+        "Dhuhr" -> "DHUHR"
+        "Asr" -> "ASR"
+        "Maghrib" -> "MAGHRIB"
+        else -> "ISHA"
+    }
+
+    private fun updateLiveMosqueSky() {
+        val sky = liveMosqueSky ?: return
+        val ar = store.isArabic
+        val now = System.currentTimeMillis()
+        val selK = selectedPrayerKey
+        if (selK != null) {
+            val disp = PrayerCalculator.calculateDisplayTimes(store.latitude, store.longitude, store.timezoneOffset)
+            val targetMs = disp[selK]?.timeInMillis ?: now
+            val locName = PrayerCalculator.localizedName(selK, ar)
+            sky.skyPhase = skyPhaseForKey(selK)
+            if (targetMs >= now) {
+                sky.nextPrayerLabel = if (ar) "$locName بعد" else "$locName in"
+                sky.countdownHms = PrayerCalculator.formatCountdownHms(targetMs - now)
+            } else {
+                sky.nextPrayerLabel = if (ar) "$locName منذ" else "$locName ago"
+                sky.countdownHms = PrayerCalculator.formatCountdownHms(now - targetMs)
+            }
+        } else {
+            val nxt = PrayerCalculator.getNextPrayer(store.latitude, store.longitude, store.timezoneOffset, ar)
+            sky.skyPhase = PrayerCalculator.getCurrentSkyPhase(store.latitude, store.longitude, store.timezoneOffset)
+            sky.nextPrayerLabel = if (ar) "${nxt.first} بعد" else "${nxt.first} in"
+            sky.countdownHms = PrayerCalculator.formatCountdownHms(nxt.second - now)
+        }
+        sky.locationLabel = "📍 ${store.cityName}"
+    }
+
+    private fun openMuslimAiDialog() {
+        renderTab(6)
+    }
+
+    private fun buildMuslimAiTab(): View {
+        val ar = store.isArabic
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+
+        // Curved Dark Neon Header Card with User's Official Muslim AI Logo!
+        val hdrCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 24)
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        }
+        val logoView = ImageView(this).apply {
+            val raw = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.muslim_ai_logo)
+            if (raw != null) setImageBitmap(NeonGlassStyle.makeCircularBitmap(raw))
+            else setImageResource(R.drawable.muslim_ai_logo)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(12) }
+        }
+        val hdrText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        hdrText.addView(TextView(this).apply {
+            text = if (ar) "مسلم AI — المساعد الشرعي" else "Muslim AI — Islamic Assistant"
+            textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+        })
+        hdrText.addView(TextView(this).apply {
+            text = if (ar) "اسأل أي سؤال ديني أو تحقق من صحة حديث بالأدلة ✨" else "Ask any Islamic question or verify Hadith with evidence ✨"
+            textSize = 11.5f; setTextColor(textMuted())
+        })
+        val avatarEditBtn = makeSenderAvatarView(true, 38).apply {
+            setOnClickListener { promptUserName() }
+        }
+        hdrCard.addView(logoView); hdrCard.addView(hdrText); hdrCard.addView(avatarEditBtn)
+        root.addView(hdrCard)
+
+        // Quick question chips
+        val chipScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val quickQs = listOf(
+            "أول من أسلم من الرجال؟",
+            "أول من أسلم من النساء؟",
+            "ما حكم تأخير الصلاة؟",
+            "صحة حديث: اطلبوا العلم ولو بالصين؟"
+        )
+        chipScroll.addView(chipRow)
+        root.addView(chipScroll)
+
+        // Chat Messages Scroll Area
+        val chatScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            isVerticalScrollBarEnabled = false
+        }
+        val chatBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(4), dp(2), dp(10))
+        }
+        chatScroll.addView(chatBox)
+        root.addView(chatScroll)
+
+        fun addChatBubble(isUser: Boolean, textStr: String) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = if (isUser) Gravity.END or Gravity.TOP else Gravity.START or Gravity.TOP
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            }
+            val avatar = makeSenderAvatarView(isUser, 36).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                    marginStart = dp(6); marginEnd = dp(6); topMargin = dp(2)
+                }
+            }
+            val bubble = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = NeonGlassStyle.curvedNeonCard(
+                    this@MainActivity, store.isDarkMode,
+                    if (isUser) "#10B981" else "#38BDF8",
+                    20
+                )
+                setPadding(dp(14), dp(10), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            bubble.addView(TextView(this).apply {
+                text = if (isUser) store.userName.ifBlank { if (ar) "أنت" else "You" } else (if (ar) "مسلم AI" else "Muslim AI")
+                textSize = 11f; setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (isUser) "#34D399" else "#38BDF8"))
+                setPadding(0, 0, 0, dp(3))
+            })
+            bubble.addView(TextView(this).apply {
+                text = textStr
+                textSize = 13.5f; setTextColor(textPrimary())
+                setLineSpacing(dp(3).toFloat(), 1.0f)
+                setTextIsSelectable(true)
+            })
+            if (isUser) {
+                row.addView(bubble); row.addView(avatar)
+            } else {
+                row.addView(avatar); row.addView(bubble)
+            }
+            chatBox.addView(row)
+            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+
+        if (muslimAiHistory.isEmpty()) {
+            muslimAiHistory.add(
+                false to (if (ar)
+                    "السلام عليكم ورحمة الله وبركاته 👋\nأنا مسلم AI — اسألني أي سؤال شرعي أو تحقق من صحة أي حديث بالأدلة والمصادر الموثّقة."
+                else
+                    "Assalamu Alaikum 👋\nI am Muslim AI — ask any Islamic question or verify a Hadith with authentic references.")
+            )
+        }
+        muslimAiHistory.forEach { (isU, msg) -> addChatBubble(isU, msg) }
+
+        // Curved Floating Input Bar with Neon Rim
+        val inputBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#10B981", 24)
+            setPadding(dp(12), dp(8), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+        }
+        val inputEt = EditText(this).apply {
+            hint = if (ar) "اكتب سؤالك الشرعي أو الحديث هنا..." else "Ask your question here..."
+            setTextColor(textPrimary()); setHintTextColor(textMuted())
+            background = null; textSize = 13.5f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        }
+        val sendBtn = TextView(this).apply {
+            text = if (ar) "إرسال 🚀" else "Send 🚀"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#059669", "#10B981", 16)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+        }
+
+        fun submitQuestion(qText: String) {
+            val clean = qText.trim()
+            if (clean.length < 2) return
+            inputEt.setText("")
+            muslimAiHistory.add(true to clean)
+            addChatBubble(true, clean)
+            sendBtn.isEnabled = false
+            sendBtn.alpha = 0.6f
+
+            Thread {
+                val histSnap = muslimAiHistory.dropLast(1).toList()
+                val reply = MuslimAiEngine.answerWithHistory(clean, histSnap, ar)
+                uiHandler.post {
+                    muslimAiHistory.add(false to reply)
+                    if (currentTab == 6) {
+                        addChatBubble(false, reply)
+                        sendBtn.isEnabled = true
+                        sendBtn.alpha = 1f
+                    }
+                }
+            }.start()
+        }
+
+        sendBtn.setOnClickListener { submitQuestion(inputEt.text.toString()) }
+        quickQs.forEach { q ->
+            chipRow.addView(TextView(this).apply {
+                text = q; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 16)
+                setPadding(dp(12), dp(7), dp(12), dp(9))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
+                setOnClickListener { submitQuestion(q) }
+            })
+        }
+
+        inputBar.addView(inputEt); inputBar.addView(sendBtn)
+        root.addView(inputBar)
+        return root
+    }
+
+    private fun legacyUnusedMuslimAiDialog() {
+        val ar = store.isArabic
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+
+        // Quick suggestion chips
+        val chipsScroll = HorizontalScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val quickQs = if (ar) listOf(
+            "من أول من أسلم من النساء؟",
+            "ما صحة حديث اطلبوا العلم ولو في الصين؟",
+            "حكم صلاة الوتر",
+            "فضل الصلاة على النبي",
+            "نواقض الوضوء",
+            "النظافة من الإيمان",
+            "أدعية المذاكرة"
+        ) else listOf("Pillars of Islam", "Witr prayer", "Salawat virtue", "Wudu steps")
+
+        val chatScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(300)).apply { bottomMargin = dp(8) }
+        }
+        val chatCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        chatScroll.addView(chatCol)
+
+        fun addBubble(sender: String, body: String, isUser: Boolean) {
+            val bubble = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = if (isUser) gradientBg("#0284C7", "#0369A1", 14) else gradientBg("#1E293B", "#0F172A", 14)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                    if (isUser) marginStart = dp(28) else marginEnd = dp(18)
+                }
+            }
+            bubble.addView(TextView(this).apply {
+                text = sender; textSize = 11f; setTypeface(null, Typeface.BOLD)
+                setTextColor(if (isUser) Color.parseColor("#E0F2FE") else Color.parseColor("#34D399"))
+            })
+            bubble.addView(TextView(this).apply {
+                text = body; textSize = 13.5f; setTextColor(Color.WHITE)
+                setLineSpacing(dp(3).toFloat(), 1.12f)
+            })
+            chatCol.addView(bubble)
+            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+
+        addBubble(
+            if (ar) "🤖 مسلم AI" else "🤖 Muslim AI",
+            if (ar) "السلام عليكم! أنا «مسلم AI» — اسألني أي سؤال ديني أو تحقق من دليل وصحة الأحاديث المشهورة."
+            else "Assalamu Alaikum! I am Muslim AI. Ask me any Islamic question or verify famous Hadiths.",
+            isUser = false
+        )
+
+        val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val qInput = EditText(this).apply {
+            hint = if (ar) "اكتب سؤالك أو الحديث هنا..." else "Type your question..."
+            textSize = 13.5f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        }
+        fun sendQ(q: String) {
+            val clean = q.trim()
+            if (clean.isEmpty()) return
+            addBubble(if (ar) "👤 أنت" else "👤 You", clean, isUser = true)
+            qInput.text.clear()
+            val loadingTv = TextView(this).apply {
+                text = if (ar) "⏳ جاري البحث على الإنترنت عن الإجابة والدليل..." else "⏳ Searching online for verified answer..."
+                textSize = 13f; setTextColor(Color.parseColor("#38BDF8")); setPadding(dp(8), dp(6), dp(8), dp(6))
+            }
+            chatCol.addView(loadingTv)
+            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+            Thread {
+                val ans = MuslimAiEngine.answerOnline(clean, ar)
+                uiHandler.post {
+                    chatCol.removeView(loadingTv)
+                    addBubble(if (ar) "🤖 مسلم AI" else "🤖 Muslim AI", ans, isUser = false)
+                }
+            }.start()
+        }
+        val sendBtn = Button(this).apply {
+            text = if (ar) "إرسال" else "Ask"
+            isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40))
+            setOnClickListener { sendQ(qInput.text.toString()) }
+        }
+        inputRow.addView(qInput); inputRow.addView(sendBtn)
+
+        for (sq in quickQs) {
+            chipsRow.addView(TextView(this).apply {
+                text = sq; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#334155", "#475569", 12)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
+                setOnClickListener { sendQ(sq) }
+            })
+        }
+        chipsScroll.addView(chipsRow)
+
+        box.addView(chipsScroll)
+        box.addView(chatScroll)
+        box.addView(inputRow)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (ar) "🤖 مسلم AI — المساعد الديني والحديثي" else "🤖 Muslim AI Assistant")
+            .setView(box)
+            .setPositiveButton(if (ar) "إغلاق" else "Close", null)
+            .show()
+    }
+
+    private fun buildShell() {
+        window.decorView.layoutDirection = if (Strings.isRtl(store.appLanguage)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        window.statusBarColor = bgBar()
+        window.navigationBarColor = bgBar()
+
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bgCanvas()) }
+
+        // Top Bar: Logo + Title + Theme Toggle (🌙/☀️) + Language Toggle (EN/عربي) + Lock Chip
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(bgBar()); setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.app_logo)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) }
+        }
+        val titleBox = LinearLayout(this).apply {
+            setOnClickListener { promptUserName() }
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleBox.addView(TextView(this).apply {
+            val sNow = activeSeason()
+            text = when (sNow) {
+                "RAMADAN" -> "🏮 " + s("app_name")
+                "EID" -> "🎉 " + s("app_name")
+                else -> s("app_name")
+            }
+            textSize = 15.5f
+            setTypeface(if (sNow != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
+            setTextColor(if (sNow == "RAMADAN") Color.parseColor("#FDE68A") else if (sNow == "EID") Color.parseColor("#A7F3D0") else textPrimary())
+        })
+        titleBox.addView(TextView(this).apply {
+            text = if (store.isArabic) "أهلاً ${store.userName.ifBlank { "" }}" else "Hi ${store.userName.ifBlank { "" }}"
+            textSize = 11.5f; setTextColor(textMuted())
+        })
+
+        val themeBtn = TextView(this).apply {
+            text = if (store.isDarkMode) "☀️" else "🌙"
+            textSize = 14f; background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10); setPadding(dp(9), dp(6), dp(9), dp(6))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
+            setOnClickListener { store.isDarkMode = !store.isDarkMode; buildShell(); renderTab(currentTab) }
+        }
+
+        val langBtn = TextView(this).apply {
+            text = "🌐 " + store.appLanguage.uppercase(Locale.US)
+            textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10); setPadding(dp(8), dp(6), dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
+            setOnClickListener { showLanguagePickerDialog(false) }
+        }
+
+        lockStatusChip = TextView(this).apply {
+            textSize = 11.5f; setTypeface(null, Typeface.BOLD); setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener { if (parentUnlocked) { parentUnlocked = false; updateLockChip() } else requireParentPin { } }
+        }
+        updateLockChip()
+        topBar.addView(logo); topBar.addView(titleBox); topBar.addView(themeBtn); topBar.addView(langBtn); topBar.addView(lockStatusChip)
+
+        contentContainer = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f) }
+
+        val labels = listOf(s("tab_home"), s("tab_quran"), s("tab_tasbeeh"), s("tab_schedule"), s("tab_prayer"), s("tab_manage"), if (store.isArabic) "🤖 AI" else "🤖 AI")
+        val navBar = LiquidGlassNavBar(
+            context = this,
+            isDarkMode = store.isDarkMode,
+            isRtl = (store.appLanguage == "ar" || store.appLanguage == "ur"),
+            labels = labels,
+            seasonTheme = activeSeason(),
+            onTabSelected = { idx -> renderTab(idx) }
+        ).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)).apply {
+                marginStart = dp(12); marginEnd = dp(12); topMargin = dp(4); bottomMargin = dp(10)
+            }
+            elevation = dp(10).toFloat()
+        }
+        liquidNavBar = navBar
+        navButtons = navBar.tabViews
+
+        // Animated Rotating Crescent Ramadan Countdown Strip (opens on launch, spins & folds automatically!)
+        val arShell = store.isArabic
+        val (ramDays, ramCurDay) = PrayerCalculator.getRamadanCountdown(store.hijriOffsetDays)
+        val ramTextStr = when {
+            ramCurDay > 0 -> if (arShell) "رمضان مبارك! اليوم $ramCurDay من شهر رمضان ✨" else "Ramadan Mubarak! Day $ramCurDay ✨"
+            ramDays > 0 -> if (arShell) "باقي $ramDays يومًا على شهر رمضان المبارك ✨" else "$ramDays days remaining until Ramadan ✨"
+            else -> if (arShell) "اللهم بلغنا رمضان ✨" else "May Allah let us reach Ramadan ✨"
+        }
+        val ramBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = gradientBg("#0F2A3E", "#134E4A", 14)
+            setPadding(dp(10), dp(6), dp(12), dp(6))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(10); marginEnd = dp(10); topMargin = dp(4); bottomMargin = dp(4)
+            }
+        }
+        val crescentTv = TextView(this).apply {
+            text = "🌙"; textSize = 18f; gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(6), 0)
+        }
+        val ramMsgTv = TextView(this).apply {
+            text = ramTextStr; textSize = 12.5f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FDE68A"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val hijriQuickBtn = TextView(this).apply {
+            text = if (arShell) "🗓️ هجري" else "🗓️ Hijri"
+            textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0284C7", "#0EA5E9", 10)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            setOnClickListener { openHijriCalendarDialog() }
+        }
+        ramBar.addView(crescentTv); ramBar.addView(ramMsgTv); ramBar.addView(hijriQuickBtn)
+
+        var ramExpanded = true
+        fun toggleRamadanRibbon(expand: Boolean) {
+            ramExpanded = expand
+            ObjectAnimator.ofFloat(crescentTv, "rotation", crescentTv.rotation, crescentTv.rotation + 360f).apply {
+                duration = 650L; start()
+            }
+            if (expand) {
+                ramMsgTv.visibility = View.VISIBLE
+                hijriQuickBtn.visibility = View.VISIBLE
+                ramBar.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp(10); marginEnd = dp(10); topMargin = dp(4); bottomMargin = dp(4)
+                }
+            } else {
+                ramMsgTv.visibility = View.GONE
+                hijriQuickBtn.visibility = View.GONE
+                ramBar.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp(10); marginEnd = dp(10); topMargin = dp(4); bottomMargin = dp(4)
+                }
+            }
+        }
+        ramBar.setOnClickListener { toggleRamadanRibbon(!ramExpanded) }
+        // Spin open on launch, then auto-fold after 4.5s
+        uiHandler.postDelayed({
+            ObjectAnimator.ofFloat(crescentTv, "rotation", 0f, 360f).apply { duration = 700L; start() }
+        }, 250L)
+        uiHandler.postDelayed({
+            if (ramExpanded) toggleRamadanRibbon(false)
+        }, 4600L)
+
+        val curSeason = activeSeason()
+        if (curSeason == "RAMADAN") {
+            ramMsgTv.text = if (arShell) "🏮 رمضان كريم ومبارك — تقبل الله صيامكم وقيامكم ✨" else "🏮 Ramadan Kareem — May Allah accept your fasting ✨"
+            ramBar.background = gradientBg("#2E1065", "#78350F", 14)
+        } else if (curSeason == "EID") {
+            ramMsgTv.text = if (arShell) "🎉 عيد مبارك وسعيد — كل عام وأنتم بخير 🍪💵🌙" else "🎉 Eid Mubarak — Joy & Blessings to You 🍪💵🌙"
+            ramBar.background = gradientBg("#065F46", "#B45309", 14)
+        }
+        root.addView(topBar); root.addView(ramBar); root.addView(contentContainer); root.addView(navBar)
+
+        val masterFrame = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            waterRippleOverlay = WaterRippleOverlay(this@MainActivity).also {
+                addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+        }
+        setContentView(masterFrame)
+    }
+
+    private fun hasOverlayPerm(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+
+    private fun hasUsagePerm(): Boolean {
+        return try {
+            val appOps = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+            }
+            mode == android.app.AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) { false }
+    }
+
+    private fun hasDndPerm(): Boolean {
+        return try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.M || nm.isNotificationPolicyAccessGranted
+        } catch (_: Exception) { true }
+    }
+
+    private fun hasBatteryIgnorePerm(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) true
+            else {
+                val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                pm.isIgnoringBatteryOptimizations(packageName)
+            }
+        } catch (_: Exception) { true }
+    }
+
+    private fun areAllRequiredPermissionsGranted(): Boolean =
+        hasOverlayPerm() && hasUsagePerm() && hasDndPerm()
+
+    private fun buildPermissionsGateView(): View {
+        val ar = store.isArabic
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(28))
+        }
+
+        val hdr = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 24)
+            setPadding(dp(18), dp(18), dp(18), dp(20))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
+        }
+        hdr.addView(TextView(this).apply {
+            text = if (ar) "🛡️ لوحة تفعيل صلاحيات الحماية الإجبارية" else "🛡️ Mandatory Protection Permissions"
+            textSize = 17.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
+        })
+        hdr.addView(TextView(this).apply {
+            text = if (ar)
+                "لن يعمل التطبيق إلا بعد تفعيل جميع الصلاحيات التالية، لضمان عمل قفل الصلاة، والتبنيد، والصامت التلقائي وإلغائه، والتذكيرات بدقة 100%."
+            else
+                "Please enable all required permissions below so Prayer Lock, 4h Ban, Auto-Silent, and Reminders work reliably."
+            textSize = 13f; setTextColor(textPrimary()); gravity = Gravity.CENTER
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+        })
+        col.addView(hdr)
+
+        data class PermRow(val title: String, val desc: String, val granted: Boolean, val onGrant: () -> Unit)
+        val rows = listOf(
+            PermRow(
+                if (ar) "1. الظهور فوق التطبيقات" else "1. Display Over Other Apps",
+                if (ar) "ضروري لقفل الشاشة وقت الصلاة وتبنيد الـ 4 ساعات." else "Required for Prayer Lock & 4-Hour Ban.",
+                hasOverlayPerm()
+            ) {
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (_: Exception) { }
+            },
+            PermRow(
+                if (ar) "2. الوصول لإحصائيات الاستخدام" else "2. Usage Access",
+                if (ar) "لو ظهر «إعداد محظور»: اضغط زر (فك الحظر) أسفل ← الثلاث نقاط (⋮) ← السماح بالإعدادات المحظورة، ثم ارجع وفعّله." else "If Restricted: tap Unlock below → 3 dots (⋮) → Allow restricted settings, then enable.",
+                hasUsagePerm()
+            ) {
+                try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { }
+            },
+            PermRow(
+                if (ar) "3. صلاحية عدم الإزعاج والصامت" else "3. Do Not Disturb Access",
+                if (ar) "ضروري لكتم الهاتف وقت الإقامة وإلغاء الصامت تلقائيًا بعد الصلاة." else "Required to mute during Iqama & auto-unmute after prayer.",
+                hasDndPerm()
+            ) {
+                try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) { }
+            },
+            PermRow(
+                if (ar) "4. استثناء البطارية في الخلفية (اختياري)" else "4. Battery Optimization (Optional)",
+                if (ar) "اختياري (لا يمنع فتح التطبيق) — يُنصح بتفعيله إن أمكن لثبات التذكير." else "Optional (not required to enter) — recommended for 24/7 alerts.",
+                hasBatteryIgnorePerm()
+            ) {
+                try {
+                    val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                    startActivity(i)
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    } catch (_: Exception) { }
+                }
+            }
+        )
+
+        rows.forEach { r ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, if (r.granted) "#10B981" else "#EF4444", 20)
+                setPadding(dp(14), dp(12), dp(14), dp(14))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            }
+            card.addView(TextView(this).apply {
+                text = if (r.granted) "✅" else "❌"
+                textSize = 22f; gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) }
+            })
+            val txtCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            txtCol.addView(TextView(this).apply {
+                text = r.title; textSize = 14f; setTypeface(null, Typeface.BOLD)
+                setTextColor(if (r.granted) Color.parseColor("#10B981") else textPrimary())
+            })
+            txtCol.addView(TextView(this).apply {
+                text = r.desc; textSize = 11.5f; setTextColor(textMuted())
+            })
+            card.addView(txtCol)
+
+            if (!r.granted) {
+                card.addView(TextView(this).apply {
+                    text = if (ar) "تفعيل" else "Enable"
+                    textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                    background = gradientBg("#DC2626", "#EF4444", 14)
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) }
+                    setOnClickListener { r.onGrant() }
+                })
+            } else {
+                card.addView(TextView(this).apply {
+                    text = if (ar) "مفعّل ✓" else "Active ✓"
+                    textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                })
+            }
+            col.addView(card)
+        }
+
+        val checkBtn = TextView(this).apply {
+            text = if (ar) "🔄 التحقق من الصلاحيات والدخول للتطبيق" else "🔄 Verify Permissions & Enter App"
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#0284C7", "#10B981", 18)
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            setOnClickListener {
+                if (areAllRequiredPermissionsGranted()) {
+                    Toast.makeText(this@MainActivity, if (ar) "✅ تم تفعيل جميع الصلاحيات بنجاح!" else "✅ All permissions granted!", Toast.LENGTH_SHORT).show()
+                    renderTab(0)
+                } else {
+                    Toast.makeText(this@MainActivity, if (ar) "⚠️ يرجى تفعيل جميع الصلاحيات التي بجانبها ❌ أولًا" else "⚠️ Please enable all ❌ permissions first", Toast.LENGTH_SHORT).show()
+                    renderTab(currentTab)
+                }
+            }
+        }
+        col.addView(checkBtn)
+
+        val appInfoBtn = TextView(this).apply {
+            text = if (ar) "🔓 فك حظر الإعدادات المحظورة (معلومات التطبيق ← ⋮)" else "🔓 Unlock Restricted Settings (App Info → ⋮)"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#D97706", "#F59E0B", 16)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) { }
+            }
+        }
+        col.addView(appInfoBtn)
+
+        val guideBtn = TextView(this).apply {
+            text = if (ar) "📖 دليل فك حظر «الإعداد المقيد» على كل الهواتف (تكنو / شاومي / سامسونج...)" else "📖 How to Unlock Restricted Settings (Tecno / Xiaomi / Samsung...)"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#0284C7", "#0EA5E9", 16)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            setOnClickListener {
+                val guideMsg = if (ar)
+                    "📱 هواتف Tecno / Infinix / Itel (مثل Tecno Spark):\n" +
+                    "1. اضغط زر «افتح معلومات التطبيق الآن» بالأسفل.\n" +
+                    "2. اضغط الثلاث نقاط (⋮) في أعلى الزاوية.\n" +
+                    "3. اختر «السماح بالإعدادات المقيدة» وأكد ببصمتك أو رمز الهاتف.\n" +
+                    "4. ارجع للتطبيق واضغط «تفعيل» أمام إحصائيات الاستخدام.\n\n" +
+                    "📱 هواتف Xiaomi / Redmi / Poco:\n" +
+                    "1. افتح «معلومات التطبيق» وانزل لأسفل الصفحة (أو اضغط ⋮ بالأعلى).\n" +
+                    "2. فعّل خيار «السماح بالإعدادات المقيدة» ثم ارجع وفعّل الإذن.\n\n" +
+                    "📱 هواتف Samsung / Oppo / Realme / Vivo:\n" +
+                    "1. افتح «معلومات التطبيق» ← اضغط الثلاث نقاط (⋮) بالأعلى.\n" +
+                    "2. اختر «السماح بالإعدادات المقيدة» (Allow restricted settings) ثم ارجع وفعّل الإذن."
+                else
+                    "📱 Tecno / Infinix / Samsung / Oppo / Realme / Android 13+:\n" +
+                    "1. Tap 'Open App Info Now' below.\n" +
+                    "2. Tap the 3 dots (⋮) in the top corner.\n" +
+                    "3. Select 'Allow restricted settings' and confirm with PIN/fingerprint.\n" +
+                    "4. Return and enable Usage Access.\n\n" +
+                    "📱 Xiaomi / Redmi / Poco:\n" +
+                    "Open App Info → scroll to bottom → enable 'Allow restricted settings'."
+                showCurvedNeonDialog(
+                    title = if (ar) "📖 دليل فك حظر الإعدادات المقيدة" else "📖 Restricted Settings Guide",
+                    message = guideMsg,
+                    neonHex = "#38BDF8",
+                    positiveText = if (ar) "🔓 افتح معلومات التطبيق الآن" else "🔓 Open App Info Now",
+                    negativeText = if (ar) "إغلاق" else "Close"
+                ) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    } catch (_: Exception) { }
+                }
+            }
+        }
+        col.addView(guideBtn)
+
+        val skipBtn = TextView(this).apply {
+            text = if (ar) "⏭️ دخول للتطبيق الآن (تفعيل الباقي لاحقًا)" else "⏭️ Enter App Now (Enable Rest Later)"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textMuted()); gravity = Gravity.CENTER
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 16)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            setOnClickListener {
+                permissionsGateSkipped = true
+                renderTab(0)
+            }
+        }
+        col.addView(skipBtn)
+        scroll.addView(col)
+        return scroll
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::contentContainer.isInitialized) {
+            renderTab(currentTab)
+        }
+    }
+
+    private fun renderTab(index: Int) {
+        if (index != 4) selectedPrayerKey = null
+        currentTab = index
+        liveTimerTv = null; livePctTv = null; liveBar = null; liveMosqueSky = null
+        if (!permissionsGateSkipped && !areAllRequiredPermissionsGranted()) {
+            liquidNavBar?.visibility = View.GONE
+            contentContainer.removeAllViews()
+            contentContainer.addView(buildPermissionsGateView())
+            return
+        }
+        liquidNavBar?.visibility = View.VISIBLE
+        liquidNavBar?.selectTab(index, animate = true)
+        val pageView = when (index) {
+            0 -> buildHomeTab()
+            1 -> buildQuranTab()
+            2 -> buildTasbeehTab()
+            3 -> buildScheduleTab()
+            4 -> buildPrayerTab()
+            5 -> buildManageTab()
+            else -> buildMuslimAiTab()
+        }
+        contentContainer.removeAllViews()
+        pageView.alpha = 0f
+        contentContainer.addView(pageView)
+        pageView.animate().alpha(1f).setDuration(120L).start()
+        if (index == 0 || index == 3) updateLiveTimerUi()
+    }
+
+    private fun updateLiveTimerUi() {
+        if (!store.dailyTimerEnabled) {
+            liveTimerTv?.text = if (store.isArabic) "مغلق" else "OFF"
+            livePctTv?.text = if (store.isArabic) "مغلق" else "OFF"
+            liveBar?.progress = 0
+            return
+        }
+        val totalSec = maxOf(1, store.dailyPhoneLimitMinutes * 60)
+        val usedSec = store.phoneSecondsUsedToday.coerceAtLeast(0)
+        val remSec = maxOf(0, totalSec - usedSec)
+        val remFmt = String.format(Locale.US, "%02d:%02d:%02d", remSec / 3600, (remSec % 3600) / 60, remSec % 60)
+        val usedFmt = String.format(Locale.US, "%02d:%02d:%02d", usedSec / 3600, (usedSec % 3600) / 60, usedSec % 60)
+        liveTimerTv?.text = if (currentTab == 3) {
+            if (store.isArabic) "⏱️ المستخدم: $usedFmt  •  المتبقي: $remFmt" else "⏱️ Used: $usedFmt • Left: $remFmt"
+        } else remFmt
+        val pct = ((usedSec * 100.0) / totalSec).toInt().coerceIn(0, 100)
+        livePctTv?.text = "$pct%"
+        liveBar?.progress = pct
+    }
+
+    private fun makeCard(title: String? = null, borderHex: String? = null): LinearLayout {
+        val season = activeSeason()
+        val effectiveBorder = borderHex ?: when (season) {
+            "RAMADAN" -> "#D97706"
+            "EID" -> "#10B981"
+            else -> null
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = when (season) {
+                "RAMADAN" -> gradientBg("#CC1D1144", "#CC120B2E", 18).apply { setStroke(dp(1), Color.parseColor(effectiveBorder ?: "#D97706")) }
+                "EID" -> gradientBg("#CC0B332E", "#CC072420", 18).apply { setStroke(dp(1), Color.parseColor(effectiveBorder ?: "#F59E0B")) }
+                else -> cardBg(borderHex)
+            }
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
+            if (title != null) addView(TextView(this@MainActivity).apply {
+                text = when (season) {
+                    "RAMADAN" -> "۞ $title ۞"
+                    "EID" -> "✨ $title ✨"
+                    else -> title
+                }
+                textSize = 15f
+                setTypeface(if (season != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
+                setTextColor(accentCol())
+                setPadding(0, 0, 0, dp(10))
+            })
+        }
+    }
+
+    private fun makeBtn(label: String, c1: String, c2: String, fgHex: String = "#FFFFFF", onClick: () -> Unit): Button {
+        return Button(this).apply {
+            text = label; background = gradientBg(c1, c2, 12); setTextColor(Color.parseColor(fgHex)); isAllCaps = false; textSize = 13.5f; setTypeface(null, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(10) }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    // --- Tab 0: Emerald Hero Card (Matching User's Reference Screenshots — No Pomodoro!) ---
+    private fun buildHomeTab(): View {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(24)) }
+
+        // 0. Native 60fps Hardware-Accelerated 3D-Tilt Rank & Shield Card (Zero WebView Flicker or Scroll Tearing!)
+        run {
+            val ar3d = store.isArabic
+            val season3d = activeSeason()
+            val pts = store.obediencePoints
+            val effectiveGmPts = RanksManager.getEffectiveRamadanGmPoints(pts, store.ramadanGmPoints)
+            val showGmOnHome = (store.ramadanGmEnabled || season3d == "RAMADAN") && effectiveGmPts >= 500
+            val lvl = if (showGmOnHome) RanksManager.getCurrentRamadanGmLevel(effectiveGmPts) else RanksManager.getCurrentLevel(pts)
+            val lvlDef = if (showGmOnHome) RanksManager.ramadanGrandMasterLevels[lvl - 1] else RanksManager.getCurrentLevelDef(pts)
+            val lvlStart = if (showGmOnHome) ((lvl - 1) * RanksManager.RAMADAN_GM_POINTS_PER_LEVEL) else RanksManager.getLevelStartPoints(lvl)
+            val lvlEnd = if (showGmOnHome) (lvl * RanksManager.RAMADAN_GM_POINTS_PER_LEVEL) else RanksManager.getLevelEndPoints(lvl)
+            val nextThresh = if (showGmOnHome) {
+                RanksManager.ramadanGrandMasterLevels.flatMap { it.badges }.map { it.requiredTotal }.firstOrNull { it > effectiveGmPts } ?: 10000
+            } else RanksManager.getNextTotalThreshold(pts)
+            val activeBadge = if (showGmOnHome) RanksManager.getActiveRamadanGmBadge(effectiveGmPts) else RanksManager.getActiveBadge(pts)
+            val curMetricPts = if (showGmOnHome) effectiveGmPts else pts
+            val pct = (((curMetricPts - lvlStart).coerceAtLeast(0).toFloat() / (lvlEnd - lvlStart).coerceAtLeast(1).toFloat()) * 100f).toInt().coerceIn(4, 100)
+
+            val cardBg = when {
+                showGmOnHome || season3d == "RAMADAN" -> gradientBg("#DD0E1B31", "#DD091322", 24).apply { setStroke(dp(1), Color.parseColor("#AAD4AF37")) }
+                season3d == "EID" -> gradientBg("#064E3B", "#B45309", 22).apply { setStroke(dp(2), Color.parseColor("#FDE047")) }
+                else -> gradientBg(if (store.isDarkMode) "#0F2942" else "#0284C7", if (store.isDarkMode) "#164E63" else "#0E7490", 22).apply {
+                    setStroke(dp(1), Color.parseColor("#557DD3FC"))
+                }
+            }
+            val rank3dCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = cardBg
+                elevation = dp(8).toFloat()
+                cameraDistance = 6000f * resources.displayMetrics.density
+                setPadding(dp(15), dp(14), dp(15), dp(12))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+                setOnTouchListener { v, ev ->
+                    when (ev.action) {
+                        MotionEvent.ACTION_MOVE -> {
+                            val nx = (ev.x / v.width.coerceAtLeast(1)) - 0.5f
+                            val ny = (ev.y / v.height.coerceAtLeast(1)) - 0.5f
+                            v.rotationY = (nx * 8f).coerceIn(-6f, 6f)
+                            v.rotationX = (-ny * 8f).coerceIn(-6f, 6f)
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            v.animate().rotationX(0f).rotationY(0f).setDuration(180L).start()
+                        }
+                    }
+                    false
+                }
+            }
+
+            val topRow3d = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+            }
+            val shieldSpotFrame = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(172), dp(164)).apply { bottomMargin = dp(6) }
+            }
+            shieldSpotFrame.addView(ShieldAuraBackdrop(this).apply {
+                layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            })
+            val heroShieldIv = ImageView(this).apply {
+                setImageResource(RanksManager.getDrawableResId(this@MainActivity, activeBadge.drawableName))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = FrameLayout.LayoutParams(dp(140), dp(140), Gravity.CENTER)
+                setOnClickListener {
+                    val zoomBox = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        setPadding(dp(22), dp(22), dp(22), dp(18))
+                        background = solidBg(if (store.isDarkMode) "#0F172A" else "#FFFFFF", 22, "#F59E0B")
+                    }
+                    zoomBox.addView(ImageView(this@MainActivity).apply {
+                        setImageResource(RanksManager.getDrawableResId(this@MainActivity, activeBadge.drawableName))
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        layoutParams = LinearLayout.LayoutParams(dp(220), dp(220)).apply { bottomMargin = dp(12) }
+                    })
+                    zoomBox.addView(TextView(this@MainActivity).apply {
+                        text = if (ar3d) activeBadge.titleAr else activeBadge.titleEn
+                        textSize = 19f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
+                    })
+                    zoomBox.addView(TextView(this@MainActivity).apply {
+                        text = if (ar3d) "المستوى $lvl • ${lvlDef.nameAr}  (${activeBadge.requiredTotal} نقطة)" else "Level $lvl • ${lvlDef.nameEn} (${activeBadge.requiredTotal} pts)"
+                        textSize = 13f; setTextColor(Color.parseColor("#F59E0B")); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(6))
+                    })
+                    zoomBox.addView(TextView(this@MainActivity).apply {
+                        text = if (ar3d) activeBadge.reqAr else activeBadge.reqEn
+                        textSize = 12.5f; setTextColor(textMuted()); gravity = Gravity.CENTER
+                    })
+                    val zDlg = AlertDialog.Builder(this@MainActivity).setView(zoomBox).setPositiveButton(if (ar3d) "إغلاق" else "Close", null).create()
+                    zDlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                    zDlg.show()
+                }
+            }
+            shieldSpotFrame.addView(heroShieldIv)
+            topRow3d.addView(shieldSpotFrame)
+            val infoCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+            infoCol.addView(TextView(this).apply {
+                text = if (showGmOnHome) (if (ar3d) "🌙 ${lvlDef.nameAr}" else "🌙 ${lvlDef.nameEn}") else (if (ar3d) "المستوى $lvl • ${lvlDef.nameAr}" else "Level $lvl • ${lvlDef.nameEn}")
+                textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
+                background = solidBg("#33F59E0B", 20, "#99F59E0B")
+                setPadding(dp(10), dp(2), dp(10), dp(2))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) }
+            })
+            infoCol.addView(TextView(this).apply {
+                text = if (ar3d) activeBadge.titleAr else activeBadge.titleEn
+                textSize = 18.5f; setTypeface(null, Typeface.BOLD); setTextColor(if (store.isDarkMode) Color.WHITE else textPrimary()); gravity = Gravity.CENTER
+            })
+            val pBarBg = FrameLayout(this).apply {
+                background = solidBg("#660F172A", 10)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)).apply { topMargin = dp(6); bottomMargin = dp(4) }
+            }
+            pBarBg.addView(View(this).apply {
+                background = gradientBg("#F59E0B", "#FDE047", 10)
+                layoutParams = FrameLayout.LayoutParams((dp(210) * pct / 100).coerceAtLeast(dp(12)), FrameLayout.LayoutParams.MATCH_PARENT)
+            })
+            infoCol.addView(pBarBg)
+            infoCol.addView(TextView(this).apply {
+                text = if (showGmOnHome) {
+                    if (ar3d) "$effectiveGmPts / $nextThresh نقطة رمضانية (نهاية جراند ماستر $lvl عند $lvlEnd)" else "$effectiveGmPts / $nextThresh Ramadan pts (GM$lvl ends at $lvlEnd)"
+                } else {
+                    if (ar3d) "$pts / $nextThresh نقطة للوسام القادم (المستوى التالي عند $lvlEnd)" else "$pts / $nextThresh pts (next level at $lvlEnd)"
+                }
+                textSize = 10.5f; setTextColor(Color.parseColor("#E2E8F0"))
+            })
+            topRow3d.addView(infoCol)
+            rank3dCard.addView(topRow3d)
+
+            val kpiRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+            fun addKpi(icon: String, value: String, label: String) {
+                val box = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    background = solidBg("#440F172A", 14, "#33FFFFFF")
+                    setPadding(dp(6), dp(7), dp(6), dp(7))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                }
+                box.addView(TextView(this).apply { text = icon; textSize = 13f; gravity = Gravity.CENTER })
+                box.addView(TextView(this).apply { text = value; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A")); gravity = Gravity.CENTER })
+                box.addView(TextView(this).apply { text = label; textSize = 10.5f; setTextColor(Color.parseColor("#CBD5E1")); gravity = Gravity.CENTER })
+                kpiRow.addView(box)
+            }
+            addKpi("⭐", pts.toString(), if (ar3d) "نقاط طاعتك" else "Points")
+            addKpi("📿", store.totalTasbeehCount.toString(), if (ar3d) "التسبيحات" else "Tasbeeh")
+            addKpi(if (showGmOnHome) "👑" else "🏆", if (showGmOnHome) "GM $lvl / 5" else "$lvl / ${RanksManager.MAX_LEVEL}", if (showGmOnHome) (if (ar3d) "جراند ماستر" else "Grand Master") else (if (ar3d) "المستوى" else "Level"))
+            rank3dCard.addView(kpiRow)
+            rank3dCard.addView(makeBtn(
+                if (ar3d) "🏆 عرض خانة الإنجازات والأوسمة" else "🏆 Open Achievements & Badges",
+                if (season3d == "RAMADAN") "#B47B19" else "#0284C7",
+                if (season3d == "RAMADAN") "#D4AF37" else "#0EA5E9"
+            ) {
+                adhkarCategory = 13; adhkarMenuOpen = false; renderTab(2)
+            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(10) }; textSize = 12.5f })
+
+            col.addView(rank3dCard)
+        }
+
+        // 1. Seasonal Hero Greeting Card (with Hanging Ramadan Lanterns or Eid Bunting/Kahk/Eidiya on the Card itself!)
+        val seasonNow = activeSeason()
+        val heroBg = when (seasonNow) {
+            "RAMADAN" -> gradientBg("#DD101E36", "#DD091322", 24).apply { setStroke(dp(1), Color.parseColor("#AAD4AF37")) }
+            "EID" -> gradientBg("#064E3B", "#B45309", 22).apply { setStroke(dp(2), Color.parseColor("#FDE047")) }
+            else -> gradientBg(if (store.isDarkMode) "#880F2942" else "#B80284C7", if (store.isDarkMode) "#780C4A6E" else "#A80369A1", 22).apply { setStroke(dp(1), Color.parseColor("#557DD3FC")) }
+        }
+        val heroFrame = FrameLayout(this).apply {
+            background = heroBg
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) }
+        }
+        val heroTopPad = if (seasonNow != "NORMAL") dp(42) else dp(18)
+        val heroSidePad = if (seasonNow != "NORMAL") dp(36) else dp(18)
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(heroSidePad, heroTopPad, heroSidePad, dp(18))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        }
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val greetWord = when (seasonNow) {
+            "RAMADAN" -> if (store.isArabic) "🏮 رمضان كريم ومبارك" else "🏮 Ramadan Kareem"
+            "EID" -> if (store.isArabic) "🎉 عيد سعيد ومبارك" else "🎉 Eid Mubarak"
+            else -> if (store.isArabic) (if (hour < 12) "☀️ صباح الخير" else "🌙 مساء الخير") else (if (hour < 12) "☀️ Good Morning" else "🌙 Good Evening")
+        }
+        val displayName = store.userName.ifBlank { if (store.isArabic) "أنس" else "Anas" }
+
+        hero.addView(TextView(this).apply {
+            text = greetWord; textSize = 13.5f
+            setTypeface(if (seasonNow != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
+            setTextColor(if (seasonNow != "NORMAL") Color.parseColor("#FDE68A") else Color.parseColor("#D1FAE5"))
+            gravity = if (seasonNow != "NORMAL") Gravity.CENTER else Gravity.START
+        })
+        val nameRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (seasonNow != "NORMAL") Gravity.CENTER else Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+            setOnClickListener { promptUserName() }
+        }
+        val homeAvatarRing = FrameLayout(this).apply {
+            background = gradientBg("#66FFFFFF", "#4438BDF8", 28)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) }
+            addView(makeSenderAvatarView(true, 44).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER)
+            })
+        }
+        nameRow.addView(homeAvatarRing)
+        val nameTv = TextView(this).apply {
+            text = if (seasonNow != "NORMAL") "۞ $displayName ۞" else displayName
+            textSize = 24f
+            setTypeface(if (seasonNow != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            alpha = 0f
+            translationX = if (store.isArabic) 28f else -28f
+            animate().alpha(1f).translationX(0f).setDuration(550L).setInterpolator(OvershootInterpolator(1.2f)).start()
+        }
+        val waveHandTv = TextView(this).apply {
+            text = " 👋"
+            textSize = 23f
+            pivotX = dp(12).toFloat()
+            pivotY = dp(20).toFloat()
+            // Cheerful continuous waving hand animation!
+            ObjectAnimator.ofFloat(this, "rotation", -14f, 22f).apply {
+                duration = 650L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                start()
+            }
+        }
+        nameRow.addView(nameTv)
+        nameRow.addView(waveHandTv)
+        hero.addView(nameRow)
+        val dateFmt = SimpleDateFormat("EEEE • dd MMMM", if (store.isArabic) Locale("ar") else Locale.US)
+        hero.addView(TextView(this).apply { text = dateFmt.format(Date()); textSize = 12f; setTextColor(Color.parseColor("#A7F3D0")); setPadding(0, 0, 0, dp(14)) })
+
+        // 4 Mini Translucent Stat Pills inside Emerald Hero (just like reference image!)
+        val nextP = PrayerCalculator.getNextPrayer(store.latitude, store.longitude, store.timezoneOffset, store.isArabic)
+        val timeFmt = SimpleDateFormat("hh:mm", Locale.US)
+
+        val pillsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun addMiniPill(valText: String, lblText: String, captureTimer: Boolean = false) {
+            val pill = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = GradientDrawable().apply { setColor(Color.argb(46, 255, 255, 255)); cornerRadius = dp(14).toFloat() }
+                setPadding(dp(6), dp(10), dp(6), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+            }
+            val vTv = TextView(this).apply {
+                text = valText; textSize = if (captureTimer) 13.5f else 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            }
+            if (captureTimer) liveTimerTv = vTv
+            pill.addView(vTv)
+            pill.addView(TextView(this).apply { text = lblText; textSize = 10f; setTextColor(Color.parseColor("#D1FAE5")); gravity = Gravity.CENTER })
+            pillsRow.addView(pill)
+        }
+        addMiniPill("03:00:00", if (store.isArabic) "المتبقي" else "Left", true)
+        addMiniPill("${nextP.first}\n${timeFmt.format(Date(nextP.second))}", if (store.isArabic) "الصلاة" else "Prayer")
+        addMiniPill("${store.getAppRules().size}", if (store.isArabic) "تطبيقات" else "Apps")
+        addMiniPill(if (store.webSafetyEnabled) "✓" else "✕", if (store.isArabic) "الويب" else "Web")
+        hero.addView(pillsRow)
+        // Ramadan Premium Showcase Layout (ONLY when RAMADAN theme is active — matches Left Phone!)
+        if (seasonNow == "RAMADAN") {
+            val todayPctVal = store.getTaskDayPct(store.todayStr())
+            // A. Horizontal "إنجازك اليومي" Glass Card (Text + 76dp Golden Ring)
+            val dailyProgRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = solidBg("#66091324", 18, "#66D4AF37")
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(12); bottomMargin = dp(10)
+                }
+            }
+            val dailyTxtCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) }
+            }
+            dailyTxtCol.addView(TextView(this).apply {
+                text = if (store.isArabic) "إنجازك اليومي" else "Daily Progress"
+                textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            })
+            dailyTxtCol.addView(TextView(this).apply {
+                text = if (store.isArabic) "تابع التزامك اليومي بالصلوات والأذكار والقرآن • نقاط اليوم: +${store.todayObediencePoints}" else "Track your daily prayers, adhkar & Quran • Today: +${store.todayObediencePoints} pts"
+                textSize = 11.5f; setTextColor(Color.parseColor("#CBD5E1")); setPadding(0, dp(3), 0, 0)
+            })
+            dailyProgRow.addView(dailyTxtCol)
+            dailyProgRow.addView(GoldenRingProgressView(this).apply {
+                progressPct = todayPctVal
+                labelText = ""
+                isDarkMode = true
+                layoutParams = LinearLayout.LayoutParams(dp(74), dp(74))
+            })
+            hero.addView(dailyProgRow)
+
+            // B. "مواقيت الصلاة" Glass Card with 5 cells + Solid Brushed-Gold Iftar Countdown Banner
+            val prayerStripCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = solidBg("#66091324", 18, "#66D4AF37")
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(10)
+                }
+            }
+            val pHdrRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), 0, dp(2), dp(8))
+            }
+            pHdrRow.addView(TextView(this).apply {
+                text = if (store.isArabic) "🕒 مواقيت الصلاة" else "🕒 Prayer Times"
+                textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F5D061"))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            pHdrRow.addView(TextView(this).apply {
+                text = if (store.isArabic) "عرض الكل ›" else "View All ›"
+                textSize = 11f; setTextColor(Color.parseColor("#94A3B8"))
+                setOnClickListener { renderTab(4) }
+            })
+            prayerStripCard.addView(pHdrRow)
+
+            val pStripRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val todayPrayersMap = PrayerCalculator.calculateToday(store.latitude, store.longitude, store.timezoneOffset)
+            val pShortFmt = SimpleDateFormat("hh:mm", Locale.US)
+            for (pk in listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")) {
+                val pCal = todayPrayersMap[pk]
+                val pCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    background = solidBg("#5512223A", 10, "#33D4AF37")
+                    setPadding(dp(2), dp(6), dp(2), dp(6))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = dp(2); marginEnd = dp(2)
+                    }
+                }
+                pCol.addView(TextView(this).apply {
+                    text = PrayerCalculator.localizedName(pk, store.isArabic)
+                    textSize = 10f; setTextColor(Color.parseColor("#CBD5E1")); gravity = Gravity.CENTER; maxLines = 1
+                })
+                pCol.addView(TextView(this).apply {
+                    text = if (pCal != null) pShortFmt.format(pCal.time) else "--:--"
+                    textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                })
+                pStripRow.addView(pCol)
+            }
+            prayerStripCard.addView(pStripRow)
+
+            // Solid Brushed-Gold Iftar / Next Prayer Countdown Banner (exact match to left phone!)
+            val maghribMs = todayPrayersMap["Maghrib"]?.timeInMillis ?: 0L
+            val diffIftar = maghribMs - System.currentTimeMillis()
+            val bannerTitle = if (diffIftar > 0L) (if (store.isArabic) "متبقي للإفطار" else "Time Until Iftar")
+                              else (if (store.isArabic) "متبقي لصلاة ${nextP.first}" else "Until ${nextP.first}")
+            val bannerTime = if (diffIftar > 0L) PrayerCalculator.formatCountdownHms(diffIftar)
+                             else PrayerCalculator.formatCountdownHms((nextP.second - System.currentTimeMillis()).coerceAtLeast(0L))
+            val goldBanner = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = gradientBg("#E8C068", "#B87E25", 14)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            }
+            goldBanner.addView(TextView(this).apply {
+                text = bannerTitle; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#1E1506")); gravity = Gravity.CENTER
+            })
+            goldBanner.addView(TextView(this).apply {
+                text = bannerTime; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#0A1124")); gravity = Gravity.CENTER
+            })
+            prayerStripCard.addView(goldBanner)
+            hero.addView(prayerStripCard)
+
+            // C. 2x2 Premium Glass Shortcut Cards (الأذكار | المصحف الشريف / القبلة | الأوسمة)
+            fun addRamShortRow(lIcon: String, lTxt: String, lAct: () -> Unit, rIcon: String, rTxt: String, rAct: () -> Unit) {
+                val r = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+                }
+                fun mkTile(ic: String, tx: String, act: () -> Unit) = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                    background = solidBg("#770E1B31", 14, "#66D4AF37")
+                    setPadding(dp(10), dp(11), dp(10), dp(11))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                    setOnClickListener { act() }
+                    addView(TextView(this@MainActivity).apply { text = ic; textSize = 16f; setPadding(0, 0, dp(6), 0) })
+                    addView(TextView(this@MainActivity).apply { text = tx; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE) })
+                }
+                r.addView(mkTile(lIcon, lTxt, lAct))
+                r.addView(mkTile(rIcon, rTxt, rAct))
+                hero.addView(r)
+            }
+            addRamShortRow(
+                "🌙", if (store.isArabic) "الأذكار" else "Adhkar", { adhkarMenuOpen = true; renderTab(2) },
+                "📖", if (store.isArabic) "المصحف الشريف" else "Holy Quran", { renderTab(1) }
+            )
+            addRamShortRow(
+                "🧭", if (store.isArabic) "القبلة" else "Qibla", { renderTab(4) },
+                "🏆", if (store.isArabic) "الأوسمة" else "Badges", { adhkarCategory = 13; adhkarMenuOpen = false; renderTab(2) }
+            )
+        }
+        heroFrame.addView(hero)
+        if (seasonNow != "NORMAL") {
+            val heroDecor = SeasonalOverlayView(this).apply {
+                seasonMode = seasonNow
+                layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            }
+            heroFrame.addView(heroDecor)
+        }
+        col.addView(heroFrame)
+        col.addView(makeBtn(
+            if (store.isArabic) "🤖 اسأل مسلم AI (أسئلة دينية والتحقق من الأحاديث)" else "🤖 Ask Muslim AI (Islamic Q&A & Hadith Check)",
+            "#0F766E", "#0284C7"
+        ) { openMuslimAiDialog() }.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(12) }
+        })
+
+        // 2. Clean 2x5 Circular Quick-Access Grid (Organized Home Hub — ready for Muslim Community!)
+        run {
+            val arG = store.isArabic
+            val gridCard = makeCard(if (arG) "✨ الوصول السريع لأقسام التطبيق" else "✨ Quick Access Hub", "#0EA5E9")
+            data class QuickItem(val icon: String, val labelAr: String, val labelEn: String, val bgHex: String, val onTap: () -> Unit)
+            val quickItems = listOf(
+                QuickItem("📖", "المصحف", "Quran", "#10B981") { renderTab(1) },
+                QuickItem("📿", "الأذكار", "Adhkar", "#0284C7") { adhkarMenuOpen = true; renderTab(2) },
+                QuickItem("🧿", "السبحة", "Tasbeeh", "#312E81") { adhkarCategory = 9; adhkarMenuOpen = false; renderTab(2) },
+                QuickItem("🧭", "القبلة", "Qibla", "#0EA5E9") { renderTab(4) },
+                QuickItem("📜", "حدث اليوم", "On This Day", "#D97706") { adhkarCategory = 12; adhkarMenuOpen = false; renderTab(2) },
+                QuickItem("⭐", "طاعتك", "Obedience", "#7C3AED") { adhkarCategory = 8; adhkarMenuOpen = false; renderTab(2) },
+                QuickItem("🤲", "الدعاء", "Duas", "#0891B2") { adhkarCategory = 10; selectedDuaWirdIdx = -1; adhkarMenuOpen = false; renderTab(2) },
+                QuickItem("📚", "الختمة", "Khatmah", "#059669") {
+                    if (store.khatmahSystemEnabled) {
+                        adhkarCategory = 11; adhkarMenuOpen = false; renderTab(2)
+                    } else {
+                        Toast.makeText(this@MainActivity, if (arG) "📖 نظام الختمات يُفعّل في مواسم الخير (من وضع المطور)" else "Khatmah system is seasonal", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                QuickItem("⏰", "الجدول", "Schedule", "#E11D48") { renderTab(3) },
+                QuickItem("🏆", "الإنجازات", "Badges", "#CA8A04") { adhkarCategory = 13; adhkarMenuOpen = false; renderTab(2) }
+            )
+            for (rStart in 0 until quickItems.size step 5) {
+                val qRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = if (rStart == 0) dp(12) else dp(2)
+                    }
+                }
+                for (qi in rStart until minOf(rStart + 5, quickItems.size)) {
+                    val item = quickItems[qi]
+                    val cell = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        setOnClickListener { item.onTap() }
+                    }
+                    val circle = TextView(this).apply {
+                        text = item.icon
+                        textSize = 22f
+                        gravity = Gravity.CENTER
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            if (activeSeason() == "RAMADAN") {
+                                setColor(Color.parseColor("#13223A"))
+                                setStroke(dp(1), Color.parseColor("#CCD4AF37"))
+                            } else {
+                                setColor(Color.parseColor(item.bgHex))
+                                setStroke(dp(1), Color.parseColor("#66FFFFFF"))
+                            }
+                        }
+                        elevation = dp(4).toFloat()
+                        layoutParams = LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(5) }
+                    }
+                    val lbl = TextView(this).apply {
+                        text = if (arG) item.labelAr else item.labelEn
+                        textSize = 11f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(textPrimary())
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                    }
+                    cell.addView(circle)
+                    cell.addView(lbl)
+                    qRow.addView(cell)
+                }
+                gridCard.addView(qRow)
+            }
+            col.addView(gridCard)
+        }
+
+        // 4. Daily & Weekly Usage Reports Card (with Auto-Weekly Reset + Manual Reset!)
+        val repCard = makeCard(if (store.isArabic) "📊 تقارير الاستهلاك (اليومي والأسبوعي)" else "📊 Daily & Weekly Usage Reports", "#10B981")
+        repCard.addView(TextView(this).apply {
+            text = if (store.isArabic) "تابع استهلاكك اليومي والأسبوعي للتطبيقات والإنترنت (يتجدد التقرير الأسبوعي تلقائياً كل أسبوع، ويمكنك التصفير في أي وقت)."
+            else "Track daily & weekly app and data usage (weekly report auto-resets each week; manual reset anytime)."
+            textSize = 12.5f; setTextColor(textMuted())
+        })
+        val repBtnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
+        repBtnRow.addView(Button(this).apply {
+            text = if (store.isArabic) "📅 التقرير اليومي" else "📅 Daily Report"
+            isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0284C7", "#0EA5E9", 10)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) }
+            setOnClickListener { showDailyReportDialog() }
+        })
+        repBtnRow.addView(Button(this).apply {
+            text = if (store.isArabic) "📈 التقرير الأسبوعي" else "📈 Weekly Report"
+            isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 10)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) }
+            setOnClickListener { showWeeklyReportDialog() }
+        })
+        repCard.addView(repBtnRow)
+
+        val resetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, 0) }
+        resetRow.addView(Button(this).apply {
+            text = if (store.isArabic) "🔄 تصفير اليوم" else "🔄 Reset Today"
+            isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10); setTextColor(Color.parseColor(btnNeutralFg()))
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(5) }
+            setOnClickListener {
+                requireParentPin({
+                    store.resetTodayUsageOnly()
+                    Toast.makeText(this@MainActivity, if (store.isArabic) "✅ تم تصفير استهلاك اليوم والبدء من جديد" else "✅ Today's usage reset", Toast.LENGTH_SHORT).show()
+                    renderTab(0)
+                })
+            }
+        })
+        resetRow.addView(Button(this).apply {
+            text = if (store.isArabic) "🗑️ تصفير الأسبوع" else "🗑️ Reset Week"
+            isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#B91C1C", "#DC2626", 10)
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(5) }
+            setOnClickListener {
+                requireParentPin({
+                    store.resetWeeklyUsage()
+                    Toast.makeText(this@MainActivity, if (store.isArabic) "✅ تم تصفير التقرير الأسبوعي بالكامل" else "✅ Weekly report reset", Toast.LENGTH_SHORT).show()
+                    renderTab(0)
+                })
+            }
+        })
+        repCard.addView(resetRow)
+        col.addView(repCard)
+
+        // 3. Quick Reset Card
+        col.addView(makeBtn(s("reset_today"), btnNeutralBg(), btnNeutralBg(), btnNeutralFg()) {
+            requireParentPin { store.resetAllToday(); renderTab(0) }
+        })
+
+        updateLiveTimerUi()
+        scroll.addView(col)
+        return scroll
+    }
+
+    private fun showDailyReportDialog() {
+        val ar = store.isArabic
+        val now = System.currentTimeMillis()
+        val startOfDay = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val fromMs = maxOf(startOfDay, store.dailyResetMillis)
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+
+        val appMap = mutableMapOf<String, Long>()
+        var totalMs = 0L
+        try {
+            val agg = usm.queryAndAggregateUsageStats(fromMs, now) ?: emptyMap()
+            for ((pkg, u) in agg) {
+                if (u.totalTimeInForeground > 15_000L && pkg != packageName) {
+                    appMap[pkg] = u.totalTimeInForeground
+                    totalMs += u.totalTimeInForeground
+                }
+            }
+        } catch (_: Exception) { }
+
+        val topApps = appMap.entries.sortedByDescending { it.value }.take(8)
+        val phoneMin = maxOf(store.phoneSecondsUsedToday / 60, (totalMs / 60_000L).toInt())
+        val dataMb = store.dataUsedTodayBytes / (1024.0 * 1024.0)
+        val taskPct = store.getTaskDayPct(store.todayStr())
+
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)) }
+        col.addView(TextView(this).apply {
+            text = if (ar) "⏱️ وقت الشاشة اليوم: ${phoneMin / 60} س ${phoneMin % 60} د\n📶 استهلاك الإنترنت اليوم: ${String.format(Locale.US, "%.1f", dataMb)} MB\n✅ إنجاز مهام الجدول اليوم: $taskPct%"
+            else "⏱️ Screen Time Today: ${phoneMin / 60}h ${phoneMin % 60}m\n📶 Data Today: ${String.format(Locale.US, "%.1f", dataMb)} MB\n✅ Tasks Completed: $taskPct%"
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            setPadding(0, 0, 0, dp(10))
+        })
+
+        col.addView(TextView(this).apply {
+            text = if (ar) "📱 أكثر التطبيقات استخداماً اليوم:" else "📱 Top Apps Used Today:"
+            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, 0, 0, dp(6))
+        })
+        if (topApps.isEmpty()) {
+            col.addView(TextView(this).apply {
+                text = if (ar) "لا يوجد استهلاك مسجّل حتى الآن اليوم." else "No app usage recorded yet today."
+                textSize = 13f; setTextColor(textMuted())
+            })
+        } else {
+            val pm = packageManager
+            for ((pkg, ms) in topApps) {
+                val appName = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg.substringAfterLast('.') }
+                val mins = (ms / 60_000L).toInt()
+                col.addView(TextView(this).apply {
+                    text = "• $appName — ${if (ar) "$mins دقيقة" else "$mins min"}"
+                    textSize = 13f; setTextColor(textPrimary()); setPadding(0, dp(3), 0, dp(3))
+                })
+            }
+        }
+        scroll.addView(col)
+        AlertDialog.Builder(this)
+            .setTitle(if (ar) "📅 تقرير الاستهلاك اليومي" else "📅 Daily Usage Report")
+            .setView(scroll)
+            .setPositiveButton(if (ar) "إغلاق" else "Close", null)
+            .setNeutralButton(if (ar) "🔄 تصفير اليوم" else "🔄 Reset Today") { _, _ ->
+                requireParentPin({ store.resetTodayUsageOnly(); renderTab(0) })
+            }
+            .show()
+    }
+
+    private fun showWeeklyReportDialog() {
+        val ar = store.isArabic
+        val dayMs = 24L * 60L * 60L * 1000L
+        val now = System.currentTimeMillis()
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+
+        // Aggregate screen time for this week (last 7d) vs previous week (days 8..14)
+        val thisWeekMap = mutableMapOf<String, Long>()
+        var thisWeekMs = 0L
+        var prevWeekMs = 0L
+        try {
+            store.ensureCurrentWeek()
+            val wkFrom = maxOf(now - 7L * dayMs, store.weeklyResetMillis)
+            val curStats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, wkFrom, now) ?: emptyList()
+            for (u in curStats) {
+                if (u.totalTimeInForeground > 0L && u.packageName != packageName) {
+                    thisWeekMap[u.packageName] = (thisWeekMap[u.packageName] ?: 0L) + u.totalTimeInForeground
+                    thisWeekMs += u.totalTimeInForeground
+                }
+            }
+            val prevStats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 14L * dayMs, now - 7L * dayMs) ?: emptyList()
+            for (u in prevStats) {
+                if (u.totalTimeInForeground > 0L && u.packageName != packageName) {
+                    prevWeekMs += u.totalTimeInForeground
+                }
+            }
+        } catch (_: Exception) { }
+
+        // Aggregate daily history data (Internet bytes) for this week vs previous week
+        val hist = store.getDailyHistoryMap()
+        val fmtDay = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        var thisWeekDataBytes = 0L
+        var prevWeekDataBytes = 0L
+        for (d in 0 until 7) {
+            val kCur = fmtDay.format(Date(now - d * dayMs))
+            val kPrev = fmtDay.format(Date(now - (d + 7) * dayMs))
+            thisWeekDataBytes += hist[kCur]?.second ?: 0L
+            prevWeekDataBytes += hist[kPrev]?.second ?: 0L
+        }
+        if (thisWeekDataBytes == 0L) thisWeekDataBytes = store.dataUsedBytes
+
+        val thisMin = (thisWeekMs / 60_000L).toInt()
+        val prevMin = (prevWeekMs / 60_000L).toInt()
+        val diffTimeStr = if (prevMin > 0) {
+            val pct = ((thisMin - prevMin) * 100) / prevMin
+            if (pct >= 0) "▲ +$pct%" else "▼ $pct%"
+        } else {
+            if (ar) "أول أسبوع" else "First week"
+        }
+        val diffDataStr = if (prevWeekDataBytes > 0L) {
+            val pct = (((thisWeekDataBytes - prevWeekDataBytes) * 100L) / prevWeekDataBytes).toInt()
+            if (pct >= 0) "▲ +$pct%" else "▼ $pct%"
+        } else {
+            if (ar) "أول أسبوع" else "First week"
+        }
+
+        val pm = packageManager
+        val topApps = thisWeekMap.entries.sortedByDescending { it.value }.take(5)
+
+        val scroll = ScrollView(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = if (ar) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+        }
+
+        fun addSummaryLine(title: String, value: String, badge: String, colHex: String) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            }
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            left.addView(TextView(this).apply { text = title; textSize = 12f; setTextColor(textMuted()) })
+            left.addView(TextView(this).apply { text = value; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor(colHex)) })
+            row.addView(left)
+            row.addView(TextView(this).apply { text = badge; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B")) })
+            box.addView(row)
+        }
+
+        val hThis = thisMin / 60; val mThis = thisMin % 60
+        addSummaryLine(
+            if (ar) "⏱️ إجمالي وقت الشاشة (آخر 7 أيام)" else "⏱️ Total Screen Time (Last 7 Days)",
+            if (ar) "${hThis}س ${mThis}د" else "${hThis}h ${mThis}m",
+            diffTimeStr,
+            "#10B981"
+        )
+        addSummaryLine(
+            if (ar) "📶 إجمالي استهلاك الإنترنت (آخر 7 أيام)" else "📶 Total Internet Usage (Last 7 Days)",
+            formatDataMb(thisWeekDataBytes),
+            diffDataStr,
+            "#0284C7"
+        )
+
+        box.addView(TextView(this).apply {
+            text = if (ar) "\n🏆 أكثر 5 تطبيقات استخداماً هذا الأسبوع:" else "\n🏆 Top 5 Most Used Apps This Week:"
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+            setPadding(0, dp(4), 0, dp(8))
+        })
+
+        if (topApps.isEmpty()) {
+            box.addView(TextView(this).apply {
+                text = if (ar) "لا توجد بيانات كافية بعد — تأكد من تفعيل صلاحية تتبع التطبيقات (Usage Access)." else "No usage data yet — make sure Usage Access permission is granted."
+                textSize = 12.5f; setTextColor(textMuted())
+            })
+        } else {
+            val maxMs = maxOf(1L, topApps.first().value)
+            for ((pkg, ms) in topApps) {
+                val appLabel = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
+                val mins = (ms / 60_000L).toInt()
+                val hrs = mins / 60; val remM = mins % 60
+                val timeStr = if (hrs > 0) "${hrs}h ${remM}m" else "${remM}m"
+
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                row.addView(TextView(this).apply { text = appLabel; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) })
+                row.addView(TextView(this).apply { text = timeStr; textSize = 13f; setTextColor(Color.parseColor("#10B981")) })
+                box.addView(row)
+
+                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = ((ms * 100L) / maxMs).toInt().coerceIn(5, 100)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10)).apply { topMargin = dp(3); bottomMargin = dp(10) }
+                }
+                box.addView(bar)
+            }
+        }
+
+        scroll.addView(box)
+        AlertDialog.Builder(this)
+            .setTitle(if (ar) "📊 التقرير الأسبوعي السريع" else "📊 Quick Weekly Report")
+            .setView(scroll)
+            .setPositiveButton(if (ar) "إغلاق" else "Close", null)
+            .show()
+    }
+
+    // --- Tab 1: Apps Picker ---
+    private fun showInstalledAppPicker() {
+        val pm = packageManager
+        val installed = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+            .filter { pm.getLaunchIntentForPackage(it.packageName) != null && it.packageName != packageName }
+            .map { Pair(pm.getApplicationLabel(it).toString(), it.packageName) }
+            .sortedBy { it.first.lowercase() }
+
+        val dialogLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
+        val searchIn = EditText(this).apply { hint = s("search_hint") }
+        val listView = ListView(this).apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(360)) }
+        dialogLayout.addView(searchIn); dialogLayout.addView(listView)
+
+        val dlg = AlertDialog.Builder(this).setTitle(s("pick_app_title")).setView(dialogLayout).setNegativeButton(s("cancel"), null).create()
+        fun refreshList(q: String) {
+            val filtered = if (q.isEmpty()) installed else installed.filter { it.first.contains(q, true) || it.second.contains(q, true) }
+            listView.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, filtered.map { it.first })
+            listView.setOnItemClickListener { _, _, pos, _ -> dlg.dismiss(); askAppLimitDialog(filtered[pos].first, filtered[pos].second) }
+        }
+        refreshList("")
+        searchIn.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { refreshList(s?.toString() ?: "") }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        dlg.show()
+    }
+
+    private fun askAppLimitDialog(appName: String, pkg: String) {
+        val limIn = EditText(this).apply { setText("60"); inputType = InputType.TYPE_CLASS_NUMBER }
+        AlertDialog.Builder(this).setTitle("$appName — ${s("limit_min")}").setView(limIn)
+            .setPositiveButton(s("save")) { _, _ ->
+                val lim = (limIn.text.toString().toIntOrNull() ?: 60).coerceIn(1, 720)
+                val list = store.getAppRules(); list.removeAll { it.packageName.equals(pkg, true) }
+                list.add(AppRule(pkg, appName, lim)); store.saveAppRules(list); run { manageSubTab = 0; renderTab(5) }
+            }.setNegativeButton(s("cancel"), null).show()
+    }
+
+    private fun buildAppsTab(): View {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(24)) }
+        col.addView(makeBtn(s("add_app_btn"), "#059669", "#10B981") { requireParentPin { showInstalledAppPicker() } })
+        col.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(14)) })
+
+        for (rule in store.getAppRules()) {
+            val itemCard = makeCard()
+            itemCard.addView(TextView(this).apply { text = "${rule.displayName}  (${rule.dailyLimitMinutes} ${s("minutes")})"; textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()) })
+            itemCard.addView(TextView(this).apply { text = "${s("used_today")}: ${rule.secondsUsedToday / 60}m  •  ${rule.packageName}"; textSize = 12f; setTextColor(textMuted()) })
+
+            val actionRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+            }
+            val btnEdit = Button(this).apply {
+                text = if (store.isArabic) "✏️ تعديل الوقت" else "✏️ Edit Time"
+                background = gradientBg("#0284C7", "#0EA5E9", 12)
+                setTextColor(Color.WHITE); isAllCaps = false; textSize = 13f; setTypeface(null, Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1.2f).apply { marginEnd = dp(8) }
+                setOnClickListener {
+                    requireParentPin {
+                        val limIn = EditText(this@MainActivity).apply {
+                            setText(rule.dailyLimitMinutes.toString())
+                            inputType = InputType.TYPE_CLASS_NUMBER
+                            setSelection(text.length)
+                        }
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle(if (store.isArabic) "تعديل وقت ${rule.displayName} (بالدقائق)" else "Edit ${rule.displayName} Limit (min)")
+                            .setMessage(if (store.isArabic) "اكتب الوقت الجديد مباشرة (مثلاً 120) بدون حذف المؤقت:" else "Enter the new daily limit in minutes directly:")
+                            .setView(limIn)
+                            .setPositiveButton(s("save")) { _, _ ->
+                                val newLim = (limIn.text.toString().toIntOrNull() ?: rule.dailyLimitMinutes).coerceIn(1, 1440)
+                                val list = store.getAppRules()
+                                for (i in list.indices) {
+                                    if (list[i].packageName.equals(rule.packageName, true)) {
+                                        list[i] = list[i].copy(dailyLimitMinutes = newLim, reopenAttempts = 0)
+                                        break
+                                    }
+                                }
+                                store.saveAppRules(list)
+                                Toast.makeText(this@MainActivity, if (store.isArabic) "تم تعديل الوقت إلى $newLim دقيقة!" else "Updated limit to $newLim min!", Toast.LENGTH_SHORT).show()
+                                run { manageSubTab = 0; renderTab(5) }
+                            }
+                            .setNegativeButton(s("cancel"), null)
+                            .show()
+                    }
+                }
+            }
+            val btnRemove = Button(this).apply {
+                text = s("remove")
+                background = gradientBg("#DC2626", "#EF4444", 12)
+                setTextColor(Color.WHITE); isAllCaps = false; textSize = 13f; setTypeface(null, Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+                setOnClickListener {
+                    requireParentPin { val list = store.getAppRules(); list.removeAll { it.packageName.equals(rule.packageName, true) }; store.saveAppRules(list); run { manageSubTab = 0; renderTab(5) } }
+                }
+            }
+            actionRow.addView(btnEdit); actionRow.addView(btnRemove)
+            itemCard.addView(actionRow)
+            col.addView(itemCard)
+        }
+        scroll.addView(col)
+        return scroll
+    }
+
+    // --- Tab 2: Prayer & Adhan (Localized Prayer Names!) ---
+    private fun buildPrayerTab(): View {
+        val ar = store.isArabic
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(24)) }
+
+        // 0. Animated Dynamic Mosque Sky Hero (Fajr / Sunrise / Dhuhr / Asr / Maghrib / Isha)
+        val skyView = MosqueSkyView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(248)).apply { bottomMargin = dp(8) }
+        }
+        liveMosqueSky = skyView
+        updateLiveMosqueSky()
+        col.addView(skyView)
+
+        // 0B. Compact Horizontal 6-Prayer Strip + Hijri Date Header
+        val stripCard = makeCard()
+        stripCard.addView(TextView(this).apply {
+            text = "🗓️ ${PrayerCalculator.formatHijriDate(ar, store.hijriOffsetDays)}"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+            setOnClickListener { openHijriCalendarDialog() }
+        })
+        val dispTimes = PrayerCalculator.calculateDisplayTimes(store.latitude, store.longitude, store.timezoneOffset)
+        val nextPInfo = PrayerCalculator.getNextPrayer(store.latitude, store.longitude, store.timezoneOffset, ar)
+        val stripRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            // Explicitly follow language direction: RTL (Fajr on right -> Isha on left) for Arabic/Urdu, LTR for English/French/etc.
+            layoutDirection = if (Strings.isRtl(store.appLanguage)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        }
+        val orderedKeys = if (Strings.isRtl(store.appLanguage))
+            listOf("Isha", "Maghrib", "Asr", "Dhuhr", "Sunrise", "Fajr")
+        else
+            listOf("Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha")
+        for (k in orderedKeys) {
+            val calP = dispTimes[k] ?: continue
+            val locName = PrayerCalculator.localizedName(k, ar)
+            val isDefaultNext = (selectedPrayerKey == null && locName == nextPInfo.first)
+            val isUserSelected = (selectedPrayerKey == k)
+            val highlight = isDefaultNext || isUserSelected
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(dp(2), dp(6), dp(2), dp(6))
+                if (isUserSelected) {
+                    background = gradientBg("#0284C7", "#0EA5E9", 10)
+                } else if (isDefaultNext) {
+                    background = gradientBg("#059669", "#10B981", 10)
+                }
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    selectedPrayerKey = k
+                    renderTab(4)
+                }
+            }
+            val iconStr = when (k) {
+                "Fajr" -> "🌌"; "Sunrise" -> "🌅"; "Dhuhr" -> "☀️"; "Asr" -> "🌤️"; "Maghrib" -> "🌇"; else -> "🌙"
+            }
+            cell.addView(TextView(this).apply { text = iconStr; textSize = 14f; gravity = Gravity.CENTER })
+            cell.addView(TextView(this).apply {
+                text = locName; textSize = 10.5f; setTypeface(null, Typeface.BOLD)
+                setTextColor(if (highlight) Color.WHITE else textPrimary()); gravity = Gravity.CENTER
+            })
+            cell.addView(TextView(this).apply {
+                text = SimpleDateFormat("hh:mm", Locale.US).format(calP.time)
+                textSize = 10.5f; setTypeface(null, Typeface.BOLD)
+                setTextColor(if (highlight) Color.parseColor("#FEF08A") else accentCol()); gravity = Gravity.CENTER
+            })
+            stripRow.addView(cell)
+        }
+        stripCard.addView(stripRow)
+        if (selectedPrayerKey != null) {
+            stripCard.addView(TextView(this).apply {
+                text = if (ar) "🔄 اضغط هنا للعودة للصلاة القادمة الحالية" else "🔄 Tap to return to live next prayer"
+                textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
+                gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(2))
+                setOnClickListener { selectedPrayerKey = null; renderTab(4) }
+            })
+        }
+        stripCard.addView(makeBtn(
+            if (ar) "📍 تحديد موقعي وتوقيت بلدي تلقائياً (GPS)" else "📍 Auto-Detect My Country & Prayer Times (GPS)",
+            "#0284C7", "#0EA5E9"
+        ) {
+            store.autoLocationEnabled = true
+            detectLocationAndCityAsync(silent = false)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(8) }
+            textSize = 12.5f
+        })
+        col.addView(stripCard)
+
+        val ctrlCard = makeCard(s("prayer_title"), "#10B981")
+        val swLock = Switch(this).apply {
+            text = s("prayer_lock_sw")
+            isChecked = store.prayerLockEnabled
+            setTextColor(textPrimary())
+            setOnClickListener {
+                val wantOn = isChecked
+                if (wantOn) {
+                    isChecked = false
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(if (store.isArabic) "⚠️ تنبيه مهم قبل تفعيل قفل الصلاة" else "⚠️ Important Warning Before Enabling")
+                        .setMessage(if (store.isArabic) "عند تفعيل هذا الخيار، سيتم قفل الهاتف وقت الصلاة ولن تستطيع فتح الموبايل إلا برمز الوالدين (أو بعد انتهاء مدة الصلاة). المكالمات الطارئة فقط ستبقى متاحة.\n\nيرجى التأكد من قرارك قبل التفعيل." else "When enabled, your phone will lock automatically at prayer time and can only be unlocked with the Parent PIN (or when the prayer break ends). Emergency calls remain available.\n\nPlease confirm your decision.")
+                        .setPositiveButton(if (store.isArabic) "تأكيد التفعيل" else "Confirm & Enable") { _, _ ->
+                            requireParentPin {
+                                store.prayerLockEnabled = true
+                                isChecked = true
+                            }
+                        }
+                        .setNegativeButton(s("cancel"), null)
+                        .show()
+                } else {
+                    isChecked = true
+                    requireParentPin {
+                        store.prayerLockEnabled = false
+                        isChecked = false
+                    }
+                }
+            }
+        }
+        val swAdhan = Switch(this).apply { text = s("adhan_sw"); setTextColor(textPrimary()) }; bindProtectedSwitch(swAdhan, { store.adhanAudioEnabled }) { store.adhanAudioEnabled = it }
+        val swSilent = Switch(this).apply {
+            text = if (store.isArabic) "🔇 وضع الصمت التلقائي للمسجد (كتم الرنين وإعادته)" else "🔇 Mosque Auto-Silent (Mute & restore ringer)"
+            setTextColor(textPrimary())
+        }
+        bindProtectedSwitch(swSilent, { store.mosqueAutoSilentEnabled }) { store.mosqueAutoSilentEnabled = it }
+        val swAdhkar = Switch(this).apply {
+            text = if (store.isArabic) "📿 إلزام أذكار بعد الصلاة لفتح الموبايل" else "📿 Require Post-Prayer Adhkar to unlock phone"
+            setTextColor(textPrimary())
+        }
+        bindProtectedSwitch(swAdhkar, { store.postPrayerAdhkarEnabled }) { store.postPrayerAdhkarEnabled = it }
+        ctrlCard.addView(swLock); ctrlCard.addView(swAdhan); ctrlCard.addView(swSilent); ctrlCard.addView(swAdhkar)
+
+        ctrlCard.addView(TextView(this).apply { text = "\n${s("prayer_dur_label")} ${store.prayerDurationMinutes} ${s("minutes")}"; setTextColor(Color.parseColor("#10B981")); setTypeface(null, Typeface.BOLD) })
+        val durRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
+        for (mins in listOf(15, 30, 45, 60)) {
+            val sel = (store.prayerDurationMinutes == mins)
+            val b = Button(this).apply {
+                text = "${mins}m"
+                background = if (sel) gradientBg("#059669", "#10B981", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                setOnClickListener { requireParentPin { store.prayerDurationMinutes = mins; renderTab(4) } }
+            }
+            durRow.addView(b)
+        }
+        ctrlCard.addView(durRow)
+
+        prayerWaveView = AdhanWaveView(this).apply {
+            isPlayingWave = (testPlayer?.isPlaying == true)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(10); bottomMargin = dp(4)
+            }
+        }
+        ctrlCard.addView(prayerWaveView)
+        // Iqama Settings (El-Hosary Audio + Delay after Adhan)
+        val swIqama = Switch(this).apply {
+            text = if (store.isArabic) "📢 تشغيل صوت الإقامة (الشيخ الحصري) وقفل الشاشة عند الإقامة" else "📢 Play Iqama Audio (El-Hosary) & Lock at Iqama"
+            setTextColor(textPrimary())
+        }
+        bindProtectedSwitch(swIqama, { store.iqamaAudioEnabled }) { store.iqamaAudioEnabled = it }
+        ctrlCard.addView(swIqama)
+        val nmCheck = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!nmCheck.isNotificationPolicyAccessGranted) {
+            ctrlCard.addView(makeBtn(
+                if (store.isArabic) "🔕 تفعيل صلاحية الصامت التلقائي وقت الصلاة" else "🔕 Grant Auto-Silent (DND) Permission",
+                "#D97706", "#F59E0B"
+            ) {
+                try {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                } catch (_: Exception) { }
+            })
+        }
+        ctrlCard.addView(TextView(this).apply {
+            text = if (store.isArabic) "⏱️ موعد الإقامة بعد الأذان بـ ${store.iqamaDelayMinutes} دقيقة:" else "⏱️ Iqama delay after Adhan: ${store.iqamaDelayMinutes} min:"
+            setTextColor(accentCol()); setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, dp(4))
+        })
+        val iqRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(8)) }
+        for (mins in listOf(5, 10, 15, 20)) {
+            val sel = (store.iqamaDelayMinutes == mins)
+            iqRow.addView(Button(this).apply {
+                text = if (store.isArabic) "$mins د" else "${mins}m"
+                background = if (sel) gradientBg("#0284C7", "#0EA5E9", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                setOnClickListener { requireParentPin { store.iqamaDelayMinutes = mins; renderTab(4) } }
+            })
+        }
+        ctrlCard.addView(iqRow)
+
+        // Qibla Compass + Hijri Calendar quick tools row
+        val islamicToolsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        islamicToolsRow.addView(Button(this).apply {
+            text = if (store.isArabic) "🧭 بوصلة القبلة" else "🧭 Qibla Compass"
+            isAllCaps = false; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 12)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) }
+            setOnClickListener { openQiblaCompassDialog() }
+        })
+        islamicToolsRow.addView(Button(this).apply {
+            text = if (store.isArabic) "🗓️ التقويم الهجري" else "🗓️ Hijri Calendar"
+            isAllCaps = false; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0284C7", "#0EA5E9", 12)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+            setOnClickListener { openHijriCalendarDialog() }
+        })
+        ctrlCard.addView(islamicToolsRow)
+
+        ctrlCard.addView(makeBtn(if (store.isArabic) "📢 تجربة صوت الإقامة (الشيخ الحصري)" else "📢 Test Iqama Audio (El-Hosary)", "#059669", "#10B981") {
+            try {
+                testPlayer?.stop(); testPlayer?.release()
+                testPlayer = MediaPlayer.create(this, R.raw.iqama)
+                testPlayer?.setOnCompletionListener { prayerWaveView?.isPlayingWave = false }
+                testPlayer?.start()
+                prayerWaveView?.isPlayingWave = true
+            } catch (_: Exception) { }
+        })
+        ctrlCard.addView(makeBtn(s("test_adhan"), "#D97706", "#F59E0B") {
+            try {
+                testPlayer?.stop(); testPlayer?.release()
+                testPlayer = MediaPlayer.create(this, R.raw.adhan)
+                testPlayer?.setOnCompletionListener { prayerWaveView?.isPlayingWave = false }
+                testPlayer?.start()
+                prayerWaveView?.isPlayingWave = true
+            } catch (_: Exception) { }
+        })
+        ctrlCard.addView(makeBtn(s("stop"), btnNeutralBg(), btnNeutralBg(), btnNeutralFg()) {
+            try { testPlayer?.stop(); testPlayer?.release() } catch (_: Exception) { }
+            testPlayer = null
+            prayerWaveView?.isPlayingWave = false
+        })
+        ctrlCard.addView(makeBtn(s("test_lock"), "#0D9488", "#0284C7") {
+            requireParentPin {
+                startActivity(Intent(this, LockOverlayActivity::class.java).apply {
+                    putExtra("MODE", "PRAYER_LOCK")
+                    putExtra("REASON", if (store.isArabic) "صلاة العصر (تجربة)" else "Asr (Test)")
+                    putExtra("END_MILLIS", System.currentTimeMillis() + store.prayerDurationMinutes * 60_000L)
+                })
+            }
+        })
+        ctrlCard.addView(makeBtn(if (store.isArabic) "📿 تجربة شاشة أذكار بعد الصلاة" else "📿 Test Post-Prayer Adhkar Screen", "#059669", "#10B981") {
+            startActivity(Intent(this, LockOverlayActivity::class.java).apply {
+                putExtra("MODE", "ADHKAR_LOCK")
+                putExtra("REASON", if (store.isArabic) "يرجى قراءة أذكار بعد الصلاة لفتح الموبايل" else "Please read Post-Prayer Adhkar to unlock your phone")
+            })
+        })
+        col.addView(ctrlCard)
+
+        val fmt = SimpleDateFormat("hh:mm a", Locale.US)
+        val times = PrayerCalculator.calculateDisplayTimes(store.latitude, store.longitude, store.timezoneOffset)
+        for ((enName, cal) in times) {
+            val rowCard = makeCard()
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(TextView(this).apply { text = PrayerCalculator.localizedName(enName, store.isArabic); textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) })
+            row.addView(TextView(this).apply { text = fmt.format(cal.time); textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981")) })
+            rowCard.addView(row); col.addView(rowCard)
+        }
+        scroll.addView(col)
+        return scroll
+    }
+
+    private fun tryUpdateLocationFromGps(): Boolean {
+        val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return false
+        return try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            var best: android.location.Location? = null
+            for (p in providers) {
+                if (lm.isProviderEnabled(p)) {
+                    val loc = lm.getLastKnownLocation(p)
+                    if (loc != null && (best == null || loc.accuracy < best.accuracy)) best = loc
+                }
+            }
+            if (best != null) {
+                store.latitude = best.latitude
+                store.longitude = best.longitude
+                true
+            } else false
+        } catch (_: Exception) { false }
+    }
+
+    private fun openQiblaCompassDialog() {
+        val ar = store.isArabic
+        // Request Location permission so Qibla & Magnetic Declination use exact real coordinates!
+        val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                2026
+            )
+        }
+        val gpsUsed = tryUpdateLocationFromGps()
+
+        val lat = store.latitude
+        val lon = store.longitude
+        val qiblaBearing = PrayerCalculator.calculateQiblaBearing(lat, lon)
+        val magDeclination = try {
+            GeomagneticField(lat.toFloat(), lon.toFloat(), 0f, System.currentTimeMillis()).declination
+        } catch (_: Exception) { 4.8f }
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val statusTv = TextView(this).apply {
+            text = if (ar) "ضع الهاتف أفقيًا تمامًا وأدره حتى يصبح السهم أخضر للأعلى" else "Hold phone flat and rotate until arrow turns green pointing up"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(6))
+        }
+        val accTv = TextView(this).apply {
+            text = if (ar) (if (gpsUsed) "📍 تم تحديد موقعك بدقة عبر GPS" else "📍 الموقع: إحداثيات المدينة المحفوظة")
+            else (if (gpsUsed) "📍 Exact GPS location active" else "📍 Using saved city coordinates")
+            textSize = 11.5f; setTextColor(textMuted()); gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        val compass = QiblaCompassView(this).apply {
+            qiblaBearingDeg = qiblaBearing
+            layoutParams = LinearLayout.LayoutParams(dp(260), dp(260))
+        }
+        val degTv = TextView(this).apply {
+            text = if (ar) "زاوية القبلة الحقيقية: ${qiblaBearing.toInt()}°" else "True Qibla Bearing: ${qiblaBearing.toInt()}°"
+            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        }
+        box.addView(statusTv); box.addView(accTv); box.addView(compass); box.addView(degTv)
+
+        val sm = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val accelSensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val magSensor = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+        val gravity = FloatArray(3)
+        val geomag = FloatArray(3)
+        var hasGrav = false
+        var hasMag = false
+        var smoothAz: Float? = null
+        var lastAlignedVibrated = false
+
+        val listener = object : SensorEventListener {
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD) {
+                    val calMsg = when (accuracy) {
+                        SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> if (ar) "✅ دقة البوصلة: عالية جدًا" else "✅ Compass Accuracy: High"
+                        SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> if (ar) "ℹ️ دقة البوصلة: متوسطة" else "ℹ️ Compass Accuracy: Medium"
+                        else -> if (ar) "⚠️ حرّك الهاتف على شكل ∞ في الهواء لمعايرة البوصلة" else "⚠️ Move phone in a figure-8 (∞) to calibrate"
+                    }
+                    accTv.text = calMsg
+                }
+            }
+
+            override fun onSensorChanged(event: SensorEvent) {
+                val alphaRaw = 0.25f
+                if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+                    if (!hasGrav) {
+                        System.arraycopy(event.values, 0, gravity, 0, 3); hasGrav = true
+                    } else {
+                        for (i in 0..2) gravity[i] += alphaRaw * (event.values[i] - gravity[i])
+                    }
+                } else if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
+                    if (!hasMag) {
+                        System.arraycopy(event.values, 0, geomag, 0, 3); hasMag = true
+                    } else {
+                        for (i in 0..2) geomag[i] += alphaRaw * (event.values[i] - geomag[i])
+                    }
+                }
+                if (!hasGrav || !hasMag) return
+                val rm = FloatArray(9)
+                val im = FloatArray(9)
+                if (!SensorManager.getRotationMatrix(rm, im, gravity, geomag)) return
+                val ori = FloatArray(3)
+                SensorManager.getOrientation(rm, ori)
+                // Convert magnetic azimuth -> TRUE NORTH using GeomagneticField declination!
+                val rawTrueAz = ((Math.toDegrees(ori[0].toDouble()).toFloat() + magDeclination + 360f) % 360f)
+
+                // Shortest-angle circular smoothing (zero 359->0 jump, zero lag!)
+                val cur = smoothAz
+                val nextAz = if (cur == null) {
+                    rawTrueAz
+                } else {
+                    var delta = rawTrueAz - cur
+                    if (delta > 180f) delta -= 360f
+                    if (delta < -180f) delta += 360f
+                    ((cur + 0.20f * delta) + 360f) % 360f
+                }
+                smoothAz = nextAz
+                compass.azimuthDeg = nextAz
+
+                val aligned = compass.isAlignedToQibla()
+                if (aligned) {
+                    statusTv.text = if (ar) "✅ ممتاز! أنت متجه الآن نحو القبلة بدقة" else "✅ Aligned with Qibla!"
+                    statusTv.setTextColor(Color.parseColor("#10B981"))
+                    if (!lastAlignedVibrated) {
+                        lastAlignedVibrated = true
+                        vibrateDhikr(false)
+                    }
+                } else {
+                    lastAlignedVibrated = false
+                    statusTv.text = if (ar) "أدِر الهاتف أفقيًا حتى يشير السهم الأخضر للأعلى" else "Rotate flat until green arrow points up"
+                    statusTv.setTextColor(accentCol())
+                }
+                degTv.text = if (ar) "اتجاهك الحقيقي: ${nextAz.toInt()}°  •  القبلة: ${qiblaBearing.toInt()}°" else "True Heading: ${nextAz.toInt()}° • Qibla: ${qiblaBearing.toInt()}°"
+            }
+        }
+
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(if (ar) "🧭 بوصلة القبلة الدقيقة" else "🧭 Accurate Qibla Compass")
+            .setView(box)
+            .setPositiveButton(if (ar) "إغلاق" else "Close", null)
+            .create()
+        dlg.setOnDismissListener { sm.unregisterListener(listener) }
+        if (accelSensor != null && magSensor != null) {
+            sm.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_GAME)
+            sm.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_GAME)
+        } else {
+            statusTv.text = if (ar) "⚠️ هذا الهاتف لا يحتوي على حساس بوصلة مغناطيسية — زاوية القبلة ${qiblaBearing.toInt()}° (جنوب شرق)" else "No magnetic compass sensor — Qibla is ${qiblaBearing.toInt()}°"
+        }
+        dlg.show()
+    }
+
+    private fun openHijriCalendarDialog() {
+        val ar = store.isArabic
+        var nowH = PrayerCalculator.getUmmAlQuraNow(store.hijriOffsetDays)
+        var viewYear = nowH.get(IslamicCalendar.YEAR)
+        var viewMonth = nowH.get(IslamicCalendar.MONTH)
+        var todayY = viewYear; var todayM = viewMonth; var todayD = nowH.get(IslamicCalendar.DAY_OF_MONTH)
+        val monthsAr = arrayOf("محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الثاني", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة")
+        val monthsEn = arrayOf("Muharram", "Safar", "Rabi I", "Rabi II", "Jumada I", "Jumada II", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhul Qi'dah", "Dhul Hijjah")
+        val wkAr = arrayOf("سبت", "أحد", "إثن", "ثلا", "أرب", "خمي", "جمع")
+        val wkEn = arrayOf("Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri")
+
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        val navRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val prevBtn = Button(this).apply { text = "◀"; layoutParams = LinearLayout.LayoutParams(dp(44), dp(38)) }
+        val monthTitle = TextView(this).apply {
+            textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val nextBtn = Button(this).apply { text = "▶"; layoutParams = LinearLayout.LayoutParams(dp(44), dp(38)) }
+        navRow.addView(prevBtn); navRow.addView(monthTitle); navRow.addView(nextBtn)
+
+        val gridContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
+        val footerTv = TextView(this).apply {
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981")); gravity = Gravity.CENTER
+        }
+
+        // ±1 day fine-tuning row for local moon sighting
+        val adjRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        }
+        val btnMinus1 = Button(this).apply { text = if (ar) "-1 يوم" else "-1d"; isAllCaps = false; textSize = 11.5f; layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(4) } }
+        val btnReset0 = Button(this).apply { text = if (ar) "أم القرى" else "Auto"; isAllCaps = false; textSize = 11.5f; layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(4) } }
+        val btnPlus1 = Button(this).apply { text = if (ar) "+1 يوم" else "+1d"; isAllCaps = false; textSize = 11.5f; layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f) }
+        adjRow.addView(btnMinus1); adjRow.addView(btnReset0); adjRow.addView(btnPlus1)
+
+        fun renderMonth() {
+            nowH = PrayerCalculator.getUmmAlQuraNow(store.hijriOffsetDays)
+            todayY = nowH.get(IslamicCalendar.YEAR)
+            todayM = nowH.get(IslamicCalendar.MONTH)
+            todayD = nowH.get(IslamicCalendar.DAY_OF_MONTH)
+
+            val mName = if (ar) monthsAr[viewMonth.coerceIn(0, 11)] else monthsEn[viewMonth.coerceIn(0, 11)]
+            monthTitle.text = if (ar) "$mName $viewYear هـ" else "$mName $viewYear AH"
+            gridContainer.removeAllViews()
+
+            val wkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val wkNames = if (ar) wkAr else wkEn
+            for (w in wkNames) {
+                wkRow.addView(TextView(this).apply {
+                    text = w; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(textMuted()); gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+            }
+            gridContainer.addView(wkRow)
+
+            val firstDay = IslamicCalendar().apply {
+                try { calculationType = IslamicCalendar.CalculationType.ISLAMIC_UMALQURA } catch (_: Exception) { }
+                set(IslamicCalendar.YEAR, viewYear)
+                set(IslamicCalendar.MONTH, viewMonth)
+                set(IslamicCalendar.DAY_OF_MONTH, 1)
+            }
+            val daysInMonth = firstDay.getActualMaximum(IslamicCalendar.DAY_OF_MONTH)
+            val dow = firstDay.get(IslamicCalendar.DAY_OF_WEEK)
+            val startCol = if (dow == Calendar.SATURDAY) 0 else dow
+
+            var d = 1
+            for (r in 0 until 6) {
+                if (d > daysInMonth) break
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4)) }
+                for (c in 0 until 7) {
+                    val cell = TextView(this).apply {
+                        gravity = Gravity.CENTER; textSize = 13f; setPadding(0, dp(6), 0, dp(6))
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    if ((r == 0 && c < startCol) || d > daysInMonth) {
+                        cell.text = ""
+                    } else {
+                        cell.text = d.toString()
+                        val isToday = (viewYear == todayY && viewMonth == todayM && d == todayD)
+                        if (isToday) {
+                            cell.background = gradientBg("#059669", "#10B981", 10)
+                            cell.setTextColor(Color.WHITE)
+                            cell.setTypeface(null, Typeface.BOLD)
+                        } else {
+                            cell.setTextColor(textPrimary())
+                        }
+                        d++
+                    }
+                    row.addView(cell)
+                }
+                gridContainer.addView(row)
+            }
+            val (ramDays, ramCurDay) = PrayerCalculator.getRamadanCountdown(store.hijriOffsetDays)
+            footerTv.text = if (ramCurDay > 0) (if (ar) "🌙 اليوم $ramCurDay من شهر رمضان المبارك" else "🌙 Day $ramCurDay of Ramadan")
+            else (if (ar) "🌙 باقي $ramDays يومًا على شهر رمضان المبارك • اليوم: ${PrayerCalculator.formatHijriDate(ar, store.hijriOffsetDays)}" else "🌙 $ramDays days until Ramadan")
+        }
+
+        btnMinus1.setOnClickListener { store.hijriOffsetDays = (store.hijriOffsetDays - 1).coerceIn(-2, 2); renderMonth() }
+        btnReset0.setOnClickListener { store.hijriOffsetDays = 0; renderMonth() }
+        btnPlus1.setOnClickListener { store.hijriOffsetDays = (store.hijriOffsetDays + 1).coerceIn(-2, 2); renderMonth() }
+        prevBtn.setOnClickListener {
+            viewMonth--
+            if (viewMonth < 0) { viewMonth = 11; viewYear-- }
+            renderMonth()
+        }
+        nextBtn.setOnClickListener {
+            viewMonth++
+            if (viewMonth > 11) { viewMonth = 0; viewYear++ }
+            renderMonth()
+        }
+        renderMonth()
+        box.addView(navRow); box.addView(gridContainer); box.addView(footerTv); box.addView(adjRow)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (ar) "🗓️ التقويم الهجري (أم القرى)" else "🗓️ Hijri Calendar (Umm Al-Qura)")
+            .setView(box)
+            .setPositiveButton(if (ar) "إغلاق" else "Close", null)
+            .show()
+    }
+
+    private fun speakTasbeeh(text: String) {
+        try {
+            if (tasbeehTts == null) {
+                tasbeehTts = TextToSpeech(this) { status ->
+                    if (status == TextToSpeech.SUCCESS) {
+                        val loc = if (store.isArabic) Locale("ar", "EG") else Locale.US
+                        val res = tasbeehTts?.setLanguage(loc)
+                        if (store.isArabic && (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED)) {
+                            tasbeehTts?.setLanguage(Locale("ar"))
+                        }
+                        tasbeehTts?.setSpeechRate(0.90f)
+                        tasbeehTts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tasbeeh_tts")
+                    }
+                }
+            } else {
+                tasbeehTts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tasbeeh_tts")
+            }
+        } catch (_: Exception) { }
+    }
+
+    // --- Tab 1: Authentic King Fahd Madinah Mushaf (مصحف المدينة المنورة — 604 صفحة) ---
+    private fun buildQuranTab(): View {
+        val ar = store.isArabic
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(24)) }
+
+        val curPage = store.lastMushafPage.coerceIn(1, 604)
+        val surah = QuranData.getSurahForPage(curPage)
+        val juz = QuranData.getJuzForPage(curPage)
+
+        // 1. Mushaf Header Bar (Surah Index + Juz Jump + Page Jump + Night Mode)
+        val barCard = makeCard(if (ar) "📖 مصحف المدينة المنورة الأصلي" else "📖 Al-Mushaf Al-Madani")
+        barCard.addView(TextView(this).apply {
+            text = if (ar) "سورة ${surah.nameAr}  •  الجزء $juz  •  صفحة $curPage / 604"
+            else "Surah ${surah.nameEn}  •  Juz $juz  •  Page $curPage / 604"
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        })
+
+        val toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun addTool(lbl: String, onClick: () -> Unit) {
+            val b = Button(this).apply {
+                text = lbl; isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                setOnClickListener { onClick() }
+            }
+            toolsRow.addView(b)
+        }
+
+        addTool(if (ar) "📚 السور" else "📚 Surahs") {
+            val dlgCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)) }
+            val searchIn = EditText(this).apply { hint = if (ar) "ابحث باسم السورة..." else "Search Surah..." }
+            val lv = ListView(this).apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(380)) }
+            dlgCol.addView(searchIn); dlgCol.addView(lv)
+            val dlg = AlertDialog.Builder(this).setTitle(if (ar) "فهرس السور (114 سورة)" else "Surah Index (114)").setView(dlgCol).setNegativeButton(s("cancel"), null).create()
+            fun fill(q: String) {
+                val list = if (q.isBlank()) QuranData.surahs else QuranData.surahs.filter { it.nameAr.contains(q) || it.nameEn.contains(q, true) || it.number.toString() == q }
+                lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, list.map {
+                    if (ar) "${it.number}. سورة ${it.nameAr}  (ص ${it.startPage} • ${it.ayahs} آية)" else "${it.number}. ${it.nameEn} (p.${it.startPage})"
+                })
+                lv.setOnItemClickListener { _, _, pos, _ ->
+                    store.lastMushafPage = list[pos].startPage
+                    dlg.dismiss()
+                    renderTab(1)
+                }
+            }
+            fill("")
+            searchIn.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { fill(s?.toString() ?: "") }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+            dlg.show()
+        }
+
+        addTool(if (ar) "📑 الأجزاء" else "📑 Juz") {
+            val items = (1..30).map { if (ar) "الجزء $it  (صفحة ${QuranData.juzStartPages[it - 1]})" else "Juz $it (p.${QuranData.juzStartPages[it - 1]})" }.toTypedArray()
+            AlertDialog.Builder(this).setTitle(if (ar) "اختر الجزء" else "Select Juz").setItems(items) { _, which ->
+                store.lastMushafPage = QuranData.juzStartPages[which]
+                renderTab(1)
+            }.show()
+        }
+
+        addTool(if (ar) "🔢 صفحة" else "🔢 Page") {
+            val pin = EditText(this).apply { setText(curPage.toString()); inputType = InputType.TYPE_CLASS_NUMBER }
+            AlertDialog.Builder(this).setTitle(if (ar) "انتقال إلى صفحة (1 - 604)" else "Go to Page (1 - 604)").setView(pin)
+                .setPositiveButton(s("save")) { _, _ ->
+                    val p = (pin.text.toString().toIntOrNull() ?: curPage).coerceIn(1, 604)
+                    store.lastMushafPage = p
+                    renderTab(1)
+                }.setNegativeButton(s("cancel"), null).show()
+        }
+
+        addTool(if (store.mushafNightMode) (if (ar) "☀️ نهار" else "☀️ Day") else (if (ar) "🌙 ليل" else "🌙 Night")) {
+            store.mushafNightMode = !store.mushafNightMode
+            renderTab(1)
+        }
+        barCard.addView(toolsRow)
+        // Smart Automatic Mushaf Bookmark Bar:
+        // - If no bookmark -> saves here
+        // - If bookmark is on another page -> jumps straight back to bookmark (never deletes!)
+        // - If already ON bookmarked page -> removes bookmark so you can move it!
+        val bmP = store.mushafBookmarkPage
+        val isBookmarkedHere = (bmP == curPage)
+        // Auto-complete Daily Quran Wird (+5 pts) when reading a Mushaf page!
+        if (store.completeDailyMissionOnce("quran_wird", 5)) {
+            Toast.makeText(this, if (ar) "📖 ما شاء الله! أتممت مهمة ورد القرآن اليومي (+5 نقاط طاعة)" else "📖 Daily Quran Wird complete! (+5 pts)", Toast.LENGTH_SHORT).show()
+        }
+        // Auto-record current page for active Khatmah plan!
+        if (store.recordKhatmahPageRead(curPage)) {
+            val totP = store.khatmahTargetCount * 604
+            val dEl = ((System.currentTimeMillis() - store.khatmahStartDayMs) / 86_400_000L).toInt().coerceAtLeast(0)
+            val rDays = (store.khatmahTargetDays - dEl).coerceAtLeast(1)
+            val dTarget = ((totP + store.khatmahTargetDays - 1) / store.khatmahTargetDays).coerceAtLeast(1)
+            if (store.khatmahTodayPagesRead >= dTarget && store.completeDailyMissionOnce("khatmah_daily", 5)) {
+                if (activeSeason() == "RAMADAN") store.addRamadanGmPoints(80)
+                Toast.makeText(this, if (ar) "🎉 ما شاء الله! أتممت ورد الختمة اليومي ($dTarget صفحة) +5 نقاط طاعة" else "🎉 Daily Khatmah Wird complete! +5 pts", Toast.LENGTH_LONG).show()
+            }
+        }
+        val bmRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+        }
+        bmRow.addView(Button(this).apply {
+            text = when {
+                bmP == 0 -> if (ar) "🔖 وضع علامة هنا (ص $curPage)" else "🔖 Set Bookmark (p.$curPage)"
+                isBookmarkedHere -> if (ar) "🔖 إزالة العلامة (العلامة هنا ✓)" else "🔖 Remove Bookmark (Here ✓)"
+                else -> if (ar) "📌 الذهاب للعلامة (ص $bmP)" else "📌 Return to Bookmark (p.$bmP)"
+            }
+            textSize = 12.5f; isAllCaps = false; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = when {
+                bmP == 0 -> gradientBg("#059669", "#10B981", 10)
+                isBookmarkedHere -> gradientBg("#D97706", "#F59E0B", 10)
+                else -> gradientBg("#7C3AED", "#6D28D9", 10)
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38))
+            setOnClickListener {
+                when {
+                    bmP == 0 -> {
+                        store.mushafBookmarkPage = curPage
+                        Toast.makeText(this@MainActivity, if (ar) "🔖 تم حفظ العلامة عند صفحة $curPage" else "🔖 Bookmarked p.$curPage", Toast.LENGTH_SHORT).show()
+                        renderTab(1)
+                    }
+                    isBookmarkedHere -> {
+                        store.mushafBookmarkPage = 0
+                        Toast.makeText(this@MainActivity, if (ar) "تمت إزالة العلامة — انتقل لأي صفحة وضعها من جديد" else "Bookmark removed", Toast.LENGTH_SHORT).show()
+                        renderTab(1)
+                    }
+                    else -> {
+                        store.lastMushafPage = bmP
+                        renderTab(1)
+                    }
+                }
+            }
+        })
+        barCard.addView(bmRow)
+        barCard.addView(makeBtn(if (ar) "⛶ فتح المصحف بوضع ملء الشاشة" else "⛶ Open Fullscreen Reader", "#0284C7", "#0EA5E9") {
+            openMushafFullscreen()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(8) }
+            textSize = 13f
+        })
+        col.addView(barCard)
+
+        // 1B. Full Offline Mushaf Downloader Card (0% -> 100% Resumable!)
+        val cachedNow = QuranData.countCachedPages(this)
+        val dlCard = makeCard()
+        if (cachedNow >= 604) {
+            dlCard.addView(TextView(this).apply {
+                text = if (ar) "✅ المصحف الشريف محمّل بالكامل (604/604) ويعمل أوفلاين بدون إنترنت!"
+                else "✅ Full Madinah Mushaf downloaded (604/604) — Ready 100% Offline!"
+                textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981")); gravity = Gravity.CENTER
+            })
+        } else {
+            val initPct = (cachedNow * 100) / 604
+            val dlStatusTv = TextView(this).apply {
+                text = if (ar) "📥 تحميل المصحف للعمل بدون نت: $cachedNow / 604 صفحة ($initPct%)"
+                else "📥 Offline Mushaf Download: $cachedNow / 604 pages ($initPct%)"
+                textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+            }
+            val dlBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = initPct
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)).apply {
+                    topMargin = dp(8); bottomMargin = dp(8)
+                }
+            }
+            lateinit var dlBtn: Button
+            dlBtn = makeBtn(
+                if (mushafDownloading) (if (ar) "⏹️ إيقاف التحميل مؤقتاً" else "⏹️ Pause Download")
+                else if (cachedNow > 0) (if (ar) "⬇️ استكمال تحميل المصحف كاملاً ($initPct%)" else "⬇️ Resume Full Mushaf Download ($initPct%)")
+                else (if (ar) "⬇️ تحميل المصحف كاملاً مرة واحدة (604 صفحة)" else "⬇️ Download Full Mushaf Once (604 Pages)"),
+                if (mushafDownloading) "#D97706" else "#059669",
+                if (mushafDownloading) "#F59E0B" else "#10B981"
+            ) {
+                if (mushafDownloading) {
+                    mushafDownloadCancelled = true
+                    mushafDownloading = false
+                    dlBtn.text = if (ar) "⬇️ استكمال تحميل المصحف كاملاً" else "⬇️ Resume Full Mushaf Download"
+                    Toast.makeText(this, if (ar) "تم إيقاف التحميل مؤقتاً — يمكنك الاستكمال لاحقاً!" else "Download paused — you can resume anytime!", Toast.LENGTH_SHORT).show()
+                } else {
+                    mushafDownloading = true
+                    mushafDownloadCancelled = false
+                    dlBtn.text = if (ar) "⏹️ إيقاف التحميل مؤقتاً" else "⏹️ Pause Download"
+                    dlBtn.background = gradientBg("#D97706", "#F59E0B", 12)
+                    Thread {
+                        val completed = QuranData.downloadAllPages(
+                            context = this,
+                            isCancelled = { mushafDownloadCancelled },
+                            onProgress = { done, total ->
+                                val pct = (done * 100) / total
+                                uiHandler.post {
+                                    dlBar.progress = pct
+                                    dlStatusTv.text = if (ar) "📥 جاري التحميل: $done / $total صفحة ($pct%)" else "📥 Downloading: $done / $total pages ($pct%)"
+                                }
+                            }
+                        )
+                        mushafDownloading = false
+                        uiHandler.post {
+                            if (completed) {
+                                Toast.makeText(this, if (ar) "ما شاء الله! اكتمل تحميل المصحف كاملاً (100%) ويعمل الآن بدون إنترنت!" else "Full Mushaf downloaded (100%) — Now works offline!", Toast.LENGTH_LONG).show()
+                                if (currentTab == 1) renderTab(1)
+                            } else if (!mushafDownloadCancelled) {
+                                dlBtn.text = if (ar) "⬇️ استكمال تحميل المصحف كاملاً" else "⬇️ Resume Download"
+                                dlBtn.background = gradientBg("#059669", "#10B981", 12)
+                            }
+                        }
+                    }.start()
+                }
+            }
+            dlCard.addView(dlStatusTv)
+            dlCard.addView(dlBar)
+            dlCard.addView(dlBtn)
+        }
+        col.addView(dlCard)
+
+        // 2. Authentic Madinah Mushaf Page Viewer Card (Offline Cached!)
+        val pageCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = gradientBg(
+                if (store.mushafNightMode) "#101622" else "#FCF8EC",
+                if (store.mushafNightMode) "#0B101A" else "#F7EED7",
+                18
+            ).apply { setStroke(dp(1), Color.parseColor("#B48A3E")) }
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+        }
+        val statusTv = TextView(this).apply {
+            text = if (ar) "جاري تحميل صفحة $curPage من مصحف المدينة..." else "Loading Madinah Mushaf page $curPage..."
+            textSize = 13f; setTextColor(if (store.mushafNightMode) Color.parseColor("#CBD5E1") else Color.parseColor("#475569"))
+            gravity = Gravity.CENTER; setPadding(dp(8), dp(20), dp(8), dp(20))
+        }
+        val pageImg = ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            visibility = View.GONE
+            if (store.mushafNightMode) {
+                val inv = ColorMatrix(floatArrayOf(
+                    -1f, 0f, 0f, 0f, 255f,
+                    0f, -1f, 0f, 0f, 255f,
+                    0f, 0f, -1f, 0f, 255f,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+                colorFilter = ColorMatrixColorFilter(inv)
+            }
+        }
+        pageImg.setOnClickListener { openMushafFullscreen() }
+        pageCard.addView(statusTv)
+        pageCard.addView(pageImg)
+        col.addView(pageCard)
+
+        fun applyMushafResult(res: com.muslimtimekeeper.app.core.MushafPageResult) {
+            if (res.bitmap != null) {
+                pageImg.setImageBitmap(res.bitmap)
+                pageImg.visibility = View.VISIBLE
+                statusTv.visibility = View.GONE
+            } else if (!res.fallbackText.isNullOrEmpty()) {
+                statusTv.text = res.fallbackText
+                statusTv.textSize = 20f
+                statusTv.setLineSpacing(dp(10).toFloat(), 1.15f)
+                statusTv.setTextColor(if (store.mushafNightMode) Color.parseColor("#F8FAFC") else Color.parseColor("#1E293B"))
+                statusTv.gravity = Gravity.CENTER
+                statusTv.setPadding(dp(12), dp(14), dp(12), dp(14))
+            } else {
+                statusTv.text = if (ar) "تعذّر تحميل الصفحة — تأكد من اتصال الإنترنت لأول مرة (يتم حفظ كل صفحة تلقائياً للقراءة بدون إنترنت لاحقاً)."
+                else "Could not load page — check internet connection for first-time download (pages are cached offline automatically)."
+            }
+        }
+
+        val targetPage = curPage
+        val instant = QuranData.getCachedPageInstant(this, targetPage)
+        if (instant != null) {
+            applyMushafResult(instant)
+        } else {
+            Thread {
+                val res = QuranData.loadMushafPage(this, targetPage)
+                uiHandler.post {
+                    if (store.lastMushafPage == targetPage) applyMushafResult(res)
+                }
+            }.start()
+        }
+
+        // 3. Previous / Next Page Navigation Row
+        val navRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val btnPrev = Button(this).apply {
+            text = if (ar) "◀ الصفحة السابقة" else "◀ Prev Page"
+            isAllCaps = false; textSize = 13.5f; setTypeface(null, Typeface.BOLD)
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12); setTextColor(Color.parseColor(btnNeutralFg()))
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) }
+            setOnClickListener { if (curPage > 1) { store.lastMushafPage = curPage - 1; renderTab(1) } }
+        }
+        val btnNext = Button(this).apply {
+            text = if (ar) "الصفحة التالية ▶" else "Next Page ▶"
+            isAllCaps = false; textSize = 13.5f; setTypeface(null, Typeface.BOLD)
+            background = gradientBg("#059669", "#10B981", 12); setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
+            setOnClickListener { if (curPage < 604) { store.lastMushafPage = curPage + 1; renderTab(1) } }
+        }
+        navRow.addView(btnPrev); navRow.addView(btnNext)
+        col.addView(navRow)
+
+        scroll.addView(col)
+        return scroll
+    }
+
+    private fun openMushafFullscreen() {
+        val ar = store.isArabic
+        val dlg = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dlg.window?.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        val root = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        val fsStatus = TextView(this).apply {
+            textSize = 14f; gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        val fsImg = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+
+        // Top overlay bar (Surah/Page title + Night Mode + Exit)
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#CC0F172A"))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP)
+        }
+        val titleTv = TextView(this).apply {
+            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        // Dynamic 3D Page-Fold Shadow Overlay for realistic page-turn effect
+        val pageShadowOverlay = View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.TRANSPARENT, Color.parseColor("#88000000"), Color.TRANSPARENT)
+            )
+            alpha = 0f
+            isClickable = false
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        fsImg.cameraDistance = 9000f * resources.displayMetrics.density
+
+        val btnBmToggle = Button(this).apply {
+            isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply { marginEnd = dp(5) }
+        }
+        val btnBmJump = Button(this).apply {
+            isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#7C3AED", "#6D28D9", 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply { marginEnd = dp(5) }
+        }
+        val btnNight = Button(this).apply {
+            isAllCaps = false; textSize = 12f; setTextColor(Color.WHITE)
+            background = gradientBg("#334155", "#475569", 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply { marginEnd = dp(5) }
+        }
+        val btnExit = Button(this).apply {
+            text = if (ar) "✕ خروج" else "✕ Exit"
+            isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#DC2626", "#EF4444", 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+            setOnClickListener { dlg.dismiss(); renderTab(1) }
+        }
+        topBar.addView(titleTv); topBar.addView(btnBmJump); topBar.addView(btnBmToggle); topBar.addView(btnNight); topBar.addView(btnExit)
+
+        // Bottom overlay bar (Prev / Next)
+        val botBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#CC0F172A"))
+            setPadding(dp(12), dp(8), dp(12), dp(10))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
+        }
+        val btnPrev = Button(this).apply {
+            text = if (ar) "◀ السابقة" else "◀ Prev"
+            isAllCaps = false; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#334155", "#475569", 10)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
+        }
+        val btnNext = Button(this).apply {
+            text = if (ar) "التالية ▶" else "Next ▶"
+            isAllCaps = false; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 10)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(8) }
+        }
+        botBar.addView(btnPrev); botBar.addView(btnNext)
+
+        fun applyTheme() {
+            val nm = store.mushafNightMode
+            root.setBackgroundColor(if (nm) Color.parseColor("#0B101A") else Color.parseColor("#FCF8EC"))
+            fsStatus.setTextColor(if (nm) Color.parseColor("#CBD5E1") else Color.parseColor("#475569"))
+            btnNight.text = if (nm) (if (ar) "☀️ نهاري" else "☀️ Day") else (if (ar) "🌙 ليلي" else "🌙 Night")
+            if (nm) {
+                val inv = ColorMatrix(floatArrayOf(
+                    -1f, 0f, 0f, 0f, 255f,
+                    0f, -1f, 0f, 0f, 255f,
+                    0f, 0f, -1f, 0f, 255f,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+                fsImg.colorFilter = ColorMatrixColorFilter(inv)
+            } else {
+                fsImg.colorFilter = null
+            }
+        }
+
+        fun loadFsPage(p: Int) {
+            val target = p.coerceIn(1, 604)
+            store.lastMushafPage = target
+            val surah = QuranData.getSurahForPage(target)
+            val juz = QuranData.getJuzForPage(target)
+            titleTv.text = if (ar) "سورة ${surah.nameAr} • ج $juz • ص $target/604" else "${surah.nameEn} • J$juz • $target/604"
+            val instant = QuranData.getCachedPageInstant(this, target)
+            if (instant?.bitmap != null) {
+                fsImg.setImageBitmap(instant.bitmap)
+                fsImg.visibility = View.VISIBLE
+                fsStatus.visibility = View.GONE
+            } else {
+                fsImg.visibility = View.GONE
+                fsStatus.visibility = View.VISIBLE
+                fsStatus.text = if (ar) "⏳ جاري تحميل صفحة $target..." else "⏳ Loading page $target..."
+                Thread {
+                    val res = QuranData.loadMushafPage(this, target)
+                    uiHandler.post {
+                        if (store.lastMushafPage == target) {
+                            if (res.bitmap != null) {
+                                fsImg.setImageBitmap(res.bitmap)
+                                fsImg.visibility = View.VISIBLE
+                                fsStatus.visibility = View.GONE
+                            } else {
+                                fsStatus.text = if (ar) "⚠️ تعذّر تحميل الصفحة — تأكد من الإنترنت" else "⚠️ Could not load page"
+                            }
+                        }
+                    }
+                }.start()
+            }
+        }
+
+        fun refreshFsBookmarkUi() {
+            val curP = store.lastMushafPage
+            val bmP = store.mushafBookmarkPage
+            val here = (bmP == curP)
+            btnBmJump.visibility = View.GONE
+            btnBmToggle.text = when {
+                bmP == 0 -> if (ar) "🔖 علامة" else "🔖 Mark"
+                here -> if (ar) "🔖 إزالة ✓" else "🔖 Unpin ✓"
+                else -> if (ar) "📌 ص $bmP" else "📌 p.$bmP"
+            }
+            btnBmToggle.background = when {
+                bmP == 0 -> gradientBg("#059669", "#10B981", 10)
+                here -> gradientBg("#D97706", "#F59E0B", 10)
+                else -> gradientBg("#7C3AED", "#6D28D9", 10)
+            }
+            // Auto-complete Daily Quran Wird (+5 pts) in Fullscreen Mushaf!
+            if (store.completeDailyMissionOnce("quran_wird", 5)) {
+                Toast.makeText(this, if (ar) "📖 ما شاء الله! أتممت مهمة ورد القرآن اليومي (+5 نقاط طاعة)" else "📖 Daily Quran Wird complete! (+5 pts)", Toast.LENGTH_SHORT).show()
+            }
+            // Auto-track page read for active Khatmah plan!
+            if (store.recordKhatmahPageRead(curP)) {
+                val totP = store.khatmahTargetCount * 604
+                val dTarget = ((totP + store.khatmahTargetDays - 1) / store.khatmahTargetDays).coerceAtLeast(1)
+                if (store.khatmahTodayPagesRead >= dTarget && store.completeDailyMissionOnce("khatmah_daily", 5)) {
+                    if (activeSeason() == "RAMADAN") store.addRamadanGmPoints(80)
+                    Toast.makeText(this, if (ar) "🎉 أتممت ورد الختمة اليومي ($dTarget صفحة) +5 نقاط!" else "🎉 Daily Khatmah complete! +5 pts", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        // Realistic Hand-Turned Paper Page Slide with Moving Book-Spine Shadow!
+        fun turnFsPageAnimated(targetPage: Int, forward: Boolean) {
+            val w = fsImg.width.toFloat().coerceAtLeast(600f)
+            val exitX = if (forward) w else -w
+            pageShadowOverlay.translationX = 0f
+            pageShadowOverlay.animate().alpha(0.75f).translationX(exitX * 0.45f).setDuration(170L).start()
+            fsImg.animate()
+                .translationX(exitX)
+                .alpha(0.88f)
+                .setDuration(170L)
+                .withEndAction {
+                    loadFsPage(targetPage)
+                    refreshFsBookmarkUi()
+                    fsImg.translationX = -exitX * 0.35f
+                    fsImg.alpha = 0.75f
+                    fsImg.animate()
+                        .translationX(0f)
+                        .alpha(1f)
+                        .setDuration(190L)
+                        .start()
+                    pageShadowOverlay.animate().alpha(0f).translationX(0f).setDuration(190L).start()
+                }
+                .start()
+        }
+
+        btnBmToggle.setOnClickListener {
+            val curP = store.lastMushafPage
+            val bmP = store.mushafBookmarkPage
+            when {
+                bmP == 0 -> {
+                    store.mushafBookmarkPage = curP
+                    Toast.makeText(this, if (ar) "🔖 تم حفظ العلامة عند ص $curP" else "🔖 Bookmarked p.$curP", Toast.LENGTH_SHORT).show()
+                    refreshFsBookmarkUi()
+                }
+                bmP == curP -> {
+                    store.mushafBookmarkPage = 0
+                    Toast.makeText(this, if (ar) "تمت إزالة العلامة — يمكنك وضعها في أي صفحة أخرى" else "Bookmark removed", Toast.LENGTH_SHORT).show()
+                    refreshFsBookmarkUi()
+                }
+                else -> {
+                    turnFsPageAnimated(bmP, bmP > curP)
+                }
+            }
+        }
+        btnNight.setOnClickListener {
+            store.mushafNightMode = !store.mushafNightMode
+            applyTheme()
+        }
+        btnPrev.setOnClickListener { if (store.lastMushafPage > 1) turnFsPageAnimated(store.lastMushafPage - 1, false) }
+        btnNext.setOnClickListener { if (store.lastMushafPage < 604) turnFsPageAnimated(store.lastMushafPage + 1, true) }
+
+        var controlsVisible = true
+        var downX = 0f
+        var downY = 0f
+        fsImg.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y; true }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.x - downX
+                    val dy = ev.y - downY
+                    if (kotlin.math.abs(dx) > 16f && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                        // Live finger-tracking paper drag + dynamic book-fold shadow!
+                        fsImg.translationX = dx * 0.85f
+                        pageShadowOverlay.translationX = dx * 0.5f
+                        pageShadowOverlay.alpha = (kotlin.math.abs(dx) / 420f).coerceIn(0f, 0.72f)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val dx = ev.x - downX
+                    val dy = ev.y - downY
+                    if (kotlin.math.abs(dx) > 95f && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                        if (dx > 0) {
+                            if (store.lastMushafPage < 604) turnFsPageAnimated(store.lastMushafPage + 1, true)
+                            else { fsImg.animate().translationX(0f).setDuration(140L).start(); pageShadowOverlay.animate().alpha(0f).setDuration(140L).start() }
+                        } else {
+                            if (store.lastMushafPage > 1) turnFsPageAnimated(store.lastMushafPage - 1, false)
+                            else { fsImg.animate().translationX(0f).setDuration(140L).start(); pageShadowOverlay.animate().alpha(0f).setDuration(140L).start() }
+                        }
+                    } else if (kotlin.math.abs(dx) < 25f && kotlin.math.abs(dy) < 25f) {
+                        controlsVisible = !controlsVisible
+                        val vis = if (controlsVisible) View.VISIBLE else View.GONE
+                        topBar.visibility = vis
+                        botBar.visibility = vis
+                    } else {
+                        fsImg.animate().translationX(0f).setDuration(150L).start()
+                        pageShadowOverlay.animate().alpha(0f).translationX(0f).setDuration(150L).start()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        root.addView(fsStatus)
+        root.addView(fsImg)
+        root.addView(topBar)
+        root.addView(botBar)
+        dlg.setContentView(root)
+        dlg.setOnDismissListener { if (currentTab == 1) renderTab(1) }
+
+        applyTheme()
+        loadFsPage(store.lastMushafPage)
+        refreshFsBookmarkUi()
+        dlg.show()
+    }
+
+    // --- Tab 2: Modern Visual Adhkar Grid + Spacious Full-Size Reader (with Original BeadTasbeehView!) ---
+    private fun shareAppForReward() {
+        val ar = store.isArabic
+        val shareText = if (ar) {
+            "✨ طريقك إلى الله والالتزام يبدأ بخطوة واحدة! 🕌🌿\n\nاكتشف تطبيق «ميقات المسلم» — رفيقك الذكي لتنظيم يومك وحفظ وقتك على طاعة الله:\n\n🕌 مواقيت الصلاة بدقة عالية مع الأذان والإقامة وبوصلة قبلة إسلامية فاخرة.\n📿 أذكار الصباح والمساء والنوم، سبحة حرة مفتوحة، و5 أوراد يومية من جوامع الدعاء.\n🏆 نظام تحفيزي من 10 مستويات وأوسمة ودروع «نقاط طاعتك» لمواصلة الالتزام.\n🛡️ حماية وقتك بحجب التطبيقات وقت الصلاة، والإنترنت الآمن، ولوحة رقابة عائلية سحابية.\n🤖 مساعد «مسلم AI» الذكي للإجابة على أسئلتك الدينية والتنظيمية.\n\n🤲 الدال على الخير كفاعله — شاركه مع من تحب وحمّله مجاناً الآن:\n🔗 https://github.com/Anas-crack/Muslim-keep-time/releases"
+        } else {
+            "✨ Your path to devotion and discipline starts with a single step! 🕌🌿\n\nDiscover Muslim Miqat — your smart daily companion:\n🕌 Accurate Prayer Times, Adhan/Iqama & Ornate Qibla Compass\n📿 Adhkar, Free Prophetic Tasbeeh, 5 Daily Dua Wirds & 10-Level Rank Shields\n🛡️ App Blocking during Prayer, Safe DNS & Cloud Family Control\n🤖 Muslim AI Assistant\n\n🔗 Download free:\nhttps://github.com/Anas-crack/Muslim-keep-time/releases"
+        }
+        try {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, if (ar) "تطبيق ميقات المسلم" else "Muslim Miqat")
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }
+            startActivity(Intent.createChooser(sendIntent, if (ar) "شارك التطبيق واكسب الأجر" else "Share Muslim Miqat"))
+            if (store.completeDailyMissionOnce("share_reward", 5)) {
+                Toast.makeText(this, if (ar) "🎉 جزاك الله خيراً! +5 نقاط للأجر بالنشر" else "🎉 Thank you for sharing! +5 pts", Toast.LENGTH_LONG).show()
+                renderTab(2)
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun buildTasbeehTab(): View {
+        val ar = store.isArabic
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(24)) }
+
+        data class CatMeta(val idx: Int, val icon: String, val arTitle: String, val enTitle: String, val count: Int, val bgLight: String, val bgDark: String)
+        val baseCategories = mutableListOf(
+            CatMeta(8, "⭐", "طاعتك", "Obedience", DuaData.dailyTaatakMissions.size + (if (store.khatmahSystemEnabled) 1 else 0), "#FEF3C7", "#3D2B10"),
+            CatMeta(9, "📿", "السبحة الحرة", "Free Tasbeeh", DuaData.propheticFreeTasbeeh.size, "#CFFAFE", "#0F313D"),
+            CatMeta(10, "🤲", "الدعاء والنشر", "Dua & Share", DuaData.fiveDuaWirds.size, "#FCE7F3", "#3B1330"),
+            CatMeta(1, "☀️", "أذكار الصباح", "Morning", AdhkarData.morningAdhkar.size, "#FEF9C3", "#3B3112"),
+            CatMeta(2, "🌙", "أذكار المساء", "Evening", AdhkarData.eveningAdhkar.size, "#E0E7FF", "#1E224A"),
+            CatMeta(3, "🛏️", "أذكار النوم", "Sleep", AdhkarData.sleepAdhkar.size, "#F3E8FF", "#2D1B4E"),
+            CatMeta(6, "🕌", "أذكار بعد الصلاة", "Post-Prayer", AdhkarData.postPrayerAdhkarTasbeeh.size, "#D1FAE5", "#10382C"),
+            CatMeta(4, "🌅", "الاستيقاظ", "Waking Up", AdhkarData.wakingAdhkar.size, "#FFEDD5", "#3E2414"),
+            CatMeta(0, "📿", "تسبيح يومي", "Daily Tasbeeh", AdhkarData.tasbeehLibrary.size, "#E0F2FE", "#102E44"),
+            CatMeta(5, "🛡️", "حصن المسلم", "Hisn Al-Muslim", AdhkarData.hisnSimpleAdhkar.size, "#DCFCE7", "#123824"),
+            CatMeta(7, "💚", "ورد الصلاة على النبي", "Salawat (100x)", AdhkarData.salawatWird.size, "#FCE7F3", "#3B122B"),
+            CatMeta(12, "📜", "حدث في هذا اليوم", "On This Day", 1, "#FEF3C7", "#3D2B10"),
+            CatMeta(13, "🏆", "الإنجازات والأوسمة", "Achievements", 40, "#FEF3C7", "#3D2B10")
+        )
+        if (store.khatmahSystemEnabled) {
+            baseCategories.add(1, CatMeta(11, "📖", "نظام الختمات", "Khatmah Plan", 604, "#FEF3C7", "#3B270C"))
+        }
+        val categories: List<CatMeta> = baseCategories
+
+        if (adhkarMenuOpen) {
+            // === SCREEN A: Visual Category Grid Menu (Inspired by Reference Screenshot!) ===
+            val isRamadanAdhkar = (activeSeason() == "RAMADAN")
+            val heroCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = if (isRamadanAdhkar) gradientBg("#DD0F1E34", "#DD091322", 22).apply { setStroke(dp(1), Color.parseColor("#AAD4AF37")) }
+                else gradientBg("#0284C7", "#0369A1", 20)
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+            }
+            if (isRamadanAdhkar) {
+                // 1. الورد اليومي Card with Golden Play Button -> Mushaf
+                val wirdRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = solidBg("#77112038", 16, "#55D4AF37")
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                    setOnClickListener { renderTab(1) }
+                }
+                val wTxt = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                wTxt.addView(TextView(this).apply {
+                    text = if (ar) "📖 الورد اليومي:" else "📖 Daily Quran Wird:"
+                    textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                })
+                wTxt.addView(TextView(this).apply {
+                    text = if (ar) "متابعة القراءة من صفحة ${store.lastMushafPage} في المصحف الشريف" else "Continue reading from Page ${store.lastMushafPage}"
+                    textSize = 11.5f; setTextColor(Color.parseColor("#CBD5E1"))
+                })
+                wirdRow.addView(wTxt)
+                wirdRow.addView(TextView(this).apply {
+                    text = "▶"; textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#0A1124"))
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#E8C068")) }
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+                })
+                heroCard.addView(wirdRow)
+
+                // 2. Ornate Golden Verse Plaque (سورة الرعد - آية 28)
+                val versePlaque = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    background = gradientBg("#15243D", "#0B1628", 16).apply { setStroke(dp(1), Color.parseColor("#D4AF37")) }
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                }
+                versePlaque.addView(TextView(this).apply {
+                    text = "۞  ﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾  ۞"
+                    textSize = 16.5f; setTypeface(Typeface.SERIF, Typeface.BOLD); setTextColor(Color.parseColor("#F5D061")); gravity = Gravity.CENTER
+                })
+                versePlaque.addView(TextView(this).apply {
+                    text = if (ar) "سورة الرعد - آية 28" else "Surah Ar-Ra'd • Verse 28"
+                    textSize = 11f; setTextColor(Color.parseColor("#CBD5E1")); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0)
+                })
+                heroCard.addView(versePlaque)
+
+                // 3. Side-by-side Morning & Evening Highlight Cards (أذكار الصباح | أذكار المساء)
+                val meRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                }
+                fun mkQuickAdhkar(ic: String, title: String, catIdx: Int) = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    background = solidBg("#77112038", 16, "#66D4AF37")
+                    setPadding(dp(10), dp(14), dp(10), dp(14))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
+                    setOnClickListener { adhkarCategory = catIdx; adhkarCatIdx = 0; tasbeehSessionCount = 0; adhkarMenuOpen = false; renderTab(2) }
+                    addView(TextView(this@MainActivity).apply { text = ic; textSize = 26f; gravity = Gravity.CENTER })
+                    addView(TextView(this@MainActivity).apply {
+                        text = title; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0)
+                    })
+                }
+                meRow.addView(mkQuickAdhkar("☀️", if (ar) "أذكار الصباح" else "Morning Adhkar", 1))
+                meRow.addView(mkQuickAdhkar("🌙", if (ar) "أذكار المساء" else "Evening Adhkar", 2))
+                heroCard.addView(meRow)
+
+                // 4. Embedded Live Electronic Tasbeeh Card (المسبحة الإلكترونية — matches Right Phone!)
+                val miniTasbeehCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                    background = solidBg("#77112038", 18, "#66D4AF37")
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                }
+                miniTasbeehCard.addView(TextView(this).apply {
+                    text = if (ar) "📿 المسبحة الإلكترونية" else "📿 Electronic Tasbeeh"
+                    textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F5D061"))
+                    gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(6))
+                })
+                val miniRing = CircularTasbeehView(this).apply {
+                    isDarkMode = true
+                    isFreeMode = false
+                    targetCount = 100
+                    currentCount = store.freeTasbeehCount % 100
+                    accentColor = Color.parseColor("#F5D061")
+                    layoutParams = LinearLayout.LayoutParams(dp(136), dp(136)).apply { bottomMargin = dp(8) }
+                    onCounterTapped = {
+                        store.freeTasbeehCount = store.freeTasbeehCount + 1
+                        store.totalTasbeehCount = store.totalTasbeehCount + 1
+                        val mod100 = store.freeTasbeehCount % 100
+                        currentCount = if (mod100 == 0) 100 else mod100
+                        vibrateDhikr(mod100 == 0)
+                        if (mod100 == 0) {
+                            store.addObediencePoints(5)
+                            store.completeDailyMissionOnce("tasbeeh_100", 0)
+                            Toast.makeText(this@MainActivity, if (ar) "🎉 ما شاء الله! أتممت 100 تسبيحة (+5 نقاط)" else "🎉 100 Tasbeeh complete! (+5 pts)", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                miniTasbeehCard.addView(miniRing)
+                miniTasbeehCard.addView(Button(this).apply {
+                    text = if (ar) "سبحان الله وبحمده  (فتح السبحة الحرة)" else "SubhanAllah wa Bihamdihi (Open Full)"
+                    isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#0A1124"))
+                    background = gradientBg("#E8C068", "#B87E25", 20)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38))
+                    setPadding(dp(18), 0, dp(18), 0)
+                    setOnClickListener { adhkarCategory = 9; adhkarMenuOpen = false; renderTab(2) }
+                })
+                heroCard.addView(miniTasbeehCard)
+            }
+            heroCard.addView(TextView(this).apply {
+                text = if (ar) "📿 قائمة الأذكار ووردك اليومي" else "📿 Adhkar Library & Daily Wird"
+                textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            })
+            heroCard.addView(TextView(this).apply {
+                text = if (ar) "🗓️ ${PrayerCalculator.formatHijriDate(true, store.hijriOffsetDays)}  •  إجمالي تسبيحاتك: ${store.totalTasbeehCount}"
+                else "🗓️ ${PrayerCalculator.formatHijriDate(false, store.hijriOffsetDays)} • Total Tasbeeh: ${store.totalTasbeehCount}"
+                textSize = 12.5f; setTextColor(Color.parseColor("#E0F2FE")); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(4))
+            })
+            heroCard.addView(TextView(this).apply {
+                text = if (ar) "اختر قسم الأذكار للبدء بالقراءة بخط كبير وواضح مع السبحة" else "Choose an Adhkar category to start reading with beads"
+                textSize = 12f; setTextColor(Color.parseColor("#BAE6FD")); gravity = Gravity.CENTER
+            })
+            heroCard.addView(makeBtn(if (ar) "🤖 اسأل مسلم AI عن أي دليل أو حديث" else "🤖 Ask Muslim AI about any Hadith", "#059669", "#10B981") {
+                openMuslimAiDialog()
+            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(8) }; textSize = 12.5f })
+            col.addView(heroCard)
+
+            // 3-column visual category cards grid
+            for (rStart in categories.indices step 3) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                }
+                for (c in 0 until 3) {
+                    val pos = rStart + c
+                    if (pos < categories.size) {
+                        val meta = categories[pos]
+                        val tile = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                            val tileBg = if (store.isDarkMode) meta.bgDark else meta.bgLight
+                            background = gradientBg(tileBg, tileBg, 18).apply {
+                                setStroke(dp(1), Color.parseColor(if (store.isDarkMode) "#334155" else "#CBD5E1"))
+                            }
+                            setPadding(dp(8), dp(16), dp(8), dp(14))
+                            layoutParams = LinearLayout.LayoutParams(0, dp(122), 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
+                            setOnClickListener {
+                                adhkarCategory = meta.idx
+                                adhkarCatIdx = 0
+                                tasbeehSessionCount = 0
+                                adhkarMenuOpen = false
+                                renderTab(2)
+                            }
+                        }
+                        tile.addView(TextView(this).apply { text = meta.icon; textSize = 32f; gravity = Gravity.CENTER })
+                        tile.addView(TextView(this).apply {
+                            text = if (ar) meta.arTitle else meta.enTitle
+                            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
+                            setPadding(0, dp(8), 0, dp(2))
+                        })
+                        tile.addView(TextView(this).apply {
+                            text = if (ar) "${meta.count} ذكر" else "${meta.count}"
+                            textSize = 10.5f; setTextColor(textMuted()); gravity = Gravity.CENTER
+                        })
+                        row.addView(tile)
+                    } else {
+                        row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, dp(10), 1f).apply { marginStart = dp(4); marginEnd = dp(4) } })
+                    }
+                }
+                col.addView(row)
+            }
+            scroll.addView(col)
+            return scroll
+        }
+
+        // === SCREEN B-0: 🏆 خانة الإنجازات والأوسمة المستقلة (بتصميم الشاشة الوسطى: وسام كبير بالأعلى + شبكة 3 أعمدة مصغرة للأوسمة) ===
+        if (adhkarCategory == 13) {
+            col.addView(makeBtn(if (ar) "← العودة لقائمة الأذكار" else "← Back to Adhkar Menu", "#334155", "#1E293B") {
+                adhkarMenuOpen = true; renderTab(2)
+            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
+
+            val totalPts = store.obediencePoints
+            val gmOnNow = (store.ramadanGmEnabled || activeSeason() == "RAMADAN")
+            val gmPts = RanksManager.getEffectiveRamadanGmPoints(totalPts, store.ramadanGmPoints)
+            val showGmHero = gmOnNow && gmPts >= 500
+
+            val allRegBadges = RanksManager.levels.flatMap { it.badges }
+            val allGmBadges = RanksManager.ramadanGrandMasterLevels.flatMap { it.badges }
+            val unlockedRegCount = allRegBadges.count { totalPts >= it.requiredTotal }
+            val unlockedGmCount = if (gmOnNow) allGmBadges.count { gmPts >= it.requiredTotal } else 0
+            val totalUnlocked = unlockedRegCount + unlockedGmCount
+            val totalPossible = allRegBadges.size + (if (gmOnNow) allGmBadges.size else 0)
+
+            val achCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = if (activeSeason() == "RAMADAN" || showGmHero) {
+                    gradientBg("#DD0E1B31", "#DD081221", 24).apply { setStroke(dp(1), Color.parseColor("#AAD4AF37")) }
+                } else {
+                    cardBg("#38BDF8")
+                }
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
+            }
+
+            // Header: الإنجازات والأوسمة + counter + golden progress bar
+            achCard.addView(TextView(this).apply {
+                text = if (ar) "🏆 الإنجازات والأوسمة" else "🏆 Achievements & Badges"
+                textSize = 18.5f; setTypeface(null, Typeface.BOLD)
+                setTextColor(if (activeSeason() == "RAMADAN" || showGmHero) Color.WHITE else textPrimary())
+                gravity = Gravity.CENTER
+            })
+            achCard.addView(TextView(this).apply {
+                text = if (ar) "$totalUnlocked / $totalPossible وسام" else "$totalUnlocked / $totalPossible Badges"
+                textSize = 12.5f; setTextColor(Color.parseColor("#F5D061")); gravity = Gravity.CENTER
+                setPadding(0, dp(3), 0, dp(8))
+            })
+            val topProgBg = FrameLayout(this).apply {
+                background = solidBg("#441E293B", 8)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(7)).apply { bottomMargin = dp(12) }
+            }
+            val topProgPct = ((totalUnlocked * 100) / totalPossible.coerceAtLeast(1)).coerceIn(4, 100)
+            topProgBg.addView(View(this).apply {
+                background = gradientBg("#B47B19", "#F5D061", 8)
+                layoutParams = FrameLayout.LayoutParams((dp(280) * topProgPct / 100).coerceAtLeast(dp(14)), FrameLayout.LayoutParams.MATCH_PARENT)
+            })
+            achCard.addView(topProgBg)
+
+            // Centered Hero Active Shield Spotlight (Large top badge!)
+            val heroBadge = if (showGmHero) RanksManager.getActiveRamadanGmBadge(gmPts) else RanksManager.getActiveBadge(totalPts)
+            val heroLvlTitle = if (showGmHero) {
+                val gl = RanksManager.getCurrentRamadanGmLevel(gmPts)
+                val gd = RanksManager.ramadanGrandMasterLevels[gl - 1]
+                if (ar) gd.nameAr else gd.nameEn
+            } else {
+                val rl = RanksManager.getCurrentLevel(totalPts)
+                val rd = RanksManager.levels[rl - 1]
+                if (ar) "المستوى $rl • ${rd.nameAr}" else "Level $rl • ${rd.nameEn}"
+            }
+
+            val heroFrameBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                background = gradientBg("#66192B45", "#660C1628", 22).apply { setStroke(dp(1), Color.parseColor("#99D4AF37")) }
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
+            }
+            val spot = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(180), dp(172)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(6)
+                }
+            }
+            spot.addView(ShieldAuraBackdrop(this).apply {
+                layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            })
+            spot.addView(ImageView(this).apply {
+                setImageResource(RanksManager.getDrawableResId(this@MainActivity, heroBadge.drawableName))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = FrameLayout.LayoutParams(dp(148), dp(148), Gravity.CENTER)
+                setOnClickListener {
+                    val zBox = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                        setPadding(dp(22), dp(22), dp(22), dp(18))
+                        background = solidBg(if (store.isDarkMode) "#0F172A" else "#FFFFFF", 22, "#F5D061")
+                    }
+                    zBox.addView(ImageView(this@MainActivity).apply {
+                        setImageResource(RanksManager.getDrawableResId(this@MainActivity, heroBadge.drawableName))
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        layoutParams = LinearLayout.LayoutParams(dp(220), dp(220)).apply { bottomMargin = dp(10) }
+                    })
+                    zBox.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) heroBadge.titleAr else heroBadge.titleEn
+                        textSize = 18.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
+                    })
+                    zBox.addView(TextView(this@MainActivity).apply {
+                        text = heroLvlTitle; textSize = 13f; setTextColor(Color.parseColor("#F5D061")); gravity = Gravity.CENTER
+                    })
+                    AlertDialog.Builder(this@MainActivity).setView(zBox).setPositiveButton(if (ar) "إغلاق" else "Close", null).show()
+                }
+            })
+            heroFrameBox.addView(spot)
+            heroFrameBox.addView(TextView(this).apply {
+                text = if (ar) heroBadge.titleAr else heroBadge.titleEn
+                textSize = 18.5f; setTypeface(null, Typeface.BOLD)
+                setTextColor(if (activeSeason() == "RAMADAN" || showGmHero) Color.WHITE else textPrimary())
+                gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
+            })
+            // Brushed-Gold Ribbon Banner inside the Hero Frame (matches Middle Phone!)
+            heroFrameBox.addView(TextView(this).apply {
+                text = heroLvlTitle
+                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#0A1124"))
+                gravity = Gravity.CENTER
+                background = gradientBg("#E8C068", "#B87E25", 10)
+                setPadding(dp(18), dp(6), dp(18), dp(6))
+            })
+            achCard.addView(heroFrameBox)
+
+            // Developer level preview strip (if Developer Mode)
+            val realLvl = RanksManager.getCurrentLevel(totalPts)
+            val curLvl = if (store.isDeveloperMode && devPreviewLevel in 1..RanksManager.MAX_LEVEL) devPreviewLevel else realLvl
+            if (store.isDeveloperMode) {
+                val devScroll = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                }
+                val devRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (dl in 1..RanksManager.MAX_LEVEL) {
+                    val isSel = (curLvl == dl)
+                    devRow.addView(Button(this).apply {
+                        text = if (ar) "م$dl" else "L$dl"
+                        textSize = 11f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
+                        setTextColor(if (isSel) Color.WHITE else Color.parseColor("#FDE68A"))
+                        background = if (isSel) gradientBg("#D97706", "#F59E0B", 10) else solidBg("#1E293B", 10, "#D97706")
+                        layoutParams = LinearLayout.LayoutParams(dp(44), dp(32)).apply { marginEnd = dp(4) }
+                        setOnClickListener { devPreviewLevel = dl; renderTab(2) }
+                    })
+                }
+                devScroll.addView(devRow)
+                achCard.addView(devScroll)
+            }
+
+            // Compact 3-Column Grid of Earned Badges + Current Level Badges (matching Showcase Middle Phone!)
+            val displayBadges = if (store.isDeveloperMode && devPreviewLevel in 1..RanksManager.MAX_LEVEL) {
+                RanksManager.levels[curLvl - 1].badges
+            } else {
+                val earned = allRegBadges.filter { totalPts >= it.requiredTotal }
+                val currentSet = RanksManager.levels[realLvl - 1].badges
+                (earned + currentSet).distinctBy { it.drawableName }
+            }
+            for (rStart in displayBadges.indices step 3) {
+                val bRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                }
+                for (c in 0 until 3) {
+                    val idx = rStart + c
+                    if (idx < displayBadges.size) {
+                        val b = displayBadges[idx]
+                        val unlocked = totalPts >= b.requiredTotal
+                        val tile = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                            background = solidBg(
+                                if (unlocked) "#261B2A42" else "#22111827",
+                                14,
+                                if (unlocked) "#88D4AF37" else "#3364748B"
+                            )
+                            setPadding(dp(6), dp(8), dp(6), dp(8))
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                marginStart = dp(3); marginEnd = dp(3)
+                            }
+                        }
+                        tile.addView(ImageView(this).apply {
+                            setImageResource(RanksManager.getDrawableResId(this@MainActivity, b.drawableName))
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            alpha = if (unlocked || store.isDeveloperMode) 1f else 0.30f
+                            layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply { bottomMargin = dp(4) }
+                        })
+                        tile.addView(TextView(this).apply {
+                            text = if (ar) b.titleAr else b.titleEn
+                            textSize = 10.5f; setTypeface(null, Typeface.BOLD)
+                            setTextColor(if (unlocked) Color.WHITE else textMuted())
+                            gravity = Gravity.CENTER; maxLines = 2
+                        })
+                        tile.addView(TextView(this).apply {
+                            text = if (unlocked) "✅ ${b.requiredTotal}" else "🔒 ${b.requiredTotal}"
+                            textSize = 9.5f
+                            setTextColor(if (unlocked) Color.parseColor("#F5D061") else textMuted())
+                            gravity = Gravity.CENTER
+                        })
+                        bRow.addView(tile)
+                    } else {
+                        bRow.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, dp(10), 1f).apply { marginStart = dp(3); marginEnd = dp(3) } })
+                    }
+                }
+                achCard.addView(bRow)
+            }
+
+            // Bottom Brushed-Gold Pill: المستوى والنقاط (matches Middle Phone bottom bar!)
+            achCard.addView(TextView(this).apply {
+                text = if (ar) "🏅 نقاط الإنجاز • $totalPts نقطة  (اليوم +${store.todayObediencePoints})" else "🏅 Achievement Points • $totalPts pts (+${store.todayObediencePoints} today)"
+                textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
+                gravity = Gravity.CENTER
+                background = gradientBg("#66B47B19", "#446B4910", 18).apply { setStroke(dp(1), Color.parseColor("#CCD4AF37")) }
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+            })
+            col.addView(achCard)
+
+            // Ramadan Grand Master Section (when enabled or in Ramadan)
+            if (gmOnNow) {
+                val gmLvl = if (store.isDeveloperMode && devPreviewGmLevel in 1..5) devPreviewGmLevel else RanksManager.getCurrentRamadanGmLevel(gmPts)
+                val gmDef = RanksManager.ramadanGrandMasterLevels[gmLvl - 1]
+                val gmCard = makeCard(
+                    if (ar) "🌙 أوسمة جراند ماستر الرمضانية • ${gmDef.nameAr}" else "🌙 Ramadan Grand Master • ${gmDef.nameEn}",
+                    "#D4AF37"
+                )
+                if (store.isDeveloperMode) {
+                    val gmDevRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                    }
+                    for (gl in 1..5) {
+                        val isSel = (gmLvl == gl)
+                        gmDevRow.addView(Button(this).apply {
+                            text = if (ar) "ج$gl" else "GM$gl"
+                            textSize = 11f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
+                            setTextColor(if (isSel) Color.WHITE else Color.parseColor("#FDE68A"))
+                            background = if (isSel) gradientBg("#D97706", "#F59E0B", 10) else solidBg("#2E1065", 10, "#F59E0B")
+                            layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(3) }
+                            setOnClickListener { devPreviewGmLevel = gl; renderTab(2) }
+                        })
+                    }
+                    gmCard.addView(gmDevRow)
+                }
+                gmCard.addView(TextView(this).apply {
+                    text = if (ar) "⭐ نقاط رمضان الأسطورية: $gmPts / 10000 (تُحسب تلقائياً بعد 10,000 نقطة)" else "⭐ Ramadan GM Points: $gmPts / 10000"
+                    textSize = 12f; setTextColor(Color.parseColor("#F5D061")); setPadding(0, 0, 0, dp(8))
+                })
+                for (rs in 0 until gmDef.badges.size step 2) {
+                    val gRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                    }
+                    for (bi in rs until minOf(rs + 2, gmDef.badges.size)) {
+                        val b = gmDef.badges[bi]
+                        val unl = gmPts >= b.requiredTotal
+                        val gTile = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                            background = solidBg(if (unl) "#2E1065" else "#1E293B", 14, if (unl) "#F5D061" else "#64748B")
+                            setPadding(dp(8), dp(10), dp(8), dp(10))
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
+                        }
+                        gTile.addView(ImageView(this).apply {
+                            setImageResource(RanksManager.getDrawableResId(this@MainActivity, b.drawableName))
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            alpha = if (unl || store.isDeveloperMode) 1f else 0.35f
+                            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply { bottomMargin = dp(5) }
+                        })
+                        gTile.addView(TextView(this).apply {
+                            text = if (ar) b.titleAr else b.titleEn
+                            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                        })
+                        gTile.addView(TextView(this).apply {
+                            text = if (unl) "✅ مفتوح (${b.requiredTotal})" else "🔒 عند ${b.requiredTotal}"
+                            textSize = 10.5f; setTextColor(if (unl) Color.parseColor("#F5D061") else textMuted()); gravity = Gravity.CENTER
+                        })
+                        gRow.addView(gTile)
+                    }
+                    gmCard.addView(gRow)
+                }
+                col.addView(gmCard)
+            }
+
+            scroll.addView(col)
+            return scroll
+        }
+
+                // === SCREEN B-1: قسم طاعتك (المهام اليومية الثابتة — كل مهمة +5 نقاط) ===
+        if (adhkarCategory == 8) {
+            checkAndAwardFivePrayersMission(store.todayStr(), false)
+            col.addView(makeBtn(if (ar) "← العودة لقائمة الأذكار" else "← Back to Adhkar Menu", "#334155", "#1E293B") {
+                adhkarMenuOpen = true; renderTab(2)
+            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
+
+            val doneCount = DuaData.dailyTaatakMissions.count { store.isDailyMissionDone(it.key) }
+            val header = makeCard(if (ar) "⭐ قسم طاعتك • المهام اليومية الثابتة" else "⭐ Your Obedience • Daily Missions", "#D97706")
+            header.addView(TextView(this).apply {
+                text = if (ar) "التزم بمهامك اليومية، وكل مهمة تكتمل تمنحك +5 نقاط طاعة فوراً!\nإنجازك اليوم: $doneCount / ${DuaData.dailyTaatakMissions.size} مهام  •  نقاطك الإجمالية: ${store.obediencePoints}"
+                else "Complete your daily missions (+5 pts each)!\nToday: $doneCount / ${DuaData.dailyTaatakMissions.size}  •  Total Points: ${store.obediencePoints}"
+                textSize = 13f; setTextColor(textPrimary())
+            })
+            col.addView(header)
+
+            val activeMissions = if (store.khatmahSystemEnabled) {
+                listOf(com.muslimtimekeeper.app.core.DailyMissionDef("khatmah_daily", "📖", "ورد الختمة اليومي", "Daily Khatmah Wird", "أتمم صفحات وردك اليومي في نظام الختمات (+5 نقاط)", "Complete today's Khatmah pages (+5 pts)")) + DuaData.dailyTaatakMissions
+            } else DuaData.dailyTaatakMissions
+            for (m in activeMissions) {
+                val done = store.isDailyMissionDone(m.key)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = solidBg(
+                        if (done) (if (store.isDarkMode) "#14382B" else "#ECFDF5") else (if (store.isDarkMode) "#1E293B" else "#FFFFFF"),
+                        16,
+                        if (done) "#10B981" else "#64748B"
+                    )
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                }
+                row.addView(TextView(this).apply { text = m.icon; textSize = 24f; setPadding(0, 0, dp(10), 0) })
+                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
+                info.addView(TextView(this).apply {
+                    text = if (ar) m.titleAr else m.titleEn
+                    textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+                })
+                info.addView(TextView(this).apply {
+                    text = if (ar) m.descAr else m.descEn
+                    textSize = 11.5f; setTextColor(textMuted())
+                })
+                row.addView(info)
+                val actBtn = Button(this).apply {
+                    text = if (done) (if (ar) "✅ مكتمل" else "✅ Done") else (if (m.key == "share_reward") (if (ar) "مشاركة" else "Share") else (if (ar) "ابدأ ←" else "Start →"))
+                    textSize = 12f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    background = if (done) gradientBg("#059669", "#10B981", 10) else gradientBg("#0284C7", "#0EA5E9", 10)
+                    layoutParams = LinearLayout.LayoutParams(dp(86), dp(38))
+                    setOnClickListener {
+                        when (m.key) {
+                            "morning_adhkar" -> { adhkarCategory = 1; adhkarCatIdx = 0; tasbeehSessionCount = 0; adhkarMenuOpen = false; renderTab(2) }
+                            "evening_adhkar" -> { adhkarCategory = 2; adhkarCatIdx = 0; tasbeehSessionCount = 0; adhkarMenuOpen = false; renderTab(2) }
+                            "sleep_adhkar" -> { adhkarCategory = 3; adhkarCatIdx = 0; tasbeehSessionCount = 0; adhkarMenuOpen = false; renderTab(2) }
+                            "tasbeeh_100" -> { adhkarCategory = 9; adhkarMenuOpen = false; renderTab(2) }
+                            "dua_wird" -> { adhkarCategory = 10; selectedDuaWirdIdx = -1; adhkarMenuOpen = false; renderTab(2) }
+                            "five_prayers" -> { renderTab(3) }
+                            "quran_wird" -> { renderTab(1) }
+                            "khatmah_daily" -> { adhkarCategory = 11; adhkarMenuOpen = false; renderTab(2) }
+                            "share_reward" -> { shareAppForReward() }
+                        }
+                    }
+                }
+                row.addView(actBtn)
+                col.addView(row)
+            }
+            scroll.addView(col)
+            return scroll
+        }
+
+        // === SCREEN B-2: قسم السبحة الحرة (كل الأذكار النبوية بدون عدد محدد • كل 100 تسبيحة = +5 نقاط) ===
+        if (adhkarCategory == 9) {
+            col.addView(makeBtn(if (ar) "← العودة لقائمة الأذكار" else "← Back to Adhkar Menu", "#334155", "#1E293B") {
+                adhkarMenuOpen = true; renderTab(2)
+            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
+
+            val dhikrPair = DuaData.propheticFreeTasbeeh[freeTasbeehSelectedIdx.coerceIn(0, DuaData.propheticFreeTasbeeh.lastIndex)]
+            val freeCard = makeCard(if (ar) "📿 السبحة الحرة (أذكار نبوية • عدد مفتوح)" else "📿 Free Prophetic Tasbeeh (Unlimited)", "#0284C7")
+            freeCard.addView(TextView(this).apply {
+                text = if (ar) "سبّح بالعدد الذي تشاء بحرية تامة، وكل 100 تسبيحة تحصل تلقائياً على +5 نقاط طاعة!" else "Count freely without limit — every 100 tasbeehs automatically awards +5 pts!"
+                textSize = 12f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
+            })
+            val curDhikrTv = TextView(this).apply {
+                text = dhikrPair.first
+                textSize = 21f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
+                setPadding(dp(8), dp(10), dp(8), dp(4))
+            }
+            val curSubTv = TextView(this).apply {
+                text = dhikrPair.second
+                textSize = 12f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(10))
+            }
+            val freeCountTv = TextView(this).apply {
+                text = if (ar) "العداد الحر: ${store.freeTasbeehCount}  •  التالي للـ +5 نقاط: ${100 - (store.freeTasbeehCount % 100)}"
+                else "Free Count: ${store.freeTasbeehCount}  •  Next +5 pts in: ${100 - (store.freeTasbeehCount % 100)}"
+                textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981")); gravity = Gravity.CENTER
+                setPadding(0, 0, 0, dp(8))
+            }
+            freeCard.addView(curDhikrTv); freeCard.addView(curSubTv); freeCard.addView(freeCountTv)
+
+            val styleSwitchFree = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            }
+            styleSwitchFree.addView(Button(this).apply {
+                text = if (ar) "📿 سبحة خرز" else "📿 Beads"
+                textSize = 12f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
+                val sel = store.tasbeehStyleMode == 0
+                background = if (sel) gradientBg("#0284C7", "#0EA5E9", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) }
+                setOnClickListener { store.tasbeehStyleMode = 0; renderTab(2) }
+            })
+            styleSwitchFree.addView(Button(this).apply {
+                text = if (ar) "⭕ عداد دائري" else "⭕ Circular Ring"
+                textSize = 12f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
+                val sel = store.tasbeehStyleMode == 1
+                background = if (sel) gradientBg("#059669", "#10B981", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) }
+                setOnClickListener { store.tasbeehStyleMode = 1; renderTab(2) }
+            })
+            freeCard.addView(styleSwitchFree)
+
+            val onFreeTap: () -> Unit = {
+                val newFree = store.freeTasbeehCount + 1
+                store.freeTasbeehCount = newFree
+                store.totalTasbeehCount = store.totalTasbeehCount + 1
+                vibrateDhikr(newFree % 100 == 0)
+                if (newFree % 100 == 0) {
+                    store.addObediencePoints(5)
+                    store.completeDailyMissionOnce("tasbeeh_100", 0)
+                    Toast.makeText(this@MainActivity, if (ar) "🎉 أتممت 100 تسبيحة! +5 نقاط طاعة" else "🎉 100 Tasbeehs! +5 Obedience Points", Toast.LENGTH_SHORT).show()
+                }
+                freeCountTv.text = if (ar) "العداد الحر: $newFree  •  التالي للـ +5 نقاط: ${100 - (newFree % 100)}"
+                else "Free Count: $newFree  •  Next +5 pts in: ${100 - (newFree % 100)}"
+            }
+
+            if (store.tasbeehStyleMode == 1) {
+                val circ = CircularTasbeehView(this).apply {
+                    isFreeMode = true
+                    isDarkMode = store.isDarkMode
+                    currentCount = store.freeTasbeehCount
+                    targetCount = 100
+                    accentColor = Color.parseColor(if (activeSeason() == "RAMADAN") "#F5D061" else "#10B981")
+                    layoutParams = LinearLayout.LayoutParams(dp(190), dp(190)).apply { gravity = Gravity.CENTER_HORIZONTAL }
+                    onCounterTapped = {
+                        onFreeTap()
+                        currentCount = store.freeTasbeehCount
+                    }
+                }
+                freeCard.addView(circ)
+            } else {
+                val freeBead = BeadTasbeehView(this).apply {
+                    beadTheme = store.selectedBeadTheme
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(185))
+                    onBeadTapped = onFreeTap
+                }
+                freeCard.addView(freeBead)
+            }
+
+            val ctrlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+            ctrlRow.addView(makeBtn(if (ar) "🔄 تصفير العداد الحر" else "🔄 Reset Counter", "#475569", "#334155") {
+                store.freeTasbeehCount = 0; renderTab(2)
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f) })
+            freeCard.addView(ctrlRow)
+            col.addView(freeCard)
+
+            val listCard = makeCard(
+                if (ar) "📜 مكتبة السبحة الحرة (${DuaData.propheticFreeTasbeeh.size} ذكراً نبوياً)" else "📜 Free Tasbeeh Library (${DuaData.propheticFreeTasbeeh.size} Adhkar)",
+                "#059669"
+            )
+            val searchIn = EditText(this).apply {
+                hint = if (ar) "🔍 ابحث في الـ ${DuaData.propheticFreeTasbeeh.size} ذكراً (مثلاً: استغفر، صلي، الحمد)..." else "🔍 Search adhkar..."
+                setTextColor(textPrimary()); setHintTextColor(textMuted())
+                background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#059669")
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            }
+            val itemsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            fun renderFilteredAdhkar(query: String) {
+                itemsContainer.removeAllViews()
+                val q = query.trim()
+                val matched = DuaData.propheticFreeTasbeeh.mapIndexedNotNull { idx, pair ->
+                    if (q.isEmpty() || pair.first.contains(q, ignoreCase = true) || pair.second.contains(q, ignoreCase = true)) idx to pair else null
+                }
+                for ((idx, pair) in matched) {
+                    val isSel = idx == freeTasbeehSelectedIdx
+                    itemsContainer.addView(TextView(this).apply {
+                        text = (if (isSel) "✅ " else "${idx + 1}. ") + pair.first
+                        textSize = 13.5f; setTypeface(null, if (isSel) Typeface.BOLD else Typeface.NORMAL)
+                        setTextColor(if (isSel) Color.parseColor("#10B981") else textPrimary())
+                        background = solidBg(if (isSel) (if (store.isDarkMode) "#10382C" else "#DCFCE7") else (if (store.isDarkMode) "#1E293B" else "#F8FAFC"), 12)
+                        setPadding(dp(12), dp(9), dp(12), dp(9))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+                        setOnClickListener { freeTasbeehSelectedIdx = idx; renderTab(2) }
+                    })
+                }
+            }
+            searchIn.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    renderFilteredAdhkar(s?.toString() ?: "")
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+            listCard.addView(searchIn)
+            listCard.addView(itemsContainer)
+            renderFilteredAdhkar("")
+            col.addView(listCard)
+            scroll.addView(col)
+            return scroll
+        }
+
+        // === SCREEN B-3: قسم الدعاء (5 أوراد يومية × 20-22 دعاء) + الأجر بالنشر ===
+        if (adhkarCategory == 10) {
+            col.addView(makeBtn(if (ar) "← العودة لقائمة الأذكار" else "← Back to Adhkar Menu", "#334155", "#1E293B") {
+                if (selectedDuaWirdIdx >= 0) { selectedDuaWirdIdx = -1; renderTab(2) }
+                else { adhkarMenuOpen = true; renderTab(2) }
+            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
+
+            if (selectedDuaWirdIdx < 0) {
+                // Share for Reward Card (الأجر بالنشر)
+                val shareCard = makeCard(if (ar) "📢 الأجر بالنشر • شارك الخير واكسب +5 نقاط" else "📢 Share & Earn Reward (+5 pts)", "#059669")
+                shareCard.addView(TextView(this).apply {
+                    text = if (ar) "الدال على الخير كفاعله! شارك تطبيق ميقات المسلم مع أصدقائك وأحبائك على واتساب أو فيسبوك واكسب +5 نقاط طاعة يومياً."
+                    else "Guide others to good! Share Muslim Miqat on WhatsApp or Facebook and earn +5 daily points."
+                    textSize = 13f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(8))
+                })
+                val sharedToday = store.isDailyMissionDone("share_reward")
+                shareCard.addView(makeBtn(
+                    if (sharedToday) (if (ar) "✅ تمت المشاركة اليوم (+5 نقاط) • شارك مجدداً" else "✅ Shared Today • Share Again")
+                    else (if (ar) "📤 شارك التطبيق الآن (+5 نقاط)" else "📤 Share App Now (+5 pts)"),
+                    "#059669", "#10B981"
+                ) { shareAppForReward() })
+                col.addView(shareCard)
+
+                // 5 Daily Dua Wirds List
+                val wirdsCard = makeCard(if (ar) "🤲 أوراد الدعاء اليومية (5 أوراد • كل ورد +5 نقاط)" else "🤲 5 Daily Dua Wirds (+5 pts each)", "#7C3AED")
+                DuaData.fiveDuaWirds.forEachIndexed { idx, w ->
+                    val doneW = store.isDailyMissionDone("dua_${w.id}")
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        background = solidBg(if (doneW) (if (store.isDarkMode) "#14382B" else "#ECFDF5") else (if (store.isDarkMode) "#1E293B" else "#F8FAFC"), 14, if (doneW) "#10B981" else "#7C3AED")
+                        setPadding(dp(12), dp(12), dp(12), dp(12))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                        setOnClickListener { selectedDuaWirdIdx = idx; selectedDuaItemIdx = 0; renderTab(2) }
+                    }
+                    row.addView(TextView(this).apply { text = w.icon; textSize = 24f; setPadding(0, 0, dp(10), 0) })
+                    val wInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
+                    wInfo.addView(TextView(this).apply {
+                        text = if (ar) w.titleAr else w.titleEn
+                        textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+                    })
+                    wInfo.addView(TextView(this).apply {
+                        text = if (ar) "${w.duas.size} دعاء مأثور  •  " + (if (doneW) "✅ مكتمل اليوم (+5)" else "اضغط للقراءة (+5 نقاط)")
+                        else "${w.duas.size} Duas • " + (if (doneW) "✅ Done today" else "Tap to read (+5 pts)")
+                        textSize = 11.5f; setTextColor(if (doneW) Color.parseColor("#10B981") else textMuted())
+                    })
+                    row.addView(wInfo)
+                    wirdsCard.addView(row)
+                }
+                col.addView(wirdsCard)
+            } else {
+                // Interactive Dua Wird Reader
+                val w = DuaData.fiveDuaWirds[selectedDuaWirdIdx.coerceIn(0, DuaData.fiveDuaWirds.lastIndex)]
+                val idx = selectedDuaItemIdx.coerceIn(0, w.duas.lastIndex)
+                val readerCard = makeCard("${w.icon} ${if (ar) w.titleAr else w.titleEn} (${idx + 1} / ${w.duas.size})", "#7C3AED")
+                readerCard.addView(TextView(this).apply {
+                    text = w.duas[idx]
+                    textSize = 20f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(22), dp(10), dp(22))
+                })
+                val navR = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                if (idx > 0) {
+                    navR.addView(makeBtn(if (ar) "السابق" else "Prev", "#475569", "#334155") {
+                        selectedDuaItemIdx = idx - 1; renderTab(2)
+                    }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) } })
+                }
+                val isLast = idx == w.duas.lastIndex
+                navR.addView(makeBtn(
+                    if (isLast) (if (ar) "✅ إتمام الورد (+5 نقاط)" else "✅ Finish Wird (+5 pts)")
+                    else (if (ar) "الدعاء التالي ←" else "Next Dua →"),
+                    if (isLast) "#059669" else "#7C3AED",
+                    if (isLast) "#10B981" else "#6D28D9"
+                ) {
+                    if (isLast) {
+                        val awarded = store.completeDailyMissionOnce("dua_${w.id}", 5)
+                        store.completeDailyMissionOnce("dua_wird", 0)
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (awarded) (if (ar) "🎉 تقبل الله دعاءك! +5 نقاط طاعة" else "🎉 Dua Wird complete! +5 pts")
+                            else (if (ar) "🤲 تقبل الله دعاءك!" else "🤲 May Allah accept your dua!"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        selectedDuaWirdIdx = -1; renderTab(2)
+                    } else {
+                        selectedDuaItemIdx = idx + 1; renderTab(2)
+                    }
+                }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(44), 1.4f) })
+                readerCard.addView(navR)
+                col.addView(readerCard)
+            }
+            scroll.addView(col)
+            return scroll
+        }
+
+        // === SCREEN B-4: نظام الختمات التلقائي (مفعّل من المطور لموسم رمضان) ===
+        // === SCREEN B-5: حدث في هذا اليوم في التاريخ الإسلامي (تلقائي بالتاريخ الهجري عبر الإنترنت) ===
+        if (adhkarCategory == 12) {
+            col.addView(makeBtn(if (ar) "← العودة لقائمة الأذكار" else "← Back to Adhkar Menu", "#334155", "#1E293B") {
+                adhkarMenuOpen = true; renderTab(2)
+            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
+
+            val hijriToday = PrayerCalculator.formatHijriDate(ar, store.hijriOffsetDays)
+            val hdr = makeCard(if (ar) "📜 حدث في هذا اليوم في التاريخ الإسلامي" else "📜 On This Day in Islamic History", "#D97706")
+            hdr.addView(TextView(this).apply {
+                text = if (ar) "🗓️ التاريخ الهجري اليوم: $hijriToday" else "🗓️ Today's Hijri Date: $hijriToday"
+                textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
+                setPadding(0, 0, 0, dp(8))
+            })
+            val bodyTv = TextView(this).apply {
+                text = if (cachedOnThisDayDate == hijriToday && cachedOnThisDayText.isNotBlank()) cachedOnThisDayText
+                else (if (ar) "⏳ جاري البحث في كتب السيرة والتاريخ الإسلامي عن أحداث يوم $hijriToday..." else "⏳ Fetching authentic Islamic historical events for $hijriToday...")
+                textSize = 14.5f
+                setTextColor(textPrimary())
+                setLineSpacing(dp(5).toFloat(), 1.15f)
+                setPadding(dp(4), dp(6), dp(4), dp(10))
+            }
+            hdr.addView(bodyTv)
+            fun loadOnThisDay(forceRefresh: Boolean) {
+                if (!forceRefresh && cachedOnThisDayDate == hijriToday && cachedOnThisDayText.isNotBlank()) return
+                bodyTv.text = if (ar) "⏳ جاري جلب الأحداث الإسلامية ليوم $hijriToday..." else "⏳ Loading Islamic events for $hijriToday..."
+                Thread {
+                    val result = com.muslimtimekeeper.app.core.MuslimAiEngine.fetchOnThisDayIslamicEvent(hijriToday, ar)
+                    uiHandler.post {
+                        cachedOnThisDayDate = hijriToday
+                        cachedOnThisDayText = result
+                        bodyTv.text = result
+                    }
+                }.start()
+            }
+            hdr.addView(makeBtn(if (ar) "🔄 تحديث أحداث اليوم" else "🔄 Refresh Today's Events", "#0284C7", "#0EA5E9") {
+                loadOnThisDay(true)
+            })
+            col.addView(hdr)
+            loadOnThisDay(false)
+            scroll.addView(col)
+            return scroll
+        }
+
+        if (adhkarCategory == 11) {
+            col.addView(makeBtn(if (ar) "← العودة لقائمة الأذكار" else "← Back to Adhkar Menu", "#334155", "#1E293B") {
+                adhkarMenuOpen = true; renderTab(2)
+            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
+
+            if (!store.khatmahActive) {
+                val setupCard = makeCard(if (ar) "📖 إنشاء ختمة جديدة للقرآن الكريم" else "📖 Create New Quran Khatmah", "#D97706")
+                setupCard.addView(TextView(this).apply {
+                    text = if (ar) "حدد عدد الختمات التي تريد إنجازها وعدد الأيام، وسيحسب التطبيق تلقائياً وبدقة عدد الصفحات اليومية المطلوبة (المصحف 604 صفحات)."
+                    else "Choose how many Khatmahs and in how many days — the app automatically calculates your exact daily pages (604 pages/Mushaf)."
+                    textSize = 13f; setTextColor(textMuted()); setPadding(0, 0, 0, dp(10))
+                })
+
+                val countIn = EditText(this).apply {
+                    hint = if (ar) "عدد الختمات (مثلاً: 1 أو 2 أو 3)" else "Number of Khatmahs (e.g. 1)"
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    setText(store.khatmahTargetCount.toString())
+                    setTextColor(textPrimary()); setHintTextColor(textMuted())
+                    background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#D97706")
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                }
+                val daysIn = EditText(this).apply {
+                    hint = if (ar) "عدد الأيام (مثلاً: 5 أو 7 أو 15 أو 30)" else "Number of Days (e.g. 30)"
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    setText(store.khatmahTargetDays.toString())
+                    setTextColor(textPrimary()); setHintTextColor(textMuted())
+                    background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#D97706")
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                }
+                val previewTv = TextView(this).apply {
+                    textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
+                    gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(10))
+                }
+                fun updatePreview() {
+                    val c = (countIn.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20)
+                    val d = (daysIn.text.toString().toIntOrNull() ?: 30).coerceIn(1, 365)
+                    val tot = c * 604
+                    val perDay = (tot + d - 1) / d
+                    val perPrayer = (perDay + 4) / 5
+                    previewTv.text = if (ar) "📊 الحساب التلقائي الدقيق: $perDay صفحة يومياً (≈ $perPrayer صفحات بعد كل صلاة)\nالإجمالي: $tot صفحة في $d يوم"
+                    else "📊 Auto-Plan: $perDay pages/day (≈ $perPrayer pages/prayer) • Total: $tot pages in $d days"
+                }
+                val watcher = object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { updatePreview() }
+                    override fun afterTextChanged(s: Editable?) {}
+                }
+                countIn.addTextChangedListener(watcher)
+                daysIn.addTextChangedListener(watcher)
+                updatePreview()
+
+                // Quick Preset Buttons
+                val preRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                }
+                for ((lbl, pair) in listOf("ختمة/30 يوم" to (1 to 30), "ختمتان/30" to (2 to 30), "ختمة/أسبوع" to (1 to 7), "ختمة/5 أيام" to (1 to 5))) {
+                    preRow.addView(Button(this).apply {
+                        text = lbl; textSize = 10.5f; isAllCaps = false; setTextColor(Color.WHITE)
+                        background = gradientBg("#0284C7", "#0369A1", 10)
+                        layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+                        setOnClickListener { countIn.setText(pair.first.toString()); daysIn.setText(pair.second.toString()) }
+                    })
+                }
+
+                setupCard.addView(TextView(this).apply { text = if (ar) "خطط سريعة جاهزة:" else "Quick Presets:"; textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
+                setupCard.addView(preRow)
+                setupCard.addView(TextView(this).apply { text = if (ar) "عدد الختمات:" else "Khatmahs:"; textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
+                setupCard.addView(countIn)
+                setupCard.addView(TextView(this).apply { text = if (ar) "عدد الأيام:" else "Days:"; textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
+                setupCard.addView(daysIn)
+                setupCard.addView(previewTv)
+                setupCard.addView(makeBtn(if (ar) "🚀 ابدأ الختمة الآن" else "🚀 Start Khatmah Plan", "#059669", "#10B981") {
+                    store.khatmahTargetCount = (countIn.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20)
+                    store.khatmahTargetDays = (daysIn.text.toString().toIntOrNull() ?: 30).coerceIn(1, 365)
+                    store.khatmahPagesRead = 0
+                    store.khatmahStartDayMs = System.currentTimeMillis()
+                    store.khatmahActive = true
+                    renderTab(2)
+                })
+                col.addView(setupCard)
+            } else {
+                val totalPages = store.khatmahTargetCount * 604
+                val readPages = store.khatmahPagesRead.coerceAtMost(totalPages)
+                val remPages = (totalPages - readPages).coerceAtLeast(0)
+                val daysElapsed = ((System.currentTimeMillis() - store.khatmahStartDayMs) / 86_400_000L).toInt().coerceAtLeast(0)
+                val remDays = (store.khatmahTargetDays - daysElapsed).coerceAtLeast(1)
+                val dailyPages = if (remPages == 0) 0 else ((remPages + remDays - 1) / remDays).coerceAtLeast(1)
+                val perPrayer = if (dailyPages == 0) 0 else (dailyPages + 4) / 5
+                val pct = ((readPages * 100f) / totalPages.coerceAtLeast(1)).toInt().coerceIn(0, 100)
+                val nextStartPage = ((readPages % 604) + 1).coerceIn(1, 604)
+                val nextEndPage = (nextStartPage + dailyPages - 1).coerceAtMost(604)
+
+                val todayRead = store.khatmahTodayPagesRead
+                val fixedDailyGoal = ((totalPages + store.khatmahTargetDays - 1) / store.khatmahTargetDays).coerceAtLeast(1)
+                val todayRem = (fixedDailyGoal - todayRead).coerceAtLeast(0)
+                val todayPct = ((todayRead * 100f) / fixedDailyGoal.toFloat()).toInt().coerceIn(0, 100)
+
+                val progCard = makeCard(if (ar) "📖 خطة ختمتك الحالية (${store.khatmahTargetCount} ختمة في ${store.khatmahTargetDays} يوم)" else "📖 Active Khatmah Plan", "#D97706")
+                progCard.addView(TextView(this).apply {
+                    text = if (todayRem == 0) (if (ar) "✅ ما شاء الله! أتممت ورد اليوم بالكامل ($todayRead / $fixedDailyGoal صفحة — 100%)!" else "✅ Today's Wird Completed (100%)!")
+                    else (if (ar) "🔥 تقدم ورد اليوم (تلقائي من قراءتك): قرأت $todayRead من $fixedDailyGoal صفحة ($todayPct%) • متبقي $todayRem صفحة" else "🔥 Today's Progress: $todayRead / $fixedDailyGoal pages ($todayPct%) • $todayRem left")
+                    textSize = 13.5f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(if (todayRem == 0) Color.parseColor("#10B981") else Color.parseColor("#F59E0B"))
+                    setPadding(0, 0, 0, dp(6))
+                })
+                progCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100; progress = todayPct
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)).apply { bottomMargin = dp(10) }
+                })
+                progCard.addView(TextView(this).apply {
+                    text = if (remPages == 0) (if (ar) "🎉 ما شاء الله! أتممت الختمة بالكامل! تقبل الله منك!" else "🎉 Khatmah Completed!")
+                    else (if (ar) "📌 الورد اليومي: $fixedDailyGoal صفحة (≈ $perPrayer صفحات بعد كل صلاة)\n📖 التقدم الكلي: $readPages / $totalPages صفحة ($pct%)  •  المتبقي: $remPages صفحة في $remDays يوم\n🎯 ابدأ القراءة من صفحة $nextStartPage (يحسب التطبيق كل صفحة تقرأها تلقائياً)"
+                    else "📌 Daily Goal: $fixedDailyGoal pages (≈ $perPrayer/prayer)\nTotal: $readPages / $totalPages ($pct%) • Remaining: $remPages pages")
+                    textSize = 13f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(6))
+                })
+                progCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100; progress = pct
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10)).apply { bottomMargin = dp(12) }
+                })
+                if (remPages > 0) {
+                    progCard.addView(makeBtn(if (ar) "📖 افتح المصحف لورد اليوم (صفحة $nextStartPage)" else "📖 Open Mushaf at p.$nextStartPage", "#0284C7", "#0EA5E9") {
+                        store.lastMushafPage = nextStartPage
+                        renderTab(1)
+                    })
+                    progCard.addView(makeBtn(if (ar) "✅ سجّل إتمام ورد اليوم (+$dailyPages صفحة • +5 نقاط)" else "✅ Mark Today's Wird Done (+$dailyPages pages)", "#059669", "#10B981") {
+                        store.khatmahPagesRead = (readPages + dailyPages).coerceAtMost(totalPages)
+                        val ptsOk = store.completeDailyMissionOnce("khatmah_daily", 5)
+                        Toast.makeText(
+                            this,
+                            if (ptsOk) (if (ar) "🎉 تقبل الله! تم تسجيل $dailyPages صفحة وإضافة +5 نقاط طاعة" else "🎉 Recorded $dailyPages pages +5 pts!")
+                            else (if (ar) "✅ تم تحديث تقدم الختمة (+$dailyPages صفحة)" else "✅ Khatmah progress updated!"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        renderTab(2)
+                    })
+                }
+                progCard.addView(makeBtn(if (ar) "🔄 تعديل الخطة أو بدء ختمة جديدة" else "🔄 Reset / New Khatmah Plan", "#475569", "#334155") {
+                    store.khatmahActive = false
+                    renderTab(2)
+                })
+                col.addView(progCard)
+            }
+            scroll.addView(col)
+            return scroll
+        }
+
+        // === SCREEN B: Fixed-Position Tasbeeh + Scrollable Dhikr Text + Bead/Circular Switcher ===
+        val curMeta = categories.firstOrNull { it.idx == adhkarCategory } ?: categories.first()
+        val list = when (adhkarCategory) {
+            1 -> AdhkarData.morningAdhkar
+            2 -> AdhkarData.eveningAdhkar
+            3 -> AdhkarData.sleepAdhkar
+            4 -> AdhkarData.wakingAdhkar
+            5 -> AdhkarData.hisnSimpleAdhkar
+            6 -> AdhkarData.postPrayerAdhkarTasbeeh
+            7 -> AdhkarData.salawatWird
+            else -> AdhkarData.tasbeehLibrary
+        }
+        val selIdx = if (adhkarCategory == 0) store.selectedTasbeehIndex.coerceIn(0, list.lastIndex) else adhkarCatIdx.coerceIn(0, list.lastIndex)
+        val item = list[selIdx]
+
+        // Fixed Full-Height Root: Top bar + Scrollable Middle Dhikr Card (weight=1) + Fixed Bottom Tasbeeh Dock!
+        val fixedRoot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+
+        // 1. Reader Top Header Bar
+        val topBarCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = gradientBg("#0284C7", "#0369A1", 16)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        topBarCard.addView(Button(this).apply {
+            text = if (ar) "◀ القائمة" else "◀ Menu"
+            isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0369A1", "#075985", 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(6) }
+            setOnClickListener { adhkarMenuOpen = true; renderTab(2) }
+        })
+        topBarCard.addView(TextView(this).apply {
+            text = "${curMeta.icon} " + (if (ar) curMeta.arTitle else curMeta.enTitle)
+            textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topBarCard.addView(Button(this).apply {
+            text = "T+"; isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0369A1", "#075985", 10)
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(34)).apply { marginEnd = dp(4) }
+            setOnClickListener { adhkarFontSp = (adhkarFontSp + 2f).coerceAtMost(32f); renderTab(2) }
+        })
+        topBarCard.addView(Button(this).apply {
+            text = "T-"; isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0369A1", "#075985", 10)
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(34)).apply { marginEnd = dp(4) }
+            setOnClickListener { adhkarFontSp = (adhkarFontSp - 2f).coerceAtLeast(16f); renderTab(2) }
+        })
+        topBarCard.addView(Button(this).apply {
+            text = "📖"; isAllCaps = false; textSize = 13f; setTextColor(Color.WHITE)
+            background = gradientBg("#0369A1", "#075985", 10)
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(34))
+            setOnClickListener {
+                val titles = list.map { if (ar) "${it.titleAr} (${it.target})" else "${it.titleEn} (${it.target})" }.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(if (ar) curMeta.arTitle else curMeta.enTitle)
+                    .setItems(titles) { _, which ->
+                        if (adhkarCategory == 0) store.selectedTasbeehIndex = which else adhkarCatIdx = which
+                        tasbeehSessionCount = 0
+                        renderTab(2)
+                    }.setNegativeButton(s("cancel"), null).show()
+            }
+        })
+        fixedRoot.addView(topBarCard)
+
+        // 2. SCROLLABLE Middle Dhikr Reading Area (weight = 1f -> long dhikr scrolls INSIDE here, NEVER pushing Tasbeeh down!)
+        val dhikrScroll = ScrollView(this).apply {
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = dp(8) }
+        }
+        val readCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val cBg = if (store.isDarkMode) "#111C30" else "#FFFDF7"
+            background = gradientBg(cBg, cBg, 18).apply {
+                setStroke(dp(1), Color.parseColor(if (store.isDarkMode) "#334155" else "#E2E8F0"))
+            }
+            setPadding(dp(16), dp(14), dp(16), dp(12))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        }
+        readCard.addView(TextView(this).apply {
+            text = if (ar) item.textAr else item.textEn
+            textSize = adhkarFontSp
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(if (store.isDarkMode) Color.parseColor("#F8FAFC") else Color.parseColor("#0F172A"))
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(6).toFloat(), 1.22f)
+            setPadding(0, dp(4), 0, dp(10))
+        })
+        val fadlTv = TextView(this).apply {
+            text = "✨ " + (if (ar) item.fadlAr else item.fadlEn)
+            textSize = 12.5f; setTextColor(if (store.isDarkMode) Color.parseColor("#A7F3D0") else Color.parseColor("#047857"))
+            gravity = Gravity.CENTER
+            background = gradientBg(if (store.isDarkMode) "#1E293B" else "#ECFDF5", if (store.isDarkMode) "#1E293B" else "#ECFDF5", 12)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            visibility = if (showFadlInTasbeeh) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        }
+        readCard.addView(fadlTv)
+
+        val actStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        fun addAct(lbl: String, onClick: () -> Unit) {
+            actStrip.addView(Button(this).apply {
+                text = lbl; isAllCaps = false; textSize = 11f; setTypeface(null, Typeface.BOLD)
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10); setTextColor(Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+                setOnClickListener { onClick() }
+            })
+        }
+        addAct(if (ar) "ℹ️ الدليل" else "ℹ️ Dalil") {
+            showFadlInTasbeeh = !showFadlInTasbeeh
+            fadlTv.visibility = if (showFadlInTasbeeh) View.VISIBLE else View.GONE
+        }
+        addAct(if (ar) "🔊 استماع" else "🔊 Listen") {
+            speakTasbeeh(if (ar) item.textAr else item.textEn)
+        }
+        addAct(if (ar) "↩️ السابق" else "↩️ Prev") {
+            val prev = if (selIdx > 0) selIdx - 1 else list.lastIndex
+            if (adhkarCategory == 0) store.selectedTasbeehIndex = prev else adhkarCatIdx = prev
+            tasbeehSessionCount = 0
+            renderTab(2)
+        }
+        addAct(if (ar) "التالي ◀" else "Next ▶") {
+            val nxt = (selIdx + 1) % list.size
+            if (adhkarCategory == 0) store.selectedTasbeehIndex = nxt else adhkarCatIdx = nxt
+            tasbeehSessionCount = 0
+            renderTab(2)
+        }
+        readCard.addView(actStrip)
+        dhikrScroll.addView(readCard)
+        fixedRoot.addView(dhikrScroll)
+
+        // 3. FIXED BOTTOM TASBEEH DOCK (Never moves even when Dhikr is very long!)
+        val beadCard = makeCard().apply {
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        val statsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, dp(2), dp(6))
+        }
+        val totalAdhkarTv = TextView(this).apply {
+            text = if (ar) "الذكر: ${selIdx + 1} / ${list.size}" else "Dhikr: ${selIdx + 1} / ${list.size}"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val countTv = TextView(this).apply {
+            text = if (ar) "التكرار: $tasbeehSessionCount / ${item.target}" else "Count: $tasbeehSessionCount / ${item.target}"
+            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
+            setPadding(0, 0, dp(8), 0)
+        }
+        // Compact Bead / Circular Mode Toggle right in the stats bar!
+        val modeToggleBtn = Button(this).apply {
+            text = if (store.tasbeehStyleMode == 0) (if (ar) "⭕ دائري" else "⭕ Ring") else (if (ar) "📿 خرز" else "📿 Beads")
+            textSize = 11f; isAllCaps = false; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0284C7", "#0EA5E9", 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(30))
+            setPadding(dp(10), 0, dp(10), 0)
+            setOnClickListener {
+                store.tasbeehStyleMode = if (store.tasbeehStyleMode == 0) 1 else 0
+                renderTab(2)
+            }
+        }
+        statsRow.addView(totalAdhkarTv); statsRow.addView(countTv); statsRow.addView(modeToggleBtn)
+        beadCard.addView(statsRow)
+
+        val onAdhkarTap: () -> Unit = {
+            tasbeehSessionCount++
+            store.totalTasbeehCount = store.totalTasbeehCount + 1
+            countTv.text = if (ar) "التكرار: $tasbeehSessionCount / ${item.target}" else "Count: $tasbeehSessionCount / ${item.target}"
+            if (tasbeehSessionCount >= item.target) {
+                vibrateDhikr(true)
+                if (adhkarCategory > 0 && selIdx < list.lastIndex) {
+                    adhkarCatIdx = selIdx + 1
+                    tasbeehSessionCount = 0
+                    renderTab(2)
+                } else {
+                    val missionKey = when (adhkarCategory) {
+                        1 -> "morning_adhkar"
+                        2 -> "evening_adhkar"
+                        3 -> "sleep_adhkar"
+                        else -> "adhkar_cat_$adhkarCategory"
+                    }
+                    if (store.completeDailyMissionOnce(missionKey, 5)) {
+                        Toast.makeText(this@MainActivity, if (ar) "🎉 أتممت الورد! +5 نقاط طاعة" else "🎉 Wird completed! +5 pts", Toast.LENGTH_SHORT).show()
+                    }
+                    if (adhkarCategory == 0) tasbeehSessionCount = 0
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (ar) "ما شاء الله! أتممت الأذكار بنجاح" else "MashaAllah! Completed!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } else {
+                vibrateDhikr(false)
+            }
+        }
+
+        if (store.tasbeehStyleMode == 1) {
+            val circView = CircularTasbeehView(this).apply {
+                isFreeMode = false
+                isDarkMode = store.isDarkMode
+                currentCount = tasbeehSessionCount
+                targetCount = item.target
+                accentColor = Color.parseColor(if (activeSeason() == "RAMADAN") "#F5D061" else "#10B981")
+                layoutParams = LinearLayout.LayoutParams(dp(168), dp(168)).apply { gravity = Gravity.CENTER_HORIZONTAL }
+                onCounterTapped = {
+                    onAdhkarTap()
+                    currentCount = tasbeehSessionCount
+                }
+            }
+            beadCard.addView(circView)
+        } else {
+            val beadView = BeadTasbeehView(this).apply {
+                beadTheme = store.selectedBeadTheme
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(148))
+                onBeadTapped = onAdhkarTap
+            }
+            beadCard.addView(beadView)
+
+            val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, 0) }
+            val themeLabels = if (ar) listOf("⚪ لؤلؤي", "🔵 سماوي", "🟢 زمردي", "🟡 ذهبي") else listOf("⚪ Pearl", "🔵 Blue", "🟢 Green", "🟡 Gold")
+            themeLabels.forEachIndexed { tIdx, lbl ->
+                val sel = (store.selectedBeadTheme == tIdx)
+                themeRow.addView(Button(this).apply {
+                    text = lbl; isAllCaps = false; textSize = 10.5f
+                    background = if (sel) gradientBg("#0284C7", "#0369A1", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                    setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                    layoutParams = LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+                    setOnClickListener { store.selectedBeadTheme = tIdx; renderTab(2) }
+                })
+            }
+            beadCard.addView(themeRow)
+        }
+
+        fixedRoot.addView(beadCard)
+        return fixedRoot
+    }
+
+    private fun dayLabel(dow: Int, ar: Boolean): String = when (dow) {
+        Calendar.SATURDAY -> if (ar) "السبت" else "Sat"
+        Calendar.SUNDAY -> if (ar) "الأحد" else "Sun"
+        Calendar.MONDAY -> if (ar) "الإثنين" else "Mon"
+        Calendar.TUESDAY -> if (ar) "الثلاثاء" else "Tue"
+        Calendar.WEDNESDAY -> if (ar) "الأربعاء" else "Wed"
+        Calendar.THURSDAY -> if (ar) "الخميس" else "Thu"
+        Calendar.FRIDAY -> if (ar) "الجمعة" else "Fri"
+        else -> ""
+    }
+
+    // --- Tab 3: Day-by-Day Weekly Task Planner (Start->End Time + Done/Missed Checkboxes + Edit) ---
+    private fun openScheduleTaskDialog(existing: ScheduleItem?) {
+        val ar = store.isArabic
+        var startH = existing?.hour ?: 16
+        var startM = existing?.minute ?: 0
+        var endH = if (existing != null && existing.endHour >= 0) existing.endHour else ((startH + 1) % 24)
+        var endM = if (existing != null && existing.endMinute >= 0) existing.endMinute else startM
+        val allDays = listOf(
+            Calendar.SATURDAY, Calendar.SUNDAY, Calendar.MONDAY, Calendar.TUESDAY,
+            Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY
+        )
+        val selectedDays = linkedSetOf<Int>()
+        if (existing != null && existing.days.isNotEmpty()) {
+            selectedDays.addAll(existing.days)
+        } else {
+            selectedDays.add(selectedScheduleDay)
+        }
+
+        val dlgBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(12)) }
+        val titleIn = EditText(this).apply {
+            hint = if (ar) "اسم المهمة أو الدرس (مثلاً: درس دراسات / ركوب عربية)" else "Task or lesson title"
+            if (existing != null) setText(existing.title)
+        }
+        fun fmtHm(h: Int, m: Int): String {
+            val c = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m) }
+            return PrayerCalculator.formatExactTime(c.timeInMillis, ar)
+        }
+
+        val timeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+        }
+        val startBtn = Button(this).apply {
+            text = (if (ar) "من: " else "From: ") + fmtHm(startH, startM)
+            isAllCaps = false; textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
+            setOnClickListener {
+                TimePickerDialog(this@MainActivity, { _, h, m ->
+                    startH = h; startM = m
+                    text = (if (ar) "من: " else "From: ") + fmtHm(h, m)
+                }, startH, startM, false).show()
+            }
+        }
+        val endBtn = Button(this).apply {
+            text = (if (ar) "إلى: " else "To: ") + fmtHm(endH, endM)
+            isAllCaps = false; textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
+            setOnClickListener {
+                TimePickerDialog(this@MainActivity, { _, h, m ->
+                    endH = h; endM = m
+                    text = (if (ar) "إلى: " else "To: ") + fmtHm(h, m)
+                }, endH, endM, false).show()
+            }
+        }
+        // In RTL (Arabic/Urdu): put "إلى" on LEFT and "من" on RIGHT so reading right-to-left is "من ... إلى ..."!
+        if (Strings.isRtl(store.appLanguage)) {
+            timeRow.addView(endBtn); timeRow.addView(startBtn)
+        } else {
+            timeRow.addView(startBtn); timeRow.addView(endBtn)
+        }
+
+        val daysHeader = TextView(this).apply {
+            text = if (ar) "📅 أيام المهمة (متاح حتى كل أيام الأسبوع): ${selectedDays.size} / 7" else "📅 Task Days (up to all 7 days): ${selectedDays.size} / 7"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        fun refreshDayCount() {
+            daysHeader.text = if (ar) "📅 أيام المهمة (متاح حتى كل أيام الأسبوع): ${selectedDays.size} / 7" else "📅 Task Days (up to all 7 days): ${selectedDays.size} / 7"
+        }
+        fun makeDayChip(dow: Int): TextView {
+            val isSel = dow in selectedDays
+            return TextView(this).apply {
+                text = dayLabel(dow, ar); gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD)
+                setPadding(dp(6), dp(8), dp(6), dp(8))
+                background = if (isSel) gradientBg("#059669", "#10B981", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (isSel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(3); marginEnd = dp(3); bottomMargin = dp(6)
+                }
+                setOnClickListener {
+                    if (dow in selectedDays) {
+                        selectedDays.remove(dow)
+                        background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                        setTextColor(Color.parseColor(btnNeutralFg()))
+                    } else {
+
+                        selectedDays.add(dow)
+                        background = gradientBg("#059669", "#10B981", 10)
+                        setTextColor(Color.WHITE)
+                    }
+                    refreshDayCount()
+                }
+            }
+        }
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (i in 0..3) row1.addView(makeDayChip(allDays[i]))
+        for (i in 4..6) row2.addView(makeDayChip(allDays[i]))
+
+        val allWeekBtn = Button(this).apply {
+            text = if (ar) "✅ تحديد كل أيام الأسبوع (7 أيام)" else "✅ Select All 7 Days"
+            isAllCaps = false; textSize = 11.5f
+            setOnClickListener {
+                selectedDays.clear(); selectedDays.addAll(allDays)
+                for (r in listOf(row1, row2)) {
+                    for (ci in 0 until r.childCount) {
+                        val v = r.getChildAt(ci) as? TextView ?: continue
+                        v.background = gradientBg("#059669", "#10B981", 10)
+                        v.setTextColor(Color.WHITE)
+                    }
+                }
+                refreshDayCount()
+            }
+        }
+        dlgBox.addView(titleIn); dlgBox.addView(timeRow); dlgBox.addView(daysHeader); dlgBox.addView(row1); dlgBox.addView(row2); dlgBox.addView(allWeekBtn)
+
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(if (existing == null) (if (ar) "➕ إضافة مهمة جديدة" else "➕ New Task") else (if (ar) "✏️ تعديل المهمة" else "✏️ Edit Task"))
+            .setView(dlgBox)
+            .setPositiveButton(s("save"), null)
+            .setNegativeButton(s("cancel"), null)
+            .create()
+        dlg.show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val t = titleIn.text.toString().trim()
+            if (t.isEmpty()) {
+                Toast.makeText(this, if (ar) "اكتب اسم المهمة أولاً" else "Enter task title", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (selectedDays.isEmpty()) {
+                Toast.makeText(this, if (ar) "اختر يومًا واحدًا على الأقل" else "Select at least 1 day", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val orderedDays = allDays.filter { it in selectedDays }
+            val items = store.getScheduleItems()
+            if (existing == null) {
+                items.add(ScheduleItem(System.currentTimeMillis().toString(), t, startH, startM, true, "", orderedDays, endH, endM, "", ""))
+            } else {
+                val idx = items.indexOfFirst { it.id == existing.id }
+                if (idx >= 0) items[idx] = existing.copy(title = t, hour = startH, minute = startM, days = orderedDays, endHour = endH, endMinute = endM)
+            }
+            store.saveScheduleItems(items)
+            dlg.dismiss()
+            renderTab(3)
+        }
+    }
+
+    private fun buildScheduleTab(): View {
+        val ar = store.isArabic
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(24)) }
+
+        val today = store.todayStr()
+        val todayDow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        val allDays = listOf(
+            Calendar.SATURDAY, Calendar.SUNDAY, Calendar.MONDAY, Calendar.TUESDAY,
+            Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY
+        )
+
+        val hdrCard = makeCard(
+            if (ar) "📅 مهام يوم ${dayLabel(selectedScheduleDay, true)}" + (if (selectedScheduleDay == todayDow) " (اليوم)" else "")
+            else "📅 ${dayLabel(selectedScheduleDay, false)} Tasks" + (if (selectedScheduleDay == todayDow) " (Today)" else "")
+        )
+        val dayRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(4)) }
+        val dayRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(8)) }
+        for (i in allDays.indices) {
+            val dow = allDays[i]
+            val isSel = (dow == selectedScheduleDay)
+            val isToday = (dow == todayDow)
+            val chip = TextView(this).apply {
+                text = dayLabel(dow, ar) + (if (isToday) " •" else "")
+                gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD)
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                background = if (isSel) gradientBg("#059669", "#10B981", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (isSel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                setOnClickListener { selectedScheduleDay = dow; renderTab(3) }
+            }
+            if (i < 4) dayRow1.addView(chip) else dayRow2.addView(chip)
+        }
+        hdrCard.addView(dayRow1); hdrCard.addView(dayRow2)
+
+        val curLead = store.scheduleReminderMinutes
+        hdrCard.addView(TextView(this).apply {
+            text = if (ar) "🔔 وقت التذكير (رسالة + هزاز) قبل كل مهمة:" else "🔔 Reminder before tasks (Alert + Vibrate):"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); setPadding(0, dp(2), 0, dp(6))
+        })
+        val remRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        for ((mins, lbl) in listOf(5 to (if (ar) "5 د" else "5m"), 10 to (if (ar) "10 د" else "10m"), 30 to (if (ar) "نصف ساعة" else "30m"), 60 to (if (ar) "ساعة" else "1h"))) {
+            val active = (curLead == mins)
+            remRow.addView(Button(this).apply {
+                text = lbl; isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+                background = if (active) gradientBg("#0284C7", "#0EA5E9", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (active) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+                setOnClickListener { store.scheduleReminderMinutes = mins; vibrateDhikr(false); renderTab(3) }
+            })
+        }
+        hdrCard.addView(remRow)
+
+        hdrCard.addView(makeBtn(
+            if (ar) "➕ إضافة مهمة ليوم ${dayLabel(selectedScheduleDay, true)}" else "➕ Add Task for ${dayLabel(selectedScheduleDay, false)}",
+            "#059669", "#10B981"
+        ) { openScheduleTaskDialog(null) })
+        col.addView(hdrCard)
+
+        // 1A. Live Task Progress Bar (0%..100%) + 7-Day Completion Vertical Column Chart!
+        val dayItemsForPct = store.getScheduleItems().filter { it.days.isEmpty() || selectedScheduleDay in it.days }
+        val pctScopeKey = if (selectedScheduleDay == todayDow) today else "${today}_dow_$selectedScheduleDay"
+        val prayerKeys6 = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Salawat100")
+        val donePrayersCount = prayerKeys6.count { store.getPrayerTaskStatus(pctScopeKey, it) == "done" }
+        val excusedPrayersCount = prayerKeys6.count { store.getPrayerTaskStatus(pctScopeKey, it) == "excused" }
+        val doneCustomCount = dayItemsForPct.count { it.statusDate == today && it.statusState == "done" }
+        val excusedCustomCount = dayItemsForPct.count { it.statusDate == today && it.statusState == "excused" }
+        val totalDayTasks = maxOf(1, (6 - excusedPrayersCount) + (dayItemsForPct.size - excusedCustomCount))
+        val doneDayTasks = donePrayersCount + doneCustomCount
+        val dayPct = if (totalDayTasks > 0) (doneDayTasks * 100) / totalDayTasks else 0
+        if (selectedScheduleDay == todayDow) {
+            store.recordTaskDayPct(today, dayPct)
+        }
+
+        val progCard = makeCard(if (ar) "📊 نسبة إنجاز مهام اليوم ($dayPct%)" else "📊 Today's Task Progress ($dayPct%)")
+        progCard.addView(TextView(this).apply {
+            text = if (ar) "أنجزت $doneDayTasks من $totalDayTasks مهمة ($dayPct%)" else "Completed $doneDayTasks of $totalDayTasks tasks ($dayPct%)"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
+        })
+        progCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progress = dayPct
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(14)).apply { topMargin = dp(6); bottomMargin = dp(10) }
+        })
+
+        // 7-Day Vertical Column Bar Chart (Yesterday vs Today vs Last 7 Days!)
+        progCard.addView(TextView(this).apply {
+            text = if (ar) "📈 مقارنة الإنجاز خلال آخر 7 أيام (أمس واليوم):" else "📈 7-Day Completion History (Columns):"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); setPadding(0, 0, 0, dp(6))
+        })
+        val chartRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(104))
+        }
+        val sdfKey = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val calIter = Calendar.getInstance()
+        for (offset in 6 downTo 0) {
+            calIter.timeInMillis = System.currentTimeMillis() - offset * 86_400_000L
+            val dKey = sdfKey.format(calIter.time)
+            val pctVal = if (offset == 0) store.getTaskDayPct(today) else store.getTaskDayPct(dKey)
+            val barH = dp(8 + (pctVal * 56) / 100)
+            val barCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+            }
+            barCol.addView(TextView(this).apply {
+                text = "$pctVal%"; textSize = 9.5f; setTypeface(null, Typeface.BOLD)
+                setTextColor(if (pctVal == 100) Color.parseColor("#10B981") else textMuted()); gravity = Gravity.CENTER
+            })
+            barCol.addView(View(this).apply {
+                val c1 = when {
+                    pctVal >= 100 -> "#059669"
+                    pctVal >= 50 -> "#0284C7"
+                    pctVal > 0 -> "#D97706"
+                    else -> "#334155"
+                }
+                val c2 = when {
+                    pctVal >= 100 -> "#10B981"
+                    pctVal >= 50 -> "#38BDF8"
+                    pctVal > 0 -> "#F59E0B"
+                    else -> "#475569"
+                }
+                background = gradientBg(c1, c2, 8)
+                layoutParams = LinearLayout.LayoutParams(dp(20), barH).apply { topMargin = dp(2); bottomMargin = dp(3) }
+            })
+            val lblTxt = when (offset) {
+                0 -> if (ar) "اليوم" else "Today"
+                1 -> if (ar) "أمس" else "Yest"
+                else -> dayLabel(calIter.get(Calendar.DAY_OF_WEEK), ar).take(3)
+            }
+            barCol.addView(TextView(this).apply {
+                text = lblTxt; textSize = 9.5f; setTypeface(null, if (offset == 0) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (offset == 0) accentCol() else textMuted()); gravity = Gravity.CENTER
+            })
+            chartRow.addView(barCol)
+        }
+        progCard.addView(chartRow)
+        col.addView(progCard)
+
+        // 1B. Fixed 5 Daily Prayers Card for EVERY day in the schedule (with customizable duration: 15/20/30/45 min)
+        val fixedPrayersCard = makeCard(if (ar) "🕌 الصلوات الخمس الثابتة في الجدول" else "🕌 Fixed 5 Daily Prayers")
+        val pDurRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        pDurRow.addView(TextView(this).apply {
+            text = if (ar) "⏱️ مدة الصلاة:" else "⏱️ Duration:"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
+        })
+        for (pMins in listOf(15, 20, 30, 45)) {
+            val active = (store.prayerDurationMinutes == pMins)
+            pDurRow.addView(Button(this).apply {
+                text = if (ar) "$pMins د" else "${pMins}m"
+                isAllCaps = false; textSize = 11f; setTypeface(null, Typeface.BOLD)
+                background = if (active) gradientBg("#059669", "#10B981", 8) else gradientBg(btnNeutralBg(), btnNeutralBg(), 8)
+                setTextColor(if (active) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+                setOnClickListener {
+                    store.prayerDurationMinutes = pMins
+                    renderTab(3)
+                }
+            })
+        }
+        fixedPrayersCard.addView(pDurRow)
+
+        val todayPrayers = PrayerCalculator.calculateToday(store.latitude, store.longitude, store.timezoneOffset)
+        val pDurMs = store.prayerDurationMinutes * 60_000L
+        val statusScopeKey = if (selectedScheduleDay == todayDow) today else "${today}_dow_$selectedScheduleDay"
+        for ((pKey, pCal) in todayPrayers) {
+            val pStart = PrayerCalculator.formatExactTime(pCal.timeInMillis, ar)
+            val pEnd = PrayerCalculator.formatExactTime(pCal.timeInMillis + pDurMs, ar)
+            val pStatus = store.getPrayerTaskStatus(statusScopeKey, pKey)
+            val pDone = (pStatus == "done")
+            val pMissed = (pStatus == "missed")
+            val pExcused = (pStatus == "excused")
+            val pLoc = PrayerCalculator.localizedName(pKey, ar)
+
+            val pRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(7), dp(8), dp(7))
+                background = gradientBg(if (store.isDarkMode) "#280F172A" else "#28E2E8F0", if (store.isDarkMode) "#280F172A" else "#28E2E8F0", 10)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+            }
+            val pInfo = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            pInfo.addView(TextView(this).apply {
+                text = when {
+                    pDone -> "✅ " + (if (ar) "صلاة $pLoc" else "$pLoc Prayer")
+                    pExcused -> "🟡 " + (if (ar) "صلاة $pLoc (معذور — لا تنقص نسبتك)" else "$pLoc Prayer (Excused)")
+                    pMissed -> "❌ " + (if (ar) "صلاة $pLoc" else "$pLoc Prayer")
+                    else -> "🕌 " + (if (ar) "صلاة $pLoc" else "$pLoc Prayer")
+                }
+                if (pDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                textSize = 14f; setTypeface(null, Typeface.BOLD)
+                setTextColor(when {
+                    pDone -> Color.parseColor("#10B981")
+                    pExcused -> Color.parseColor("#F59E0B")
+                    pMissed -> Color.parseColor("#EF4444")
+                    else -> textPrimary()
+                })
+            })
+            pInfo.addView(TextView(this).apply {
+                text = if (ar) "⏰ من $pStart إلى $pEnd" else "⏰ $pStart - $pEnd"
+                textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            })
+            pRow.addView(pInfo)
+
+            val btnPDone = TextView(this).apply {
+                text = "✓"; gravity = Gravity.CENTER; textSize = 17f; setTypeface(null, Typeface.BOLD)
+                background = if (pDone) gradientBg("#059669", "#10B981", 9) else gradientBg(btnNeutralBg(), btnNeutralBg(), 9)
+                setTextColor(if (pDone) Color.WHITE else Color.parseColor("#10B981"))
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(5) }
+                setOnClickListener {
+                    if (pDone) {
+                        Toast.makeText(this@MainActivity, if (ar) "تم إنجاز هذه الصلاة وإقفالها ✓" else "Already completed & locked ✓", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    showCurvedNeonDialog(
+                        title = if (ar) "🤲 الأمانة والصدق مع الله ✨" else "🤲 Honesty Before Allah ✨",
+                        message = if (ar)
+                            "تذكّر أن الله يراك ويعلم ما في قلبك 🤍\nلا تسجّل أنك صليت «صلاة $pLoc» إلا إذا أدّيتها فعلًا بخشوع وإتقان، ولا تخدع نفسك."
+                        else
+                            "Remember Allah sees you 🤍 Only mark $pLoc Prayer as done if you truly prayed it.",
+                        neonHex = "#10B981",
+                        positiveText = if (ar) "✅ نعم، صليت بحمد الله" else "✅ Yes, I prayed",
+                        negativeText = if (ar) "❌ لم أصلِّ بعد" else "❌ Not yet"
+                    ) {
+                        store.setPrayerTaskStatus(statusScopeKey, pKey, "done")
+                        store.addObediencePoints(5)
+                        checkAndAwardFivePrayersMission(statusScopeKey, true)
+                        vibrateDhikr(true)
+                        renderTab(3)
+                    }
+                }
+            }
+            val btnPMiss = TextView(this).apply {
+                text = "✕"; gravity = Gravity.CENTER; textSize = 16f; setTypeface(null, Typeface.BOLD)
+                background = if (pMissed) gradientBg("#DC2626", "#EF4444", 9) else gradientBg(btnNeutralBg(), btnNeutralBg(), 9)
+                setTextColor(if (pMissed) Color.WHITE else Color.parseColor("#EF4444"))
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                setOnClickListener {
+                    if (pDone) {
+                        Toast.makeText(this@MainActivity, if (ar) "لا يمكن التغيير بعد إتمام الصلاة ✓" else "Locked once completed ✓", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    if (pMissed || pExcused) {
+                        store.setPrayerTaskStatus(statusScopeKey, pKey, "")
+                        vibrateDhikr(false)
+                        renderTab(3)
+                    } else {
+                        val exBox = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(20), dp(18), dp(20), dp(16))
+                            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 26)
+                        }
+                        exBox.addView(TextView(this@MainActivity).apply {
+                            text = if (ar) "🕌 هل تأخرت عن صلاة $pLoc لعذر؟" else "🕌 Excuse for $pLoc Prayer?"
+                            textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
+                            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
+                        })
+                        exBox.addView(TextView(this@MainActivity).apply {
+                            text = if (ar) "اكتب عذرك ليقيّمه «مسلم AI» (مثل: في الدرس وقت الأذان / مريض / نسيان)، أو اختر عدم وجود عذر لتفعيل التبنيد 4 ساعات فورًا:" else "Enter your excuse for Muslim AI to evaluate, or trigger the 4h ban immediately:"
+                            textSize = 12.5f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(10))
+                        })
+                        val exInput = EditText(this@MainActivity).apply {
+                            hint = if (ar) "اكتب السبب هنا (مثال: كنت في الدرس وقت الأذان)..." else "Write your reason..."
+                            setTextColor(textPrimary()); setHintTextColor(textMuted())
+                            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
+                            setPadding(dp(12), dp(9), dp(12), dp(9))
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                        }
+                        val quickRow = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                        }
+                        listOf("في الدرس وقت الأذان", "مريض أو متعب", "نسيان غير متعمد").forEach { qEx ->
+                            quickRow.addView(TextView(this@MainActivity).apply {
+                                text = qEx; textSize = 10.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                                background = gradientBg("#0284C7", "#0EA5E9", 12)
+                                setPadding(dp(8), dp(5), dp(8), dp(5))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4) }
+                                setOnClickListener { exInput.setText(qEx) }
+                            })
+                        }
+                        exBox.addView(quickRow)
+                        exBox.addView(exInput)
+
+                        val exDlg = AlertDialog.Builder(this@MainActivity).setView(exBox).create()
+                        exDlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+                        val bEval = TextView(this@MainActivity).apply {
+                            text = if (ar) "🤖 تقييم العذر بـ مسلم AI" else "🤖 Evaluate Excuse with Muslim AI"
+                            gravity = Gravity.CENTER; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                            background = gradientBg("#059669", "#10B981", 16)
+                            setPadding(dp(14), dp(10), dp(14), dp(10))
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                            setOnClickListener {
+                                val reasonTxt = exInput.text.toString().trim()
+                                exDlg.dismiss()
+                                Toast.makeText(this@MainActivity, if (ar) "⏳ مسلم AI يقيّم عذرك..." else "⏳ Evaluating excuse...", Toast.LENGTH_SHORT).show()
+                                Thread {
+                                    val (accepted, verdictMsg) = MuslimAiEngine.evaluatePrayerExcuse(reasonTxt, ar)
+                                    uiHandler.post {
+                                        if (accepted) {
+                                            store.setPrayerTaskStatus(statusScopeKey, pKey, "excused")
+                                            renderTab(3)
+                                            showCurvedNeonDialog(
+                                                title = if (ar) "✅ عذر مقبول — معذور" else "✅ Excuse Accepted",
+                                                message = verdictMsg,
+                                                neonHex = "#10B981",
+                                                positiveText = if (ar) "🤲 سأصليها فور انتهاء العذر" else "🤲 Understood"
+                                            ) { }
+                                        } else {
+                                            store.setPrayerTaskStatus(statusScopeKey, pKey, "missed")
+                                            vibrateDhikr(false)
+                                            renderTab(3)
+                                            Toast.makeText(this@MainActivity, verdictMsg, Toast.LENGTH_LONG).show()
+                                            activateFourHourPrayerBan(pLoc)
+                                        }
+                                    }
+                                }.start()
+                            }
+                        }
+                        val bNoExcuse = TextView(this@MainActivity).apply {
+                            text = if (ar) "⛔ لم أصلِّ بدون عذر (تبنيد 4 ساعات فورًا)" else "⛔ No Excuse (Instant 4h Ban)"
+                            gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                            background = gradientBg("#DC2626", "#EF4444", 16)
+                            setPadding(dp(14), dp(10), dp(14), dp(10))
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                            setOnClickListener {
+                                exDlg.dismiss()
+                                store.setPrayerTaskStatus(statusScopeKey, pKey, "missed")
+                                vibrateDhikr(false)
+                                renderTab(3)
+                                activateFourHourPrayerBan(pLoc)
+                            }
+                        }
+                        exBox.addView(bEval)
+                        exBox.addView(bNoExcuse)
+                        exDlg.show()
+                    }
+                }
+            }
+            pRow.addView(btnPDone); pRow.addView(btnPMiss)
+            fixedPrayersCard.addView(pRow)
+        }
+        // Fixed 6th Daily Worship Task: Daily 100x Salawat on the Prophet ﷺ!
+        val salStatus = store.getPrayerTaskStatus(statusScopeKey, "Salawat100")
+        val salDone = (salStatus == "done")
+        val salMissed = (salStatus == "missed")
+        val salRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = gradientBg(if (store.isDarkMode) "#33064E3B" else "#33A7F3D0", if (store.isDarkMode) "#33064E3B" else "#33A7F3D0", 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) }
+        }
+        val salInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                adhkarCategory = 7; adhkarCatIdx = 0; tasbeehSessionCount = 0; adhkarMenuOpen = false
+                renderTab(2)
+            }
+        }
+        salInfo.addView(TextView(this).apply {
+            text = when {
+                salDone -> "✅ " + (if (ar) "ورد الصلاة على النبي ﷺ (100 مرة)" else "Daily Salawat Wird (100x)")
+                salMissed -> "❌ " + (if (ar) "ورد الصلاة على النبي ﷺ (100 مرة)" else "Daily Salawat Wird (100x)")
+                else -> "💚 " + (if (ar) "ورد الصلاة على النبي ﷺ (100 مرة)" else "Daily Salawat Wird (100x)")
+            }
+            if (salDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            textSize = 14f; setTypeface(null, Typeface.BOLD)
+            setTextColor(when {
+                salDone -> Color.parseColor("#10B981")
+                salMissed -> Color.parseColor("#EF4444")
+                else -> textPrimary()
+            })
+        })
+        salInfo.addView(TextView(this).apply {
+            text = if (ar) "📿 ثابت يومياً • اضغط هنا لفتح السبحة والعدّ" else "📿 Daily fixed wird • Tap to open counter"
+            textSize = 11f; setTextColor(accentCol())
+        })
+        salRow.addView(salInfo)
+        salRow.addView(TextView(this).apply {
+            text = "✓"; gravity = Gravity.CENTER; textSize = 17f; setTypeface(null, Typeface.BOLD)
+            background = if (salDone) gradientBg("#059669", "#10B981", 9) else gradientBg(btnNeutralBg(), btnNeutralBg(), 9)
+            setTextColor(if (salDone) Color.WHITE else Color.parseColor("#10B981"))
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(5) }
+            setOnClickListener {
+                if (salDone) {
+                    Toast.makeText(this@MainActivity, if (ar) "تم إنجاز ورد اليوم وإقفاله ✓" else "Completed & locked ✓", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                store.setPrayerTaskStatus(statusScopeKey, "Salawat100", "done")
+                store.addObediencePoints(5)
+                vibrateDhikr(true)
+                renderTab(3)
+            }
+        })
+        salRow.addView(TextView(this).apply {
+            text = "✕"; gravity = Gravity.CENTER; textSize = 16f; setTypeface(null, Typeface.BOLD)
+            background = if (salMissed) gradientBg("#DC2626", "#EF4444", 9) else gradientBg(btnNeutralBg(), btnNeutralBg(), 9)
+            setTextColor(if (salMissed) Color.WHITE else Color.parseColor("#EF4444"))
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            setOnClickListener {
+                if (salDone) {
+                    Toast.makeText(this@MainActivity, if (ar) "لا يمكن التغيير بعد إتمام الورد ✓" else "Locked once completed ✓", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                store.setPrayerTaskStatus(statusScopeKey, "Salawat100", if (salMissed) "" else "missed")
+                vibrateDhikr(false)
+                renderTab(3)
+            }
+        })
+        fixedPrayersCard.addView(salRow)
+        col.addView(fixedPrayersCard)
+
+        val dayItems = store.getScheduleItems().filter { it.days.isEmpty() || selectedScheduleDay in it.days }
+        if (dayItems.isEmpty()) {
+            val emptyCard = makeCard()
+            emptyCard.addView(TextView(this).apply {
+                text = if (ar) "لا توجد مهام مسجلة ليوم ${dayLabel(selectedScheduleDay, true)} — اضغط الزر أعلاه لإضافة أول مهمة!"
+                else "No tasks scheduled for ${dayLabel(selectedScheduleDay, false)} — tap above to add one!"
+                textSize = 13.5f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(dp(8), dp(18), dp(8), dp(18))
+            })
+            col.addView(emptyCard)
+        } else {
+            for (item in dayItems) {
+                val curStatus = if (item.statusDate == today) item.statusState else ""
+                val isDone = (curStatus == "done")
+                val isMissed = (curStatus == "missed")
+                val isExcused = (curStatus == "excused")
+
+                val itemCard = makeCard()
+                val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+
+                val cStart = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, item.hour); set(Calendar.MINUTE, item.minute) }
+                val startStr = PrayerCalculator.formatExactTime(cStart.timeInMillis, ar)
+                val timeStr = if (item.endHour >= 0 && item.endMinute >= 0) {
+                    val cEnd = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, item.endHour); set(Calendar.MINUTE, item.endMinute) }
+                    val endStr = PrayerCalculator.formatExactTime(cEnd.timeInMillis, ar)
+                    if (ar) "⏰ من $startStr إلى $endStr" else "⏰ $startStr - $endStr"
+                } else {
+                    "⏰ $startStr"
+                }
+
+                val infoCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                infoCol.addView(TextView(this).apply {
+                    text = when {
+                        isDone -> "✅ ${item.title}"
+                        isExcused -> "🟡 ${item.title} " + (if (ar) "(معذور — المدرس غاب/ظرف)" else "(Excused)")
+                        isMissed -> "❌ ${item.title}"
+                        else -> item.title
+                    }
+                    if (isDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                    textSize = 15.5f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(when {
+                        isDone -> Color.parseColor("#10B981")
+                        isExcused -> Color.parseColor("#F59E0B")
+                        isMissed -> Color.parseColor("#EF4444")
+                        else -> textPrimary()
+                    })
+                })
+                infoCol.addView(TextView(this).apply {
+                    text = timeStr; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+                    setPadding(0, dp(3), 0, 0)
+                })
+                top.addView(infoCol)
+
+                val btnCheckDone = TextView(this).apply {
+                    text = "✓"; gravity = Gravity.CENTER; textSize = 18f; setTypeface(null, Typeface.BOLD)
+                    background = if (isDone) gradientBg("#059669", "#10B981", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                    setTextColor(if (isDone) Color.WHITE else Color.parseColor("#10B981"))
+                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(6) }
+                    setOnClickListener {
+                        if (isDone) {
+                            Toast.makeText(this@MainActivity, if (ar) "تم إنجاز هذه المهمة وإقفالها ✓" else "Already completed & locked ✓", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        val updated = store.getScheduleItems().map {
+                            if (it.id == item.id) it.copy(doneDate = today, statusDate = today, statusState = "done") else it
+                        }
+                        store.saveScheduleItems(updated)
+                        vibrateDhikr(true)
+                        renderTab(3)
+                    }
+                }
+                val btnCheckMiss = TextView(this).apply {
+                    text = "✕"; gravity = Gravity.CENTER; textSize = 17f; setTypeface(null, Typeface.BOLD)
+                    background = if (isMissed) gradientBg("#DC2626", "#EF4444", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                    setTextColor(if (isMissed) Color.WHITE else Color.parseColor("#EF4444"))
+                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                    setOnClickListener {
+                        if (isDone) {
+                            Toast.makeText(this@MainActivity, if (ar) "لا يمكن التغيير بعد إتمام المهمة ✓" else "Locked once completed ✓", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        if (isMissed || isExcused) {
+                            val updated = store.getScheduleItems().map {
+                                if (it.id == item.id) it.copy(doneDate = "", statusDate = "", statusState = "") else it
+                            }
+                            store.saveScheduleItems(updated)
+                            vibrateDhikr(false)
+                            renderTab(3)
+                        } else {
+                            val tBox = LinearLayout(this@MainActivity).apply {
+                                orientation = LinearLayout.VERTICAL
+                                setPadding(dp(20), dp(18), dp(20), dp(16))
+                                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 26)
+                            }
+                            tBox.addView(TextView(this@MainActivity).apply {
+                                text = if (ar) "📝 سبب عدم إتمام «${item.title}»" else "📝 Reason for «${item.title}»"
+                                textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
+                                gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
+                            })
+                            tBox.addView(TextView(this@MainActivity).apply {
+                                text = if (ar) "اختر السبب بصدق 🤍: إذا كان المدرس غاب أو اعتذر لن تقل نسبتك المئوية أبدًا!" else "Choose honestly 🤍: Teacher absence won't lower your percentage!"
+                                textSize = 13f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(14))
+                            })
+                            val tDlg = AlertDialog.Builder(this@MainActivity).setView(tBox).create()
+                            tDlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+                            tBox.addView(TextView(this@MainActivity).apply {
+                                text = if (ar) "🏫 المدرس غاب / اعتذر (عذر — لا يقلّل النسبة)" else "🏫 Teacher Absent (Excused)"
+                                gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                                background = gradientBg("#D97706", "#F59E0B", 16)
+                                setPadding(dp(14), dp(10), dp(14), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                                setOnClickListener {
+                                    tDlg.dismiss()
+                                    val updated = store.getScheduleItems().map {
+                                        if (it.id == item.id) it.copy(doneDate = "", statusDate = today, statusState = "excused") else it
+                                    }
+                                    store.saveScheduleItems(updated)
+                                    vibrateDhikr(true)
+                                    renderTab(3)
+                                }
+                            })
+                            tBox.addView(TextView(this@MainActivity).apply {
+                                text = if (ar) "❌ لم أذهب / تقصير مني" else "❌ I Skipped It"
+                                gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                                background = gradientBg("#DC2626", "#EF4444", 16)
+                                setPadding(dp(14), dp(10), dp(14), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                setOnClickListener {
+                                    tDlg.dismiss()
+                                    val updated = store.getScheduleItems().map {
+                                        if (it.id == item.id) it.copy(doneDate = "", statusDate = today, statusState = "missed") else it
+                                    }
+                                    store.saveScheduleItems(updated)
+                                    vibrateDhikr(false)
+                                    renderTab(3)
+                                }
+                            })
+                            tDlg.show()
+                        }
+                    }
+                }
+                top.addView(btnCheckDone); top.addView(btnCheckMiss)
+                itemCard.addView(top)
+
+                val rowBtns = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+                }
+                rowBtns.addView(Button(this).apply {
+                    text = if (ar) "✏️ تعديل" else "✏️ Edit"
+                    isAllCaps = false; textSize = 12f
+                    background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10); setTextColor(Color.parseColor(btnNeutralFg()))
+                    layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(6) }
+                    setOnClickListener { openScheduleTaskDialog(item) }
+                })
+                rowBtns.addView(Button(this).apply {
+                    text = s("remove"); isAllCaps = false; textSize = 12f
+                    background = gradientBg("#DC2626", "#EF4444", 10); setTextColor(Color.WHITE)
+                    layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
+                    setOnClickListener {
+                        val updated = store.getScheduleItems().filter { it.id != item.id }
+                        store.saveScheduleItems(updated); renderTab(3)
+                    }
+                })
+                itemCard.addView(rowBtns)
+                col.addView(itemCard)
+            }
+        }
+        // 2. Daily Screen Time Progress Card (Clean modern style)
+        val dailyTimerCard = makeCard()
+        val swDailyTimer = Switch(this).apply {
+            text = if (store.isArabic) "⏱️ تفعيل مؤقت الوقت اليومي (اختياري للكبار)" else "⏱️ Enable Daily Phone Timer (Optional)"
+            setTextColor(textPrimary())
+            setPadding(0, 0, 0, dp(8))
+        }
+        bindProtectedSwitch(swDailyTimer, { store.dailyTimerEnabled }) { checked ->
+            store.dailyTimerEnabled = checked
+            if (checked) {
+                try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { }
+            } else {
+                store.isPhoneLockedToday = false
+                store.lockReason = ""
+            }
+            renderTab(3)
+        }
+        dailyTimerCard.addView(swDailyTimer)
+        val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        topRow.addView(TextView(this).apply {
+            text = "⏱️  ${s("daily_limit")} (${store.dailyPhoneLimitMinutes} ${s("minutes")})"
+            textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        livePctTv = TextView(this).apply { text = "0%"; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981")) }
+        topRow.addView(livePctTv)
+        dailyTimerCard.addView(topRow)
+
+        val schedLiveTimeTv = TextView(this).apply {
+            text = if (store.dailyTimerEnabled) "00:00:00" else (if (store.isArabic) "مغلق" else "OFF")
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            setPadding(0, dp(4), 0, dp(2))
+        }
+        liveTimerTv = schedLiveTimeTv
+        dailyTimerCard.addView(schedLiveTimeTv)
+        liveBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(14)).apply { topMargin = dp(8); bottomMargin = dp(14) }
+        }
+        dailyTimerCard.addView(liveBar)
+
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (delta in listOf(-30, -15, 15, 30)) {
+            val b = Button(this).apply {
+                text = if (delta > 0) "+${delta}m" else "${delta}m"
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(Color.parseColor(btnNeutralFg())); isAllCaps = false
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                setOnClickListener {
+                    requireParentPin {
+                        store.dailyPhoneLimitMinutes = (store.dailyPhoneLimitMinutes + delta).coerceIn(15, 720)
+                        renderTab(3)
+                    }
+                }
+            }
+            btnRow.addView(b)
+        }
+        dailyTimerCard.addView(btnRow)
+        col.addView(dailyTimerCard)
+
+        // 3. Bedtime Lock Card (Automatic Overnight Sleep Schedule)
+        val bedCard = makeCard(if (store.isArabic) "🌙 وضع النوم التلقائي (Bedtime Lock)" else "🌙 Bedtime Lock (Auto Sleep)", "#818CF8")
+        val swBed = Switch(this).apply {
+            text = if (store.isArabic) "قفل الهاتف تلقائياً وقت النوم (المكالمات الطارئة متاحة)" else "Auto-lock phone during bedtime (Emergency calls allowed)"
+            setTextColor(textPrimary())
+        }
+        bindProtectedSwitch(swBed, { store.bedtimeEnabled }) { checked ->
+            store.bedtimeEnabled = checked; renderTab(3)
+        }
+        bedCard.addView(swBed)
+
+        val bedTimeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(6)) }
+        fun addHourCtrl(label: String, hourVal: Int, onChange: (Int) -> Unit) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
+            }
+            box.addView(TextView(this).apply { text = label; textSize = 11f; setTextColor(textMuted()); gravity = Gravity.CENTER })
+            box.addView(TextView(this).apply { text = String.format(Locale.US, "%02d:00", hourVal); textSize = 17f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#818CF8")); gravity = Gravity.CENTER })
+            val bRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            val bMinus = Button(this).apply {
+                text = "-"; isAllCaps = false; textSize = 13f
+                background = gradientBg("#1E293B", "#1E293B", 8); setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(4) }
+                setOnClickListener { requireParentPin { onChange((hourVal + 23) % 24); renderTab(3) } }
+            }
+            val bPlus = Button(this).apply {
+                text = "+"; isAllCaps = false; textSize = 13f
+                background = gradientBg("#1E293B", "#1E293B", 8); setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f)
+                setOnClickListener { requireParentPin { onChange((hourVal + 1) % 24); renderTab(3) } }
+            }
+            bRow.addView(bMinus); bRow.addView(bPlus)
+            box.addView(bRow)
+            bedTimeRow.addView(box)
+        }
+        addHourCtrl(if (store.isArabic) "بداية النوم" else "Sleep Start", store.bedtimeStartHour) { store.bedtimeStartHour = it }
+        addHourCtrl(if (store.isArabic) "الاستيقاظ" else "Wake Up", store.bedtimeEndHour) { store.bedtimeEndHour = it }
+        bedCard.addView(bedTimeRow)
+
+        val btnSleepTime = makeBtn(
+            if (store.isArabic) "⏰ تحديد ميعاد النوم بدقة (${String.format(Locale.US, "%02d:%02d", store.bedtimeStartHour, store.bedtimeStartMinute)})"
+            else "⏰ Set Exact Bedtime (${String.format(Locale.US, "%02d:%02d", store.bedtimeStartHour, store.bedtimeStartMinute)})",
+            btnNeutralBg(), btnNeutralBg(), btnNeutralFg()
+        ) {
+            TimePickerDialog(this, { _, h, m ->
+                store.bedtimeStartHour = h
+                store.bedtimeStartMinute = m
+                renderTab(3)
+            }, store.bedtimeStartHour, store.bedtimeStartMinute, false).show()
+        }
+        bedCard.addView(btnSleepTime)
+
+        val swSleepAdhkar = Switch(this).apply {
+            text = if (store.isArabic) "📿 تذكير بأذكار النوم والدلائل قبل الميعاد بـ 10 و5 دقائق" else "📿 Remind Sleep Adhkar & Evidence 10m & 5m before bedtime"
+            isChecked = store.sleepAdhkarReminderEnabled
+            setTextColor(textPrimary())
+            setPadding(0, dp(8), 0, 0)
+            setOnCheckedChangeListener { _, checked -> store.sleepAdhkarReminderEnabled = checked }
+        }
+        bedCard.addView(swSleepAdhkar)
+        col.addView(bedCard)
+
+        scroll.addView(col)
+        return scroll
+    }
+
+    // --- Tab 5: Management Hub (Apps + Internet Data Quota + Safety & OTA) ---
+    private fun buildManageTab(): View {
+        val ar = store.isArabic
+        val wrapper = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val subBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(12), dp(10), dp(12), dp(4))
+        }
+        val subLabels = if (ar) listOf("🎮 التطبيقات", "📶 الإنترنت", "🛡️ الحماية والتحديث") else listOf("🎮 Apps", "📶 Data", "🛡️ Safety & OTA")
+        subLabels.forEachIndexed { idx, lbl ->
+            val sel = (manageSubTab == idx)
+            val b = Button(this).apply {
+                text = lbl; isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD)
+                background = if (sel) gradientBg("#0284C7", "#0EA5E9", 12) else gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                setOnClickListener { manageSubTab = idx; renderTab(5) }
+            }
+            subBar.addView(b)
+        }
+        wrapper.addView(subBar)
+
+        val content = when (manageSubTab) {
+            0 -> buildAppsTab()
+            1 -> buildDataTab()
+            else -> buildSafetyTab()
+        }
+        content.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        wrapper.addView(content)
+        return wrapper
+    }
+
+    // --- Tab 4: Device Internet Data Quota (GB Ring, Consumed, Remaining, %, Auto Cut-off) ---
+    private fun formatDataMb(bytes: Long): String {
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 1024.0) String.format(Locale.US, "%.2f GB", mb / 1024.0)
+        else String.format(Locale.US, "%.0f MB", mb)
+    }
+
+    private fun buildDataTab(): View {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(24)) }
+
+        val limitBytes = maxOf(1L, store.dataLimitMb.toLong() * 1024L * 1024L)
+        val usedBytes = store.dataUsedBytes
+        val remBytes = maxOf(0L, limitBytes - usedBytes)
+        val ratio = (usedBytes.toDouble() / limitBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+        val pct = (ratio * 100f).toInt()
+
+        // 1. Main Circular Quota Gauge Card
+        val gaugeCard = makeCard(if (store.isArabic) "📶 استهلاك الإنترنت لهذا الجهاز" else "📶 Device Internet Data Quota", "#10B981")
+
+        val ringFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(210), dp(210)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(6); bottomMargin = dp(14)
+            }
+        }
+        val ring = DataQuotaRingView(this).apply { setQuota(ratio, store.isDarkMode) }
+        val centerBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        }
+        centerBox.addView(TextView(this).apply {
+            text = "$pct%"
+            textSize = 32f; setTypeface(null, Typeface.BOLD)
+            setTextColor(if (pct >= 95) Color.parseColor("#EF4444") else if (pct >= 75) Color.parseColor("#F59E0B") else Color.parseColor("#10B981"))
+        })
+        centerBox.addView(TextView(this).apply {
+            text = if (store.isArabic) "نسبة الاستهلاك" else "USED"
+            textSize = 11.5f; setTextColor(textMuted())
+        })
+        ringFrame.addView(ring); ringFrame.addView(centerBox)
+        gaugeCard.addView(ringFrame)
+
+        // 3 Stat Pills: Consumed | Remaining | Total Quota
+        val statsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun addStat(lbl: String, valStr: String, colHex: String) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
+            }
+            box.addView(TextView(this).apply { text = valStr; textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor(colHex)); gravity = Gravity.CENTER })
+            box.addView(TextView(this).apply { text = lbl; textSize = 10.5f; setTextColor(textMuted()); gravity = Gravity.CENTER })
+            statsRow.addView(box)
+        }
+        addStat(if (store.isArabic) "المستهلك" else "Used", formatDataMb(usedBytes), "#F59E0B")
+        addStat(if (store.isArabic) "المتبقي" else "Remaining", formatDataMb(remBytes), "#10B981")
+        addStat(if (store.isArabic) "الباقة" else "Limit", formatDataMb(limitBytes), btnNeutralFg())
+        gaugeCard.addView(statsRow)
+        val backupCard = makeCard(if (store.isArabic) "💾 النسخ الاحتياطي (.mtk) والفئة العمرية" else "💾 Backup (.mtk) & Account Role")
+        val roleStr = if (store.isParentRole) {
+            if (store.isArabic) "👨‍👩‍👦 الوضع الحالي: والد / كبير (${if (store.userAge > 0) store.userAge else 18}+ سنة) — قيود الأطفال مخفية"
+            else "👨‍👩‍👦 Current Role: Parent / Adult (16+)"
+        } else {
+            if (store.isArabic) "👦 الوضع الحالي: طفل / طالب (${if (store.userAge > 0) store.userAge else 15} سنة) — المراقبة مفعّلة"
+            else "👦 Current Role: Child / Student (≤ 15)"
+        }
+        backupCard.addView(TextView(this).apply {
+            text = roleStr; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            setPadding(0, 0, 0, dp(8))
+        })
+        val bRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        bRow.addView(TextView(this).apply {
+            text = if (store.isArabic) "💾 تصدير (.mtk)" else "💾 Export (.mtk)"
+            gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 14); setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+            setOnClickListener {
+                val fn = "MuslimTimeKeeper_Backup_${java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.mtk"
+                exportMtkLauncher.launch(fn)
+            }
+        })
+        bRow.addView(TextView(this).apply {
+            text = if (store.isArabic) "📂 استيراد (.mtk)" else "📂 Import (.mtk)"
+            gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0284C7", "#0EA5E9", 14); setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { importMtkLauncher.launch(arrayOf("*/*")) }
+        })
+        backupCard.addView(bRow)
+        backupCard.addView(TextView(this).apply {
+            text = if (store.isArabic) "👥 تغيير الفئة العمرية (طفل ≤ 15 / والد 16+)" else "👥 Change Age Group / Role"
+            gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14); setPadding(dp(10), dp(9), dp(10), dp(9))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            setOnClickListener { requireParentPin { promptAgeAndRole() } }
+        })
+        col.addView(backupCard)
+
+        // Family Cloud Sync & Google Sign-In Card (Firebase RTDB)
+        val famCard = makeCard(if (store.isArabic) "☁️ حساب جوجل والربط العائلي (الوالد والطفل)" else "☁️ Google Sign-In & Family Cloud")
+        val emailStatus = if (store.googleEmail.isNotBlank()) "📧 ${store.googleEmail}" else (if (store.isArabic) "لم يتم ربط حساب جوجل بعد" else "Not signed in with Google yet")
+        famCard.addView(TextView(this).apply {
+            text = emailStatus; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+            setPadding(0, 0, 0, dp(8))
+        })
+        famCard.addView(TextView(this).apply {
+            text = if (store.isArabic) "🔵 تسجيل الدخول / اختيار حساب جوجل" else "🔵 Sign in with Google Account"
+            gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#2563EB", "#3B82F6", 14); setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            setOnClickListener { launchGoogleAccountSignIn() }
+        })
+        if (store.googleEmail.isNotBlank() || store.familyCode.isNotBlank()) {
+            famCard.addView(TextView(this).apply {
+                text = if (store.isArabic) "🚪 تسجيل الخروج من الحساب" else "🚪 Sign Out"
+                gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#DC2626", "#EF4444", 14); setPadding(dp(12), dp(9), dp(12), dp(9))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                setOnClickListener {
+                    store.googleEmail = ""
+                    store.familyCode = ""
+                    Toast.makeText(this@MainActivity, if (store.isArabic) "✅ تم تسجيل الخروج بنجاح" else "✅ Signed out", Toast.LENGTH_SHORT).show()
+                    renderTab(5)
+                }
+            })
+        }
+        if (store.isParentRole) {
+            famCard.addView(TextView(this).apply {
+                text = if (store.isArabic) "👨‍👩‍👦 فتح لوحة متابعة الأبناء عن بُعد (التطبيقات وفك التبنيد)" else "👨‍👩‍👦 Open Remote Child Monitor Dashboard"
+                gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#059669", "#10B981", 14); setPadding(dp(12), dp(11), dp(12), dp(11))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                setOnClickListener { openParentRemoteDashboard() }
+            })
+        } else {
+            val codeInfo = if (store.familyCode.length >= 4) "🔗 مرتبط بكود الوالد: ${store.familyCode}" else "🔗 غير مربوط بهاتف الوالد بعد"
+            famCard.addView(TextView(this).apply {
+                text = codeInfo; textSize = 12f; setTextColor(Color.parseColor("#FDE68A")); setPadding(0, 0, 0, dp(6))
+            })
+            val cRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            cRow.addView(TextView(this).apply {
+                text = if (store.isArabic) "🔗 ربط بكود الوالد" else "🔗 Link Parent Code"
+                gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#D97706", "#F59E0B", 14); setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                setOnClickListener {
+                    val inp = EditText(this@MainActivity).apply {
+                        inputType = InputType.TYPE_CLASS_NUMBER
+                        hint = if (store.isArabic) "أدخل كود الوالد (6 أرقام)" else "Enter 6-digit Parent Code"
+                        setText(store.familyCode)
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(if (store.isArabic) "🔗 الربط بحساب الوالد" else "🔗 Link to Parent")
+                        .setView(inp)
+                        .setPositiveButton(if (store.isArabic) "ربط ومزامنة" else "Link & Sync") { _, _ ->
+                            val c = inp.text.toString().trim()
+                            if (c.length >= 4) {
+                                store.familyCode = c
+                                Thread {
+                                    val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@MainActivity, store)
+                                    uiHandler.post {
+                                        Toast.makeText(this@MainActivity, if (ok) "✅ تم الربط والمزامنة مع هاتف الوالد بنجاح!" else "⚠️ تحقق من الإنترنت", Toast.LENGTH_LONG).show()
+                                        renderTab(5)
+                                    }
+                                }.start()
+                            }
+                        }
+                        .setNegativeButton(if (store.isArabic) "إلغاء" else "Cancel", null)
+                        .show()
+                }
+            })
+            cRow.addView(TextView(this).apply {
+                text = if (store.isArabic) "☁️ مزامنة الآن" else "☁️ Sync Now"
+                gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#059669", "#10B981", 14); setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    Thread {
+                        val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@MainActivity, store)
+                        uiHandler.post { Toast.makeText(this@MainActivity, if (ok) "✅ تمت المزامنة مع السحابة!" else "⚠️ أدخل كود الوالد أولًا أو تحقق من الإنترنت", Toast.LENGTH_SHORT).show() }
+                    }.start()
+                }
+            })
+            famCard.addView(cRow)
+        }
+        col.addView(famCard)
+        col.addView(gaugeCard)
+
+        // 2. Enable Data Cut-off + Adjust GB Quota Card
+        val ctrlCard = makeCard(if (store.isArabic) "⚙️ التحكم في الباقة وقطع الإنترنت" else "⚙️ Quota Limit & Auto Cut-Off")
+        val swQuota = Switch(this).apply {
+            text = if (store.isArabic) "قطع الإنترنت تلقائياً عند انتهاء الجيجات (يتطلب موافقة الوالدين)" else "Block internet automatically when quota ends (Parent PIN)"
+            setTextColor(textPrimary())
+        }
+        bindProtectedSwitch(swQuota, { store.dataLimitEnabled }) { checked ->
+            store.dataLimitEnabled = checked
+            if (checked) {
+                val prep = VpnService.prepare(this@MainActivity)
+                if (prep != null) vpnLauncher.launch(prep)
+            } else if (store.isInternetBlockedByQuota) {
+                store.isInternetBlockedByQuota = false
+                startService(Intent(this@MainActivity, SafeDnsVpnService::class.java).apply { action = if (store.webSafetyEnabled) "SAFE_DNS" else "STOP_VPN" })
+            }
+            manageSubTab = 1; renderTab(5)
+        }
+        ctrlCard.addView(swQuota)
+
+        ctrlCard.addView(TextView(this).apply {
+            text = if (store.isArabic) "\nتعديل حد الباقة المسموح لهذا الجهاز:" else "\nAdjust allowed data quota:"
+            setTextColor(textMuted()); textSize = 12.5f
+        })
+        val adjRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(6)) }
+        for (pair in listOf(Pair("-500MB", -512), Pair("+500MB", 512), Pair("+1GB", 1024), Pair("+5GB", 5120))) {
+            val b = Button(this).apply {
+                text = pair.first
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(Color.parseColor(btnNeutralFg())); isAllCaps = false; textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                setOnClickListener {
+                    requireParentPin {
+                        store.dataLimitMb = (store.dataLimitMb + pair.second).coerceIn(100, 512000)
+                        if (store.dataUsedBytes < store.dataLimitMb.toLong() * 1024L * 1024L && store.isInternetBlockedByQuota) {
+                            store.isInternetBlockedByQuota = false
+                            startService(Intent(this@MainActivity, SafeDnsVpnService::class.java).apply { action = if (store.webSafetyEnabled) "SAFE_DNS" else "STOP_VPN" })
+                        }
+                        run { manageSubTab = 1; renderTab(5) }
+                    }
+                }
+            }
+            adjRow.addView(b)
+        }
+        ctrlCard.addView(adjRow)
+
+        ctrlCard.addView(makeBtn(if (store.isArabic) "🔄 تصفير عداد الاستهلاك وفتح الإنترنت" else "🔄 Reset Data Counter & Restore Internet", "#059669", "#10B981") {
+            requireParentPin {
+                store.dataUsedBytes = 0L
+                store.isInternetBlockedByQuota = false
+                startService(Intent(this, SafeDnsVpnService::class.java).apply { action = if (store.webSafetyEnabled) "SAFE_DNS" else "STOP_VPN" })
+                Toast.makeText(this, if (store.isArabic) "تم تصفير استهلاك الإنترنت!" else "Data usage reset!", Toast.LENGTH_SHORT).show()
+                run { manageSubTab = 1; renderTab(5) }
+            }
+        })
+        col.addView(ctrlCard)
+
+        scroll.addView(col)
+        return scroll
+    }
+
+    // --- Tab 3: Safety, Permissions & In-App OTA Update ---
+    private fun buildSafetyTab(): View {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(24)) }
+
+        val webCard = makeCard(s("web_title"), "#10B981")
+        webCard.addView(TextView(this).apply { text = s("web_desc"); setTextColor(textMuted()); textSize = 13.5f })
+        webCard.addView(makeBtn(s("enable_dns"), "#059669", "#10B981") {
+            requireParentPin {
+                val prep = VpnService.prepare(this)
+                if (prep != null) vpnLauncher.launch(prep)
+                else { startService(Intent(this, SafeDnsVpnService::class.java)); store.webSafetyEnabled = true; renderTab(5) }
+            }
+        })
+        webCard.addView(makeBtn(s("disable_dns"), btnNeutralBg(), btnNeutralBg(), btnNeutralFg()) {
+            requireParentPin { startService(Intent(this, SafeDnsVpnService::class.java).apply { action = "STOP_VPN" }); store.webSafetyEnabled = false; renderTab(5) }
+        })
+        col.addView(webCard)
+
+        val permCard = makeCard(s("perm_title"), "#F59E0B")
+        permCard.addView(makeBtn(s("perm_usage"), btnNeutralBg(), btnNeutralBg(), btnNeutralFg()) { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
+        permCard.addView(makeBtn(s("perm_overlay"), btnNeutralBg(), btnNeutralBg(), btnNeutralFg()) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) })
+        permCard.addView(makeBtn(s("perm_admin"), "#059669", "#10B981") {
+            val comp = ComponentName(this, DeviceAdminProtectionReceiver::class.java)
+            startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply { putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, comp) })
+        })
+        permCard.addView(makeBtn(if (store.isArabic) "4️⃣ صلاحية عدم الإزعاج (للوضع الصامت في المسجد)" else "4️⃣ Grant Do Not Disturb Access (Mosque Auto-Silent)", btnNeutralBg(), btnNeutralBg(), btnNeutralFg()) {
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) { }
+        })
+        col.addView(permCard)
+
+        val pinCard = makeCard(s("pin_title"))
+        val newPinIn = EditText(this).apply { hint = s("new_pin_hint"); setTextColor(textPrimary()); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        pinCard.addView(newPinIn)
+        pinCard.addView(makeBtn(s("update_pin"), "#D97706", "#F59E0B") {
+            requireParentPin { val np = newPinIn.text.toString().trim(); if (np.length >= 4) { store.updatePin(np); newPinIn.text.clear(); Toast.makeText(this, "OK!", Toast.LENGTH_SHORT).show() } }
+        })
+        pinCard.addView(makeBtn(s("allow_uninstall"), "#DC2626", "#EF4444") {
+            requireParentPin {
+                val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+                val comp = ComponentName(this, DeviceAdminProtectionReceiver::class.java)
+                if (dpm.isAdminActive(comp)) dpm.removeActiveAdmin(comp)
+            }
+        })
+        col.addView(pinCard)
+
+        // Seasonal themes are controlled exclusively by the Developer via Developer Mode + Cloud Sync.
+
+        // OTA Update Card
+        val updCard = makeCard(if (store.isArabic) "🔄 تحديث التطبيق تلقائياً (OTA)" else "🔄 In-App Auto-Update (OTA)", "#0284C7")
+        val repoIn = EditText(this).apply { hint = UpdateManager.DEFAULT_REPO; setTextColor(textPrimary()); setText(store.updateRepo.ifBlank { UpdateManager.DEFAULT_REPO }) }
+        updCard.addView(repoIn)
+        updCard.addView(TextView(this).apply {
+            text = (if (store.isArabic) "الإصدار الحالي: v" else "Current Version: v") + UpdateManager.getCurrentVersionName(this@MainActivity) + (if (store.isDeveloperMode) "  🛠️" else "")
+            setTextColor(textMuted()); textSize = 12.5f; setPadding(0, dp(6), 0, dp(6))
+            setOnClickListener {
+                val now = System.currentTimeMillis()
+                if (now - devLastTapMs > 2500L) devVersionTapCount = 0
+                devLastTapMs = now
+                devVersionTapCount++
+                if (devVersionTapCount >= 7) {
+                    devVersionTapCount = 0
+                    if (store.isDeveloperMode) {
+                        openDeveloperInspectorDialog()
+                    } else {
+                        val pinIn = EditText(this@MainActivity).apply {
+                            hint = "أدخل رمز المطور السري"
+                            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                        }
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("🛠️ تفعيل وضع المطور")
+                            .setView(pinIn)
+                            .setPositiveButton("دخول") { _, _ ->
+                                val enteredHash = java.security.MessageDigest.getInstance("SHA-256")
+                                    .digest(pinIn.text.toString().trim().lowercase(Locale.US).toByteArray(Charsets.UTF_8))
+                                    .joinToString("") { "%02x".format(it) }
+                                if (enteredHash == "d71627e3f249f1b5d9006f8db22da9fc1a11f4d264e7bebac31b40ca38d902a6") {
+                                    store.isDeveloperMode = true
+                                    Toast.makeText(this@MainActivity, "✅ تم تفعيل وضع المطور السري بنجاح!", Toast.LENGTH_LONG).show()
+                                    renderTab(currentTab)
+                                } else {
+                                    Toast.makeText(this@MainActivity, "❌ الرمز غير صحيح", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .setNegativeButton(s("cancel"), null)
+                            .show()
+                    }
+                }
+            }
+        })
+        updCard.addView(makeBtn(if (store.isArabic) "🚀 التحقق من التحديثات وتنزيلها" else "🚀 Check & Install Update", "#0284C7", "#0369A1") {
+            val repo = repoIn.text.toString().trim(); store.updateRepo = repo
+            if (!repo.contains("/")) return@makeBtn
+            AlertDialog.Builder(this)
+                .setTitle(if (store.isArabic) "📋 إرشادات مهمة قبل تحديث التطبيق" else "📋 Important Pre-Update Instructions")
+                .setMessage(if (store.isArabic) "يرجى قبل تحديث التطبيق الدخول إلى مدير الملفات ← قسم ملفات APK (أو التنزيلات) وحذف أي ملف APK متبقٍ خاص بالتطبيق من إصدارات سابقة أو حديثة، حتى يتم التثبيت بنجاح بدون خطأ تحليل الحزمة.\n\nهل قمت بحذف الملفات القديمة وتريد المتابعة الآن؟" else "Before updating, please open your File Manager -> APK files (or Downloads) and delete any old or previous APK files for this app so the update installs smoothly without package parsing errors.\n\nProceed with checking for updates now?")
+                .setPositiveButton(if (store.isArabic) "نعم، متابعة التحديث" else "Yes, Continue") { _, _ ->
+                    if (updateInProgress) return@setPositiveButton
+                    updateInProgress = true
+                    val checkSpinner = showLoadingSpinnerDialog(
+                        if (store.isArabic) "جاري البحث عن أحدث إصدار..." else "Checking for updates..."
+                    )
+                    Thread {
+                        val res = UpdateManager.checkLatestReleaseDetailed(this, repo)
+                        uiHandler.post {
+                            updateInProgress = false
+                            try { checkSpinner.dismiss() } catch (_: Exception) { }
+                            val rel = res.release
+                            if (rel == null) {
+                                val msg = if (res.error != null) {
+                                    if (store.isArabic) "تعذر التحقق من التحديث: ${res.error}" else "Update check failed: ${res.error}"
+                                } else {
+                                    if (store.isArabic) "أنت على أحدث إصدار (الحالي: v${UpdateManager.getCurrentVersionName(this)} — الأحدث على السيرفر: ${res.latestRemoteTag ?: "لا يوجد Release"})" else "Up to date (v${UpdateManager.getCurrentVersionName(this)}, latest: ${res.latestRemoteTag ?: "none"})"
+                                }
+                                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                            } else AlertDialog.Builder(this)
+                                .setTitle(if (store.isArabic) "تحديث جديد (${rel.versionTag})" else "New Update (${rel.versionTag})")
+                                .setMessage(if (store.isArabic) "هل تريد تحميل وتثبيت التحديث الآن؟" else "Download and install now?")
+                                .setPositiveButton(if (store.isArabic) "تحديث الآن" else "Update Now") { _, _ ->
+                                    launchApkUpdate(rel.apkDownloadUrl)
+                                }.setNegativeButton(s("cancel"), null).show()
+                        }
+                    }.start()
+                }
+                .setNegativeButton(s("cancel"), null)
+                .show()
+        })
+        updCard.addView(makeBtn(if (store.isArabic) "🎓 عرض الديمو التعليمي للتطبيق" else "🎓 Replay App Demo Tour", "#7C3AED", "#6D28D9") {
+            showAppDemoDialog(afterDemoContinueSetup = false)
+        })
+        col.addView(updCard)
+
+        if (store.isDeveloperMode) {
+            val devCard = makeCard("🛠️ لوحة اختبار المطور (وضع خاص بالمطور فقط)", "#F59E0B")
+            devCard.addView(TextView(this).apply {
+                text = "وضع المطور نشط — يمكنك الآن معاينة كل المستويات الـ 10 والدروع وتجربة النقاط قبل النشر للمستخدمين."
+                textSize = 12f; setTextColor(textMuted()); setPadding(0, 0, 0, dp(8))
+            })
+            devCard.addView(TextView(this).apply {
+                text = "🌙 التحكم الحصري بثيمات رمضان والعيد (يُطبّق فوراً ويُنشر سحابياً لجميع المستخدمين):"
+                textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
+                setPadding(0, dp(4), 0, dp(6))
+            })
+            val devSeasonRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            }
+            val devSeasons = listOf(
+                "NORMAL" to "✨ عادي",
+                "AUTO" to "🔄 تلقائي",
+                "RAMADAN" to "🏮 رمضان",
+                "EID" to "🎉 العيد"
+            )
+            for ((sCode, sLbl) in devSeasons) {
+                val isAct = (store.seasonThemeOverride == sCode)
+                devSeasonRow.addView(Button(this).apply {
+                    text = sLbl; isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+                    background = if (isAct) gradientBg("#D97706", "#F59E0B", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                    setTextColor(if (isAct) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+                    setOnClickListener {
+                        store.seasonThemeOverride = sCode
+                        buildShell()
+                        renderTab(currentTab)
+                        Thread {
+                            val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishGlobalSeason(sCode)
+                            uiHandler.post {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    if (ok) "✅ تم تفعيل ثيم ($sLbl) محلياً وسحابياً لكل المستخدمين!" else "✅ تم تفعيل ثيم ($sLbl) على جهازك (حدّث قواعد فايربيس للنشر السحابي)",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }.start()
+                    }
+                })
+            }
+            devCard.addView(devSeasonRow)
+            val khOn = store.khatmahSystemEnabled
+            devCard.addView(makeBtn(
+                if (khOn) "📖 نظام الختمات: مفعّل ✅ (اضغط لإلغائه)" else "📖 نظام الختمات: مغلق 🔒 (اضغط لتفعيله)",
+                if (khOn) "#059669" else "#475569",
+                if (khOn) "#10B981" else "#334155"
+            ) {
+                store.khatmahSystemEnabled = !store.khatmahSystemEnabled
+                Toast.makeText(this, if (store.khatmahSystemEnabled) "✅ تم تفعيل نظام الختمات" else "🔒 تم إيقاف نظام الختمات", Toast.LENGTH_SHORT).show()
+                renderTab(currentTab)
+            })
+
+            val gmOn = store.ramadanGmEnabled
+            devCard.addView(makeBtn(
+                if (gmOn) "🌙 مستويات جراند ماستر الرمضانية: مفعّلة ✅ (اضغط لإغلاقها)" else "🌙 مستويات جراند ماستر الرمضانية: مغلقة 🔒 (اضغط لتفعيلها)",
+                if (gmOn) "#D97706" else "#7C3AED",
+                if (gmOn) "#F59E0B" else "#6D28D9"
+            ) {
+                store.ramadanGmEnabled = !store.ramadanGmEnabled
+                Toast.makeText(this, if (store.ramadanGmEnabled) "✅ تم تفعيل مستويات جراند ماستر الرمضانية!" else "🔒 تم إغلاق مستويات جراند ماستر", Toast.LENGTH_SHORT).show()
+                renderTab(currentTab)
+            })
+
+            devCard.addView(makeBtn("👁️ استعراض جميع المستويات الـ 10 + جراند ماستر (1 إلى 5)", "#D97706", "#F59E0B") {
+                openDeveloperInspectorDialog()
+            })
+            val ptsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+            ptsRow.addView(makeBtn("+250 نقطة", "#059669", "#10B981") {
+                store.addObediencePoints(250)
+                Toast.makeText(this, "نقاطك الآن: ${store.obediencePoints}", Toast.LENGTH_SHORT).show()
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) } })
+            ptsRow.addView(makeBtn("+1000 نقطة", "#0284C7", "#0EA5E9") {
+                store.addObediencePoints(1000)
+                val gmNow = RanksManager.getEffectiveRamadanGmPoints(store.obediencePoints, store.ramadanGmPoints); Toast.makeText(this, if (store.ramadanGmEnabled && gmNow >= 500) "نقاطك: ${store.obediencePoints} • جراند ماستر ${RanksManager.getCurrentRamadanGmLevel(gmNow)} ($gmNow نقطة رمضانية)" else "نقاطك الآن: ${store.obediencePoints} (المستوى ${RanksManager.getCurrentLevel(store.obediencePoints)})", Toast.LENGTH_SHORT).show()
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) } })
+            ptsRow.addView(makeBtn("تصفير", "#DC2626", "#B91C1C") {
+                store.obediencePoints = 0; store.todayObediencePoints = 0; store.ramadanGmPoints = 0
+                Toast.makeText(this, "تم تصفير النقاط إلى 0", Toast.LENGTH_SHORT).show()
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(40), 0.8f) })
+            devCard.addView(ptsRow)
+            devCard.addView(makeBtn("🔒 إغلاق وضع المطور (العودة كمستخدم عادي)", "#475569", "#334155") {
+                store.isDeveloperMode = false
+                devPreviewLevel = 0
+                Toast.makeText(this, "تم إغلاق وضع المطور — عاد التطبيق لوضع المستخدم العادي", Toast.LENGTH_SHORT).show()
+                renderTab(currentTab)
+            })
+            col.addView(devCard)
+        }
+
+        scroll.addView(col)
+        return scroll
+    }
+
+    private fun openDeveloperInspectorDialog() {
+        val sc = ScrollView(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(20))
+            setBackgroundColor(bgCanvas())
+        }
+        box.addView(TextView(this).apply {
+            text = "🛠️ معاينة المطور: جميع المستويات الـ 10 والدروع"
+            textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12))
+        })
+        for (lvl in RanksManager.levels) {
+            val lCard = makeCard("المستوى ${lvl.level}: ${lvl.nameAr}", "#0284C7")
+            for (rStart in 0 until lvl.badges.size step 2) {
+                val bRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+                }
+                for (bi in rStart until minOf(rStart + 2, lvl.badges.size)) {
+                    val b = lvl.badges[bi]
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                        background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#F59E0B")
+                        setPadding(dp(8), dp(8), dp(8), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                    }
+                    tile.addView(ImageView(this).apply {
+                        setImageResource(RanksManager.getDrawableResId(this@MainActivity, b.drawableName))
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        layoutParams = LinearLayout.LayoutParams(dp(58), dp(58)).apply { bottomMargin = dp(4) }
+                    })
+                    tile.addView(TextView(this).apply {
+                        text = "${b.indexInLevel}. ${b.titleAr}"
+                        textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
+                    })
+                    tile.addView(TextView(this).apply {
+                        text = "${b.requiredTotal} نقطة (${b.drawableName})"
+                        textSize = 10.5f; setTextColor(Color.parseColor("#38BDF8")); gravity = Gravity.CENTER
+                    })
+                    bRow.addView(tile)
+                }
+                lCard.addView(bRow)
+            }
+            box.addView(lCard)
+        }
+        box.addView(TextView(this).apply {
+            text = "🌙 معاينة المطور: مستويات رمضان الأسطورية (جراند ماستر 1 إلى 5 — 2000 نقطة/مستوى)"
+            textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE047"))
+            gravity = Gravity.CENTER; setPadding(0, dp(14), 0, dp(10))
+        })
+        for (gmLvl in RanksManager.ramadanGrandMasterLevels) {
+            val gCard = makeCard(gmLvl.nameAr, "#F59E0B")
+            for (rStart in 0 until gmLvl.badges.size step 2) {
+                val bRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+                }
+                for (bi in rStart until minOf(rStart + 2, gmLvl.badges.size)) {
+                    val b = gmLvl.badges[bi]
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                        background = solidBg("#2E1065", 12, "#F59E0B")
+                        setPadding(dp(8), dp(8), dp(8), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                    }
+                    tile.addView(ImageView(this).apply {
+                        setImageResource(RanksManager.getDrawableResId(this@MainActivity, b.drawableName))
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply { bottomMargin = dp(4) }
+                    })
+                    tile.addView(TextView(this).apply {
+                        text = "${b.indexInLevel}. ${b.titleAr}"
+                        textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                    })
+                    tile.addView(TextView(this).apply {
+                        text = "${b.requiredTotal} نقطة رمضانية (${b.drawableName})"
+                        textSize = 10.5f; setTextColor(Color.parseColor("#FDE68A")); gravity = Gravity.CENTER
+                    })
+                    bRow.addView(tile)
+                }
+                gCard.addView(bRow)
+            }
+            box.addView(gCard)
+        }
+        sc.addView(box)
+        AlertDialog.Builder(this)
+            .setView(sc)
+            .setPositiveButton("إغلاق", null)
+            .show()
+    }
+
+    override fun onDestroy() {
+        uiHandler.removeCallbacks(liveClockRunnable); testPlayer?.release(); try { tasbeehTts?.stop(); tasbeehTts?.shutdown() } catch (_: Exception) { }; super.onDestroy()
+    }
+}
