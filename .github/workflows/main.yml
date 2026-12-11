@@ -4,6 +4,14 @@ on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'App Release Tag (e.g. v5.0.0)'
+        required: false
+        default: 'v5.0.0'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -35,7 +43,13 @@ jobs:
       - name: Ensure Android Gradle Wrapper
         run: |
           if [ ! -f android/gradlew ]; then
-            cd android && gradle wrapper --gradle-version 8.7 && chmod +x gradlew
+            mkdir -p /tmp/gw android/gradle/wrapper
+            touch /tmp/gw/settings.gradle
+            (cd /tmp/gw && gradle wrapper --gradle-version 8.7)
+            cp /tmp/gw/gradlew android/gradlew
+            cp /tmp/gw/gradlew.bat android/gradlew.bat
+            cp /tmp/gw/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
+            chmod +x android/gradlew
           fi
 
       - name: Build Debug APK
@@ -46,3 +60,14 @@ jobs:
         with:
           name: MuslimMiqat-Flutter-v5.0.0-debug
           path: build/app/outputs/flutter-apk/app-debug.apk
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version || 'v5.0.0' }}
+          name: "Muslim Miqat ${{ inputs.version || 'v5.0.0' }}"
+          files: build/app/outputs/flutter-apk/app-debug.apk
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
