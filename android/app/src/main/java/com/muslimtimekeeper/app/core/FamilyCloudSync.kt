@@ -1,0 +1,330 @@
+package com.muslimtimekeeper.app.core
+
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.content.pm.PackageManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.*
+
+data class RemoteAppStat(
+    val appName: String,
+    val packageName: String,
+    val todayMinutes: Int,
+    val weeklyMinutes: Int
+)
+
+data class RemoteChildReport(
+    val childId: String,
+    val name: String,
+    val age: Int,
+    val email: String,
+    val lastSeenMs: Long,
+    val todayTotalMinutes: Int,
+    val weeklyTotalMinutes: Int,
+    val isBanned: Boolean,
+    val banRemainingMinutes: Int,
+    val prayers: Map<String, String>,
+    val apps: List<RemoteAppStat>
+)
+
+object FamilyCloudSync {
+    const val RTDB_BASE = "https://muslim-keep-time-default-rtdb.firebaseio.com"
+    private val CODE_REGEX = Regex("^[0-9]{6}$")
+    private val ID_REGEX = Regex("^[a-zA-Z0-9_-]{3,64}$")
+
+    @Volatile
+    var lastSyncError: String? = null
+
+    private fun sanitizeCode(code: String): String? {
+        val c = code.trim()
+        return if (CODE_REGEX.matches(c)) c else null
+    }
+
+    private fun sanitizeChildId(id: String): String {
+        val cleaned = id.replace(Regex("[^a-zA-Z0-9_-]"), "").take(60)
+        return if (ID_REGEX.matches(cleaned)) cleaned else "child_${cleaned.padEnd(4, '0')}"
+    }
+
+    private fun httpJson(urlStr: String, method: String = "GET", body: String? = null): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 9000
+                readTimeout = 10000
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper/4.3.3")
+                if (body != null) {
+                    doOutput = true
+                    OutputStreamWriter(outputStream, Charsets.UTF_8).use { it.write(body) }
+                }
+            }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                lastSyncError = null
+                conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+            } else {
+                lastSyncError = "HTTP $code"
+                null
+            }
+        } catch (e: Exception) {
+            lastSyncError = e.message ?: "Network error"
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+    }
+
+    fun generateFamilyCode(): String {
+        val rnd = java.security.SecureRandom()
+        return (100000 + rnd.nextInt(900000)).toString()
+    }
+
+    /**
+     * Global Cloud Seasonal Theme Sync (controlled strictly by Developer Mode).
+     * Allows the developer to switch Ramadan / Eid / Normal remotely for ALL users!
+     */
+    fun fetchGlobalSeason(): String? {
+        val raw = httpJson("$RTDB_BASE/app_config/global_season.json", "GET") ?: return null
+        val cleaned = raw.trim().trim('"').uppercase(Locale.US)
+        return if (cleaned in listOf("AUTO", "NORMAL", "RAMADAN", "EID")) cleaned else null
+    }
+
+    fun fetchKhatmahEnabled(): Boolean? {
+        val raw = httpJson("$RTDB_BASE/app_config/khatmah_enabled.json", "GET") ?: return null
+        val t = raw.trim().lowercase(Locale.US)
+        return when (t) {
+            "true" -> true
+            "false" -> false
+            else -> null
+        }
+    }
+
+    fun publishKhatmahEnabled(enabled: Boolean): Boolean {
+        return httpJson("$RTDB_BASE/app_config/khatmah_enabled.json", "PUT", if (enabled) "true" else "false") != null
+    }
+
+        fun publishGlobalSeason(season: String): Boolean {
+        val s = season.trim().uppercase(Locale.US)
+        if (s !in listOf("AUTO", "NORMAL", "RAMADAN", "EID")) return false
+        return httpJson("$RTDB_BASE/app_config/global_season.json", "PUT", "\"$s\"") != null
+    }
+
+    /**
+     * Collects real per-app usage for Today & Last 7 Days from UsageStatsManager
+     * and uploads a clean JSON telemetry snapshot to Firebase RTDB (includes `updatedAt` matching Firebase Rules!).
+     */
+    fun uploadChildTelemetry(context: Context, store: PrefsStore): Boolean {
+        val code = sanitizeCode(store.familyCode) ?: return false
+        if (store.isParentRole) return false
+        val childId = sanitizeChildId(store.deviceChildId)
+
+        val todayApps = mutableMapOf<String, Long>()
+        val weekApps = mutableMapOf<String, Long>()
+        try {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val now = System.currentTimeMillis()
+            val calToday = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            val statsToday = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, calToday.timeInMillis, now)
+            statsToday?.forEach { st ->
+                if (st.totalTimeInForeground > 60_000L && st.packageName != context.packageName) {
+                    todayApps[st.packageName] = (todayApps[st.packageName] ?: 0L) + st.totalTimeInForeground
+                }
+            }
+            val weekStart = now - 7L * 86_400_000L
+            val statsWeek = usm.queryUsageStats(UsageStatsManager.INTERVAL_WEEKLY, weekStart, now)
+            statsWeek?.forEach { st ->
+                if (st.totalTimeInForeground > 60_000L && st.packageName != context.packageName) {
+                    weekApps[st.packageName] = (weekApps[st.packageName] ?: 0L) + st.totalTimeInForeground
+                }
+            }
+        } catch (_: Exception) { }
+
+        val pm = context.packageManager
+        val allPkgs = (todayApps.keys + weekApps.keys).distinct()
+        val sortedPkgs = allPkgs.sortedByDescending { todayApps[it] ?: 0L }.take(20)
+
+        val appsArr = JSONArray()
+        var totalTodayMin = 0
+        var totalWeekMin = 0
+        for (pkg in sortedPkgs) {
+            val tMin = ((todayApps[pkg] ?: 0L) / 60_000L).toInt()
+            val wMin = maxOf(tMin, ((weekApps[pkg] ?: 0L) / 60_000L).toInt())
+            totalTodayMin += tMin
+            totalWeekMin += wMin
+            val appLabel = try {
+                val ai = pm.getApplicationInfo(pkg, 0)
+                pm.getApplicationLabel(ai).toString()
+            } catch (_: PackageManager.NameNotFoundException) {
+                pkg.substringAfterLast('.')
+            } catch (_: Exception) {
+                pkg.substringAfterLast('.')
+            }
+            appsArr.put(JSONObject().apply {
+                put("appName", appLabel.take(60))
+                put("pkg", pkg.take(120))
+                put("todayMin", tMin)
+                put("weekMin", wMin)
+            })
+        }
+
+        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val prayersObj = JSONObject()
+        for (pk in listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")) {
+            prayersObj.put(pk, store.getPrayerTaskStatus(todayKey, pk))
+        }
+
+        val nowMs = System.currentTimeMillis()
+        val banRemMs = maxOf(0L, store.prayerBanUntilMs - nowMs)
+        val payload = JSONObject().apply {
+            put("childId", childId)
+            put("name", store.userName.ifBlank { "طفل" }.take(60))
+            put("updatedAt", nowMs) // Matches Firebase Rules `.validate` strictly!
+            put("lastSeenMs", nowMs)
+            put("age", if (store.userAge > 0) store.userAge else 15)
+            put("email", store.googleEmail.take(100))
+            put("todayTotalMin", maxOf(totalTodayMin, store.phoneSecondsUsedToday / 60))
+            put("weeklyTotalMin", maxOf(totalWeekMin, totalTodayMin))
+            put("isBanned", banRemMs > 0L)
+            put("banRemainingMin", (banRemMs / 60_000L).toInt())
+            put("prayers", prayersObj)
+            put("apps", appsArr)
+        }
+
+        val url = "$RTDB_BASE/families/$code/children/$childId.json"
+        return httpJson(url, "PUT", payload.toString()) != null
+    }
+
+    /**
+     * Child polls Firebase RTDB for remote commands issued by Parent (UNBAN, ADD_30_MIN, LIMIT_APP, SET_DATA_LIMIT).
+     */
+    fun pollAndExecuteRemoteCommand(store: PrefsStore): String? {
+        val code = sanitizeCode(store.familyCode) ?: return null
+        if (store.isParentRole) return null
+        val childId = sanitizeChildId(store.deviceChildId)
+        val url = "$RTDB_BASE/families/$code/commands/$childId.json"
+        val raw = httpJson(url, "GET") ?: return null
+        if (raw == "null" || raw.length < 5) return null
+        return try {
+            val obj = JSONObject(raw)
+            val action = obj.optString("action", "")
+            val ts = obj.optLong("ts", 0L)
+            if (action.isEmpty() || ts <= store.lastRemoteCmdTs) return null
+
+            when (action) {
+                "UNBAN" -> {
+                    store.prayerBanUntilMs = 0L
+                    store.isPhoneLockedToday = false
+                }
+                "ADD_30_MIN" -> {
+                    store.dailyPhoneLimitMinutes = (store.dailyPhoneLimitMinutes + 30).coerceAtMost(720)
+                    store.isPhoneLockedToday = false
+                }
+                "LIMIT_APP" -> {
+                    val pkg = obj.optString("pkg", "")
+                    val appName = obj.optString("appName", pkg)
+                    val mins = obj.optInt("minutes", 30).coerceIn(0, 360)
+                    if (pkg.isNotEmpty()) {
+                        val list = store.getAppRules().toMutableList()
+                        list.removeAll { it.packageName.equals(pkg, ignoreCase = true) }
+                        if (mins == 0) {
+                            list.add(AppRule(pkg, appName, 1, secondsUsedToday = 9999))
+                        } else {
+                            list.add(AppRule(pkg, appName, mins))
+                        }
+                        store.saveAppRules(list)
+                    }
+                }
+                "SET_DATA_LIMIT" -> {
+                    val mb = obj.optInt("minutes", 0)
+                    if (mb <= 0) {
+                        store.dataLimitEnabled = false
+                    } else {
+                        store.dataLimitEnabled = true
+                        store.dataLimitMb = mb.coerceIn(50, 50000)
+                    }
+                }
+            }
+            store.lastRemoteCmdTs = ts
+            httpJson(url, "DELETE")
+            action
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Parent fetches all linked children's live reports from Firebase RTDB.
+     */
+    fun fetchLinkedChildren(familyCode: String): List<RemoteChildReport> {
+        val code = sanitizeCode(familyCode) ?: return emptyList()
+        val raw = httpJson("$RTDB_BASE/families/$code/children.json", "GET") ?: return emptyList()
+        if (raw == "null" || raw.length < 5) return emptyList()
+        val out = mutableListOf<RemoteChildReport>()
+        try {
+            val root = JSONObject(raw)
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val cid = keys.next()
+                val c = root.optJSONObject(cid) ?: continue
+                val pMap = mutableMapOf<String, String>()
+                c.optJSONObject("prayers")?.let { po ->
+                    val pk = po.keys()
+                    while (pk.hasNext()) {
+                        val k = pk.next()
+                        pMap[k] = po.optString(k, "")
+                    }
+                }
+                val apps = mutableListOf<RemoteAppStat>()
+                c.optJSONArray("apps")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val ao = arr.optJSONObject(i) ?: continue
+                        apps.add(RemoteAppStat(
+                            ao.optString("appName", ""),
+                            ao.optString("pkg", ""),
+                            ao.optInt("todayMin", 0),
+                            ao.optInt("weekMin", 0)
+                        ))
+                    }
+                }
+                out.add(RemoteChildReport(
+                    childId = cid,
+                    name = c.optString("name", "طفل"),
+                    age = c.optInt("age", 15),
+                    email = c.optString("email", ""),
+                    lastSeenMs = c.optLong("lastSeenMs", c.optLong("updatedAt", 0L)),
+                    todayTotalMinutes = c.optInt("todayTotalMin", 0),
+                    weeklyTotalMinutes = c.optInt("weeklyTotalMin", 0),
+                    isBanned = c.optBoolean("isBanned", false),
+                    banRemainingMinutes = c.optInt("banRemainingMin", 0),
+                    prayers = pMap,
+                    apps = apps
+                ))
+            }
+        } catch (_: Exception) { }
+        return out
+    }
+
+    /**
+     * Parent sends an instant remote command to a child device (UNBAN, ADD_30_MIN, LIMIT_APP, SET_DATA_LIMIT).
+     */
+    fun sendRemoteCommand(familyCode: String, childId: String, action: String, pkg: String = "", appName: String = "", minutes: Int = 30): Boolean {
+        val code = sanitizeCode(familyCode) ?: return false
+        val safeCid = sanitizeChildId(childId)
+        val payload = JSONObject().apply {
+            put("action", action)
+            put("ts", System.currentTimeMillis())
+            if (pkg.isNotEmpty()) put("pkg", pkg.take(120))
+            if (appName.isNotEmpty()) put("appName", appName.take(60))
+            put("minutes", minutes)
+        }
+        return httpJson("$RTDB_BASE/families/$code/commands/$safeCid.json", "PUT", payload.toString()) != null
+    }
+}
