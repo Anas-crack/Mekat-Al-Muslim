@@ -19,7 +19,7 @@
             android:id="@+id/notif_app_logo"
             android:layout_width="46dp"
             android:layout_height="46dp"
-            android:src="@drawable/app_logo"
+            android:src="@drawable/notif_app_logo_small"
             android:scaleType="centerCrop"
             android:contentDescription="App Logo" />
 

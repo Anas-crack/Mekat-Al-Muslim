@@ -20,6 +20,7 @@ import android.net.TrafficStats
 import android.net.VpnService
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -31,6 +32,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.telecom.TelecomManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.muslimtimekeeper.app.R
 import com.muslimtimekeeper.app.core.PrayerCalculator
 import com.muslimtimekeeper.app.core.PrefsStore
@@ -233,12 +235,18 @@ class GuardianService : Service() {
                 registerReceiver(hwSilenceReceiver, f)
             }
         } catch (_: Exception) { }
-        startForeground(101, buildNotification())
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        try {
+            ServiceCompat.startForeground(this, 101, buildNotification(), fgsType)
+        } catch (_: Exception) {
+            try { startForeground(101, buildNotification()) } catch (_: Exception) { }
+        }
         scheduleNextPrayerAlarms()
         handler.post(tickRunnable)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        updatePersistentPrayerNotification()
         when (intent?.action) {
             "ACTION_PRAYER_UNLOCKED" -> {
                 prayerUnlockedUntil = System.currentTimeMillis() + (store.prayerDurationMinutes * 60_000L)
@@ -353,7 +361,7 @@ class GuardianService : Service() {
         val countdownLine = if (ar) "${win.nextName} بعد $hms" else "${win.nextName} in $hms"
 
         val rv = RemoteViews(packageName, R.layout.notif_prayer_live).apply {
-            setImageViewResource(R.id.notif_app_logo, R.drawable.app_logo)
+            setImageViewResource(R.id.notif_app_logo, R.drawable.notif_app_logo_small)
             setTextViewText(R.id.notif_prayer_name, win.nextName)
             setTextViewText(R.id.notif_prayer_time, exactTime)
             setTextViewText(R.id.notif_hijri_date, hijri)
@@ -383,6 +391,7 @@ class GuardianService : Service() {
             .setSilent(true)
             .setShowWhen(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
 

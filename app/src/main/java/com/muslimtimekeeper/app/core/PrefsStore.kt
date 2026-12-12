@@ -323,7 +323,14 @@ class PrefsStore(context: Context) {
         set(v) = prefs.edit().putLong("tz", java.lang.Double.doubleToRawLongBits(v)).apply()
 
     var updateRepo: String
-        get() = (prefs.getString("update_repo", UpdateManager.DEFAULT_REPO) ?: "").ifBlank { UpdateManager.DEFAULT_REPO }
+        get() {
+            val saved = (prefs.getString("update_repo", UpdateManager.DEFAULT_REPO) ?: "").trim()
+            if (saved.isBlank() || saved.equals("Anas-crack/Muslim-keep-time", ignoreCase = true)) {
+                prefs.edit().putString("update_repo", UpdateManager.DEFAULT_REPO).apply()
+                return UpdateManager.DEFAULT_REPO
+            }
+            return saved
+        }
         set(v) = prefs.edit().putString("update_repo", v.trim().ifBlank { UpdateManager.DEFAULT_REPO }).apply()
 
     var dataLimitEnabled: Boolean

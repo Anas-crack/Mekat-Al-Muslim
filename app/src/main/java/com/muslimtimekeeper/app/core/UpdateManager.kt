@@ -26,7 +26,7 @@ data class UpdateCheckResult(
 )
 
 object UpdateManager {
-    const val DEFAULT_REPO = "Anas-crack/Muslim-keep-time"
+    const val DEFAULT_REPO = "Anas-crack/Mekat-Al-Muslim"
 
     fun getCurrentVersionName(context: Context): String {
         return try {

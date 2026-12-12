@@ -570,6 +570,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         // Performance fix (v4.2.2): Removed full-screen FLAG_BLUR_BEHIND (55px per-frame blur) to achieve buttery 60fps scrolling!
         store = PrefsStore(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4001)
+        }
         uiHandler.post { try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { } }
         buildShell()
         renderTab(0)
@@ -984,7 +989,7 @@ class MainActivity : AppCompatActivity() {
     private fun autoCheckUpdateOnStart() {
         if (autoUpdateCheckedOnce) return
         autoUpdateCheckedOnce = true
-        val repo = store.updateRepo.ifBlank { "Anas-crack/Muslim-keep-time" }
+        val repo = store.updateRepo.ifBlank { "Anas-crack/Mekat-Al-Muslim" }
         Thread {
             val res = UpdateManager.checkLatestReleaseDetailed(this, repo)
             val rel = res.release ?: return@Thread
@@ -2035,6 +2040,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { }
         if (::contentContainer.isInitialized) {
             renderTab(currentTab)
         }
@@ -4132,9 +4138,9 @@ class MainActivity : AppCompatActivity() {
     private fun shareAppForReward() {
         val ar = store.isArabic
         val shareText = if (ar) {
-            "✨ طريقك إلى الله والالتزام يبدأ بخطوة واحدة! 🕌🌿\n\nاكتشف تطبيق «ميقات المسلم» — رفيقك الذكي لتنظيم يومك وحفظ وقتك على طاعة الله:\n\n🕌 مواقيت الصلاة بدقة عالية مع الأذان والإقامة وبوصلة قبلة إسلامية فاخرة.\n📿 أذكار الصباح والمساء والنوم، سبحة حرة مفتوحة، و5 أوراد يومية من جوامع الدعاء.\n🏆 نظام تحفيزي من 10 مستويات وأوسمة ودروع «نقاط طاعتك» لمواصلة الالتزام.\n🛡️ حماية وقتك بحجب التطبيقات وقت الصلاة، والإنترنت الآمن، ولوحة رقابة عائلية سحابية.\n🤖 مساعد «مسلم AI» الذكي للإجابة على أسئلتك الدينية والتنظيمية.\n\n🤲 الدال على الخير كفاعله — شاركه مع من تحب وحمّله مجاناً الآن:\n🔗 https://github.com/Anas-crack/Muslim-keep-time/releases"
+            "✨ طريقك إلى الله والالتزام يبدأ بخطوة واحدة! 🕌🌿\n\nاكتشف تطبيق «ميقات المسلم» — رفيقك الذكي لتنظيم يومك وحفظ وقتك على طاعة الله:\n\n🕌 مواقيت الصلاة بدقة عالية مع الأذان والإقامة وبوصلة قبلة إسلامية فاخرة.\n📿 أذكار الصباح والمساء والنوم، سبحة حرة مفتوحة، و5 أوراد يومية من جوامع الدعاء.\n🏆 نظام تحفيزي من 10 مستويات وأوسمة ودروع «نقاط طاعتك» لمواصلة الالتزام.\n🛡️ حماية وقتك بحجب التطبيقات وقت الصلاة، والإنترنت الآمن، ولوحة رقابة عائلية سحابية.\n🤖 مساعد «مسلم AI» الذكي للإجابة على أسئلتك الدينية والتنظيمية.\n\n🤲 الدال على الخير كفاعله — شاركه مع من تحب وحمّله مجاناً الآن:\n🔗 https://github.com/Anas-crack/Mekat-Al-Muslim/releases"
         } else {
-            "✨ Your path to devotion and discipline starts with a single step! 🕌🌿\n\nDiscover Muslim Miqat — your smart daily companion:\n🕌 Accurate Prayer Times, Adhan/Iqama & Ornate Qibla Compass\n📿 Adhkar, Free Prophetic Tasbeeh, 5 Daily Dua Wirds & 10-Level Rank Shields\n🛡️ App Blocking during Prayer, Safe DNS & Cloud Family Control\n🤖 Muslim AI Assistant\n\n🔗 Download free:\nhttps://github.com/Anas-crack/Muslim-keep-time/releases"
+            "✨ Your path to devotion and discipline starts with a single step! 🕌🌿\n\nDiscover Muslim Miqat — your smart daily companion:\n🕌 Accurate Prayer Times, Adhan/Iqama & Ornate Qibla Compass\n📿 Adhkar, Free Prophetic Tasbeeh, 5 Daily Dua Wirds & 10-Level Rank Shields\n🛡️ App Blocking during Prayer, Safe DNS & Cloud Family Control\n🤖 Muslim AI Assistant\n\n🔗 Download free:\nhttps://github.com/Anas-crack/Mekat-Al-Muslim/releases"
         }
         try {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
