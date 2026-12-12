@@ -368,7 +368,7 @@ class LockOverlayActivity : AppCompatActivity() {
                         "PRAYER_LOCK" -> startService(Intent(this@LockOverlayActivity, GuardianService::class.java).apply { action = "ACTION_PRAYER_UNLOCKED" })
                         "ADHKAR_LOCK" -> startService(Intent(this@LockOverlayActivity, GuardianService::class.java).apply { action = "ACTION_ADHKAR_COMPLETED" })
                         "BEDTIME_LOCK" -> startService(Intent(this@LockOverlayActivity, GuardianService::class.java).apply { action = "ACTION_BEDTIME_UNLOCKED" })
-                        "PRAYER_BAN" -> startService(Intent(this@LockOverlayActivity, GuardianService::class.java).apply { action = "ACTION_BAN_UNLOCKED" })
+                        "PRAYER_BAN" -> { store.prayerBanUntilMs = 0L; startService(Intent(this@LockOverlayActivity, GuardianService::class.java).apply { action = "ACTION_BAN_UNLOCKED" }) }
                         "PHONE_LOCK" -> {
                             store.isPhoneLockedToday = false
                             store.lockReason = ""
@@ -419,10 +419,9 @@ class LockOverlayActivity : AppCompatActivity() {
                 }
             }
             banHandler.post(banTick)
-        } else {
-            root.addView(pinInput)
-            root.addView(btnUnlock)
         }
+        root.addView(pinInput)
+        root.addView(btnUnlock)
 
         if (mode == "PHONE_LOCK" || mode == "PRAYER_LOCK" || mode == "ADHKAR_LOCK" || mode == "BEDTIME_LOCK" || mode == "PRAYER_BAN") {
             val btnCalls = Button(this).apply {

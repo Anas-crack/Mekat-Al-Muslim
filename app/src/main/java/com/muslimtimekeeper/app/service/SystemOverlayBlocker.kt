@@ -62,8 +62,10 @@ class SystemOverlayBlocker(
 
     private val countdownRunnable = object : Runnable {
         override fun run() {
-            val rem = ((endMillis - System.currentTimeMillis()) / 1000L).toInt()
+            val targetMs = if (currentMode == "PRAYER_BAN") store.prayerBanUntilMs else endMillis
+            val rem = ((targetMs - System.currentTimeMillis()) / 1000L).toInt()
             if (rem <= 0) {
+                if (currentMode == "PRAYER_BAN") store.prayerBanUntilMs = 0L
                 hide()
                 return
             }
@@ -75,7 +77,7 @@ class SystemOverlayBlocker(
             } else {
                 timerTv?.text = String.format("%02d:%02d", rem / 60, rem % 60)
             }
-            handler.postDelayed(this, 500L)
+            handler.postDelayed(this, 1000L)
         }
     }
 
@@ -470,6 +472,7 @@ class SystemOverlayBlocker(
                         "ADHKAR_LOCK" -> onAdhkarCompleted()
                         "BEDTIME_LOCK" -> onBedtimeUnlocked()
                         "PHONE_LOCK" -> onPhoneUnlocked()
+                        "PRAYER_BAN" -> { store.prayerBanUntilMs = 0L }
                     }
                 } else {
                     errTv.text = Strings.get(ar, "wrong_pin")
@@ -482,7 +485,7 @@ class SystemOverlayBlocker(
         root.addView(errTv)
         root.addView(btnUnlock)
 
-        if (mode == "PHONE_LOCK" || mode == "PRAYER_LOCK" || mode == "ADHKAR_LOCK" || mode == "BEDTIME_LOCK") {
+        if (mode == "PHONE_LOCK" || mode == "PRAYER_LOCK" || mode == "ADHKAR_LOCK" || mode == "BEDTIME_LOCK" || mode == "PRAYER_BAN") {
             val btnCalls = Button(context).apply {
                 text = Strings.get(ar, "open_calls")
                 setBackgroundColor(Color.parseColor("#0EA5E9"))
@@ -573,12 +576,12 @@ class SystemOverlayBlocker(
             fullW,
             fullH,
             type,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            (WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_FULLSCREEN or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                if (isPrayer || isAdhkar) WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0),
             PixelFormat.OPAQUE
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -592,9 +595,9 @@ class SystemOverlayBlocker(
         try {
             wm.addView(scroll, params)
             overlayView = scroll
-            if (isPrayer) {
-                if (store.iqamaAudioEnabled) playAdhan()
-                if (endMillis > System.currentTimeMillis()) handler.post(countdownRunnable)
+            if (isPrayer && store.iqamaAudioEnabled) playAdhan()
+            if ((isPrayer || isBan) && endMillis > System.currentTimeMillis()) {
+                handler.post(countdownRunnable)
             }
         } catch (_: Exception) {
             overlayView = null

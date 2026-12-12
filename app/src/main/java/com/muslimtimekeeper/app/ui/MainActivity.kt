@@ -4722,10 +4722,12 @@ class MainActivity : AppCompatActivity() {
                 adhkarMenuOpen = true; renderTab(2)
             }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
 
-            val dhikrPair = DuaData.propheticFreeTasbeeh[freeTasbeehSelectedIdx.coerceIn(0, DuaData.propheticFreeTasbeeh.lastIndex)]
-            val freeCard = makeCard(if (ar) "📿 السبحة الحرة (أذكار نبوية • عدد مفتوح)" else "📿 Free Prophetic Tasbeeh (Unlimited)", "#0284C7")
+            val selIdx = freeTasbeehSelectedIdx.coerceIn(0, DuaData.propheticFreeTasbeeh.lastIndex)
+            val dhikrPair = DuaData.propheticFreeTasbeeh[selIdx]
+            val curDhikrCount = store.getFreeTasbeehCount(selIdx)
+            val freeCard = makeCard(if (ar) "📿 السبحة الحرة (أذكار نبوية • عدد مفتوح لكل ذكر)" else "📿 Free Prophetic Tasbeeh (Per-Dhikr Unlimited)", "#0284C7")
             freeCard.addView(TextView(this).apply {
-                text = if (ar) "سبّح بالعدد الذي تشاء بحرية تامة، وكل 100 تسبيحة تحصل تلقائياً على +5 نقاط طاعة!" else "Count freely without limit — every 100 tasbeehs automatically awards +5 pts!"
+                text = if (ar) "لكل ذكر عداد مستقل لا محدود خاص به، وكل 100 تسبيحة تحصل تلقائياً على +5 نقاط طاعة!" else "Each dhikr has its own independent unlimited counter — every 100 tasbeehs awards +5 pts!"
                 textSize = 12f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
             })
             val curDhikrTv = TextView(this).apply {
@@ -4738,8 +4740,8 @@ class MainActivity : AppCompatActivity() {
                 textSize = 12f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(10))
             }
             val freeCountTv = TextView(this).apply {
-                text = if (ar) "العداد الحر: ${store.freeTasbeehCount}  •  التالي للـ +5 نقاط: ${100 - (store.freeTasbeehCount % 100)}"
-                else "Free Count: ${store.freeTasbeehCount}  •  Next +5 pts in: ${100 - (store.freeTasbeehCount % 100)}"
+                text = if (ar) "عداد هذا الذكر: $curDhikrCount  •  التالي للـ +5 نقاط: ${100 - (curDhikrCount % 100)}"
+                else "Dhikr Count: $curDhikrCount  •  Next +5 pts in: ${100 - (curDhikrCount % 100)}"
                 textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981")); gravity = Gravity.CENTER
                 setPadding(0, 0, 0, dp(8))
             }
@@ -4770,7 +4772,8 @@ class MainActivity : AppCompatActivity() {
             freeCard.addView(styleSwitchFree)
 
             val onFreeTap: () -> Unit = {
-                val newFree = store.freeTasbeehCount + 1
+                val newFree = store.getFreeTasbeehCount(selIdx) + 1
+                store.setFreeTasbeehCount(selIdx, newFree)
                 store.freeTasbeehCount = newFree
                 store.totalTasbeehCount = store.totalTasbeehCount + 1
                 vibrateDhikr(newFree % 100 == 0)
@@ -4779,21 +4782,21 @@ class MainActivity : AppCompatActivity() {
                     store.completeDailyMissionOnce("tasbeeh_100", 0)
                     Toast.makeText(this@MainActivity, if (ar) "🎉 أتممت 100 تسبيحة! +5 نقاط طاعة" else "🎉 100 Tasbeehs! +5 Obedience Points", Toast.LENGTH_SHORT).show()
                 }
-                freeCountTv.text = if (ar) "العداد الحر: $newFree  •  التالي للـ +5 نقاط: ${100 - (newFree % 100)}"
-                else "Free Count: $newFree  •  Next +5 pts in: ${100 - (newFree % 100)}"
+                freeCountTv.text = if (ar) "عداد هذا الذكر: $newFree  •  التالي للـ +5 نقاط: ${100 - (newFree % 100)}"
+                else "Dhikr Count: $newFree  •  Next +5 pts in: ${100 - (newFree % 100)}"
             }
 
             if (store.tasbeehStyleMode == 1) {
                 val circ = CircularTasbeehView(this).apply {
                     isFreeMode = true
                     isDarkMode = store.isDarkMode
-                    currentCount = store.freeTasbeehCount
+                    currentCount = store.getFreeTasbeehCount(selIdx)
                     targetCount = 100
                     accentColor = Color.parseColor(if (activeSeason() == "RAMADAN") "#F5D061" else "#10B981")
                     layoutParams = LinearLayout.LayoutParams(dp(190), dp(190)).apply { gravity = Gravity.CENTER_HORIZONTAL }
                     onCounterTapped = {
                         onFreeTap()
-                        currentCount = store.freeTasbeehCount
+                        currentCount = store.getFreeTasbeehCount(selIdx)
                     }
                 }
                 freeCard.addView(circ)
@@ -4807,8 +4810,8 @@ class MainActivity : AppCompatActivity() {
             }
 
             val ctrlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
-            ctrlRow.addView(makeBtn(if (ar) "🔄 تصفير العداد الحر" else "🔄 Reset Counter", "#475569", "#334155") {
-                store.freeTasbeehCount = 0; renderTab(2)
+            ctrlRow.addView(makeBtn(if (ar) "🔄 تصفير عداد هذا الذكر" else "🔄 Reset This Dhikr", "#475569", "#334155") {
+                store.setFreeTasbeehCount(selIdx, 0); renderTab(2)
             }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f) })
             freeCard.addView(ctrlRow)
             col.addView(freeCard)
@@ -4834,7 +4837,8 @@ class MainActivity : AppCompatActivity() {
                 for ((idx, pair) in matched) {
                     val isSel = idx == freeTasbeehSelectedIdx
                     itemsContainer.addView(TextView(this).apply {
-                        text = (if (isSel) "✅ " else "${idx + 1}. ") + pair.first
+                        val itemCnt = store.getFreeTasbeehCount(idx)
+                        text = (if (isSel) "✅ " else "${idx + 1}. ") + pair.first + (if (itemCnt > 0) "  ($itemCnt)" else "")
                         textSize = 13.5f; setTypeface(null, if (isSel) Typeface.BOLD else Typeface.NORMAL)
                         setTextColor(if (isSel) Color.parseColor("#10B981") else textPrimary())
                         background = solidBg(if (isSel) (if (store.isDarkMode) "#10382C" else "#DCFCE7") else (if (store.isDarkMode) "#1E293B" else "#F8FAFC"), 12)

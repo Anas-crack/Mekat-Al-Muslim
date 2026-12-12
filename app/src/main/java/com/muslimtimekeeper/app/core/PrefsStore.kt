@@ -643,6 +643,9 @@ class PrefsStore(context: Context) {
         return true
     }
 
+    fun getFreeTasbeehCount(dhikrIndex: Int): Int = prefs.getInt("free_tasbeeh_item_$dhikrIndex", 0)
+    fun setFreeTasbeehCount(dhikrIndex: Int, count: Int) = prefs.edit().putInt("free_tasbeeh_item_$dhikrIndex", count.coerceAtLeast(0)).apply()
+
     var freeTasbeehCount: Int
         get() = prefs.getInt("free_tasbeeh_count", 0)
         set(v) = prefs.edit().putInt("free_tasbeeh_count", v.coerceAtLeast(0)).apply()
