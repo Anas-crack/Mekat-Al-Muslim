@@ -7,7 +7,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -18,10 +17,10 @@ class WaterRippleOverlay(context: Context) : View(context) {
 }
 
 /**
- * Curved-Notch Floating Bubble Glass Bottom Navigation Bar (Matching Reference V10 Bottom Bar):
- * - Frosted glass pill dock with a live sliding cubic-bezier concave U-notch
- * - Glowing elevated circular bubble popping up out of the curved dip for the active tab
- * - Crisp bottom accent indicator line & strict Left-to-Right tab ordering
+ * 3D Curved-Notch Floating Sphere Glass Bottom Navigation Bar:
+ * - Frosted 3D glass pill dock with subtle top sheen, bottom thickness bevel, and sliding U-notch
+ * - 3D glossy floating sphere bubble with cast shadow & specular dome highlight
+ * - Separate Icon + Label views so ONLY the icon floats into the 3D sphere while the label sits cleanly underneath!
  */
 class LiquidGlassNavBar(
     context: Context,
@@ -36,29 +35,39 @@ class LiquidGlassNavBar(
     private fun dpi(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     val tabViews: List<TextView>
+    private val iconViews: List<TextView>
+    private val labelViews: List<TextView>
+
     private var selectedIndex = 0
     private var bubbleX = 0f
     private var isDragging = false
-
     private var slideAnim: ValueAnimator? = null
 
     private val barPath = Path()
+    private val barShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val barBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val bubbleGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val barBevelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val bubbleShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bubbleFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bubbleGlossPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bubbleRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val bottomLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
 
-    private val bubblePrimary: Int = when (seasonTheme) {
-        "RAMADAN" -> Color.parseColor("#E8C068")
-        "EID" -> Color.parseColor("#10B981")
-        else -> Color.parseColor("#3D9B7E") // Rich frosted emerald-sage matching reference photo
+    private val bubbleLight: Int = when (seasonTheme) {
+        "RAMADAN" -> Color.parseColor("#FDE68A")
+        "EID" -> Color.parseColor("#34D399")
+        else -> Color.parseColor("#4EC59B")
     }
-    private val bubbleDark: Int = when (seasonTheme) {
-        "RAMADAN" -> Color.parseColor("#B87E25")
-        "EID" -> Color.parseColor("#047857")
-        else -> Color.parseColor("#1E6B58")
+    private val bubbleMid: Int = when (seasonTheme) {
+        "RAMADAN" -> Color.parseColor("#D4A136")
+        "EID" -> Color.parseColor("#059669")
+        else -> Color.parseColor("#2A8A6E")
+    }
+    private val bubbleDeep: Int = when (seasonTheme) {
+        "RAMADAN" -> Color.parseColor("#784C0C")
+        "EID" -> Color.parseColor("#064E3B")
+        else -> Color.parseColor("#134E42")
     }
 
     init {
@@ -77,26 +86,50 @@ class LiquidGlassNavBar(
         }
 
         val icons = listOf("🏠", "📖", "📿", "📅", "🕌", "⚙️", "🤖")
-        val created = mutableListOf<TextView>()
+        val icList = mutableListOf<TextView>()
+        val lbList = mutableListOf<TextView>()
 
         for (idx in labels.indices) {
             val rawLabel = labels[idx]
             val cleanTitle = rawLabel.replace(Regex("^[^\\p{L}\\p{N}]+"), "").trim().ifEmpty { rawLabel }
             val icon = icons.getOrElse(idx) { "•" }
 
-            val tv = TextView(context).apply {
-                text = "$icon\n$cleanTitle"
-                gravity = Gravity.CENTER
-                textSize = 9.5f
-                maxLines = 2
-                setLineSpacing(0f, 1.0f)
-                setPadding(dpi(1), dpi(2), dpi(1), dpi(8))
-                layoutParams = LinearLayout.LayoutParams(0, dpi(56), 1f)
+            val slot = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+                clipChildren = false
+                clipToPadding = false
+                setPadding(dpi(1), 0, dpi(1), dpi(9))
+                layoutParams = LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
             }
-            created.add(tv)
-            row.addView(tv)
+
+            val icTv = TextView(context).apply {
+                text = icon
+                gravity = Gravity.CENTER
+                textSize = 15.5f
+                includeFontPadding = false
+            }
+
+            val lbTv = TextView(context).apply {
+                text = cleanTitle
+                gravity = Gravity.CENTER
+                textSize = 9.2f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = false
+                setPadding(0, dpi(3), 0, 0)
+            }
+
+            slot.addView(icTv)
+            slot.addView(lbTv)
+            icList.add(icTv)
+            lbList.add(lbTv)
+            row.addView(slot)
         }
-        tabViews = created
+
+        iconViews = icList
+        labelViews = lbList
+        tabViews = lbList
         addView(row)
         updateTabColors(animate = false)
     }
@@ -111,27 +144,29 @@ class LiquidGlassNavBar(
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0) {
             bubbleX = slotCenterX(selectedIndex)
-            val barTop = dp(18f)
+            val barTop = dp(20f)
             barPaint.shader = LinearGradient(
                 0f, barTop, 0f, h.toFloat(),
                 when (seasonTheme) {
-                    "RAMADAN" -> Color.parseColor("#E60F1C33")
-                    "EID" -> Color.parseColor("#DD0B3529")
-                    else -> Color.parseColor(if (isDarkMode) "#D9152236" else "#ECEDF2F7")
+                    "RAMADAN" -> Color.parseColor("#EB12223C")
+                    "EID" -> Color.parseColor("#E00E3D2F")
+                    else -> Color.parseColor(if (isDarkMode) "#E0192940" else "#ECE0E6EE")
                 },
                 when (seasonTheme) {
-                    "RAMADAN" -> Color.parseColor("#F0081020")
-                    "EID" -> Color.parseColor("#E6061F17")
-                    else -> Color.parseColor(if (isDarkMode) "#E80C1524" else "#F2DCE4EE")
+                    "RAMADAN" -> Color.parseColor("#F5070E1D")
+                    "EID" -> Color.parseColor("#EC062018")
+                    else -> Color.parseColor(if (isDarkMode) "#EE0B1424" else "#F2CBD5E1")
                 },
                 Shader.TileMode.CLAMP
             )
-            barBorderPaint.strokeWidth = dp(1.3f)
+            barBorderPaint.strokeWidth = dp(1.4f)
             barBorderPaint.color = when (seasonTheme) {
-                "RAMADAN" -> Color.parseColor("#AAD4AF37")
-                "EID" -> Color.parseColor("#9934D399")
-                else -> Color.parseColor(if (isDarkMode) "#6694A3B8" else "#AA94A3B8")
+                "RAMADAN" -> Color.parseColor("#BBD4AF37")
+                "EID" -> Color.parseColor("#AA34D399")
+                else -> Color.parseColor(if (isDarkMode) "#7794A3B8" else "#AA94A3B8")
             }
+            barBevelPaint.strokeWidth = dp(2.2f)
+            barBevelPaint.color = Color.argb(if (isDarkMode) 75 else 110, 0, 0, 0)
             invalidate()
         }
     }
@@ -159,21 +194,35 @@ class LiquidGlassNavBar(
 
     private fun updateTabColors(animate: Boolean) {
         val idleColor = if (isDarkMode || seasonTheme == "RAMADAN") Color.parseColor("#CBD5E1") else Color.parseColor("#334155")
-        val selColor = if (seasonTheme == "RAMADAN") Color.parseColor("#0A1124") else Color.WHITE
-        tabViews.forEachIndexed { idx, tv ->
+        val selLabelColor = when (seasonTheme) {
+            "RAMADAN" -> Color.parseColor("#FDE68A")
+            "EID" -> Color.parseColor("#34D399")
+            else -> if (isDarkMode) Color.parseColor("#6EE7B7") else Color.parseColor("#0F766E")
+        }
+        for (idx in iconViews.indices) {
             val isSel = (idx == selectedIndex)
-            tv.setTextColor(if (isSel) selColor else idleColor)
-            tv.setTypeface(null, if (isSel) Typeface.BOLD else Typeface.NORMAL)
-            val targetTy = if (isSel) -dp(13f) else 0f
-            val targetScale = if (isSel) 1.06f else 0.94f
+            val ic = iconViews[idx]
+            val lb = labelViews[idx]
+
+            lb.setTextColor(if (isSel) selLabelColor else idleColor)
+            lb.setTypeface(null, if (isSel) Typeface.BOLD else Typeface.NORMAL)
+
+            // ONLY the icon floats up cleanly into the 3D sphere; label stays neatly seated below!
+            val targetIconY = if (isSel) -dp(26f) else 0f
+            val targetIconScale = if (isSel) 1.15f else 0.96f
+            val targetLabelY = if (isSel) dp(1f) else 0f
+
             if (animate) {
-                tv.animate().cancel()
-                tv.animate().translationY(targetTy).scaleX(targetScale).scaleY(targetScale)
-                    .setDuration(220L).setInterpolator(OvershootInterpolator(1.2f)).start()
+                ic.animate().cancel()
+                ic.animate().translationY(targetIconY).scaleX(targetIconScale).scaleY(targetIconScale)
+                    .setDuration(230L).setInterpolator(OvershootInterpolator(1.25f)).start()
+                lb.animate().cancel()
+                lb.animate().translationY(targetLabelY).setDuration(180L).start()
             } else {
-                tv.translationY = targetTy
-                tv.scaleX = targetScale
-                tv.scaleY = targetScale
+                ic.translationY = targetIconY
+                ic.scaleX = targetIconScale
+                ic.scaleY = targetIconScale
+                lb.translationY = targetLabelY
             }
         }
     }
@@ -185,10 +234,7 @@ class LiquidGlassNavBar(
         val slotW = (width.toFloat() / count.toFloat()).coerceAtLeast(1f)
         val touchedIdx = (event.x / slotW).toInt().coerceIn(0, count - 1)
         when (event.action) {
-            MotionEvent.ACTION_DOWN -> {
-                isDragging = true
-                return true
-            }
+            MotionEvent.ACTION_DOWN -> { isDragging = true; return true }
             MotionEvent.ACTION_MOVE -> {
                 bubbleX = event.x.coerceIn(slotW / 2f, width - slotW / 2f)
                 if (touchedIdx != selectedIndex) {
@@ -215,16 +261,16 @@ class LiquidGlassNavBar(
         if (w <= 0f || h <= 0f) return
 
         val padX = dp(2f)
-        val barTop = dp(18f)
-        val barBot = h - dp(2f)
+        val barTop = dp(20f)
+        val barBot = h - dp(3f)
         val barH = barBot - barTop
         val r = barH / 2f
 
-        val cx = bubbleX.coerceIn(padX + r + dp(6f), w - padX - r - dp(6f))
-        val notchHalf = dp(29f)
-        val notchDepth = dp(21f)
+        val cx = bubbleX.coerceIn(padX + r + dp(4f), w - padX - r - dp(4f))
+        val notchHalf = dp(27f)
+        val notchDepth = dp(19f)
 
-        // 1. Build Frosted Glass Pill Path with Smooth Cubic-Bezier Concave Notch at cx
+        // 1. Build Frosted 3D Glass Pill Path with Smooth Concave U-Notch
         barPath.reset()
         barPath.moveTo(padX + r, barTop)
 
@@ -244,44 +290,61 @@ class LiquidGlassNavBar(
         )
 
         barPath.lineTo(w - padX - r, barTop)
-        // Right rounded pill end
         barPath.arcTo(RectF(w - padX - 2 * r, barTop, w - padX, barBot), -90f, 180f, false)
         barPath.lineTo(padX + r, barBot)
-        // Left rounded pill end
         barPath.arcTo(RectF(padX, barTop, padX + 2 * r, barBot), 90f, 180f, false)
         barPath.close()
+
+        // Soft 3D drop shadow underneath the pill bar
+        canvas.save()
+        canvas.translate(0f, dp(2.5f))
+        barShadowPaint.color = Color.argb(if (isDarkMode) 95 else 55, 0, 0, 0)
+        canvas.drawPath(barPath, barShadowPaint)
+        canvas.restore()
 
         canvas.drawPath(barPath, barPaint)
         canvas.drawPath(barPath, barBorderPaint)
 
-        // 2. Subtle bottom center gesture bar line (matching reference V10 bar)
-        bottomLinePaint.strokeWidth = dp(2.4f)
-        bottomLinePaint.color = Color.argb(if (isDarkMode) 110 else 130, 255, 255, 255)
-        canvas.drawLine(w * 0.38f, barBot - dp(5f), w * 0.62f, barBot - dp(5f), bottomLinePaint)
+        // 2. Subtle bottom center gesture bar line
+        bottomLinePaint.strokeWidth = dp(2.2f)
+        bottomLinePaint.color = Color.argb(if (isDarkMode) 100 else 110, 255, 255, 255)
+        canvas.drawLine(w * 0.40f, barBot - dp(4f), w * 0.60f, barBot - dp(4f), bottomLinePaint)
 
-        // 3. Elevated Glowing Floating Circle Bubble centered in the concave notch
-        val bubR = dp(19.5f)
-        val bubCy = barTop + dp(3f)
+        // 3. Elevated 3D Glossy Sphere Bubble centered cleanly above the label!
+        val bubR = dp(18.5f)
+        val bubCy = barTop + dp(1f)
 
-        bubbleGlowPaint.shader = RadialGradient(
-            cx, bubCy, bubR * 1.65f,
-            intArrayOf(
-                Color.argb(120, Color.red(bubblePrimary), Color.green(bubblePrimary), Color.blue(bubblePrimary)),
-                Color.TRANSPARENT
-            ),
+        // Cast 3D shadow inside the concave dip
+        bubbleShadowPaint.shader = RadialGradient(
+            cx, bubCy + dp(5f), bubR * 1.45f,
+            intArrayOf(Color.argb(125, 0, 0, 0), Color.TRANSPARENT),
             null,
             Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(cx, bubCy, bubR * 1.65f, bubbleGlowPaint)
+        canvas.drawCircle(cx, bubCy + dp(5f), bubR * 1.45f, bubbleShadowPaint)
 
-        bubbleFillPaint.shader = LinearGradient(
-            cx, bubCy - bubR, cx, bubCy + bubR,
-            bubblePrimary, bubbleDark, Shader.TileMode.CLAMP
+        // 3D Spherical Radial Shading (offset top-left light source!)
+        bubbleFillPaint.shader = RadialGradient(
+            cx - bubR * 0.32f, bubCy - bubR * 0.35f, bubR * 1.35f,
+            intArrayOf(bubbleLight, bubbleMid, bubbleDeep),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, bubCy, bubR, bubbleFillPaint)
 
-        bubbleRimPaint.strokeWidth = dp(1.6f)
-        bubbleRimPaint.color = Color.argb(200, 255, 255, 255)
+        // 3D Specular Glass Highlight Dome (top-left gloss reflection)
+        bubbleGlossPaint.shader = LinearGradient(
+            cx, bubCy - bubR, cx, bubCy,
+            Color.argb(150, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP
+        )
+        canvas.drawOval(
+            RectF(cx - bubR * 0.62f, bubCy - bubR * 0.86f, cx + bubR * 0.62f, bubCy - bubR * 0.12f),
+            bubbleGlossPaint
+        )
+
+        // Crisp 3D rim
+        bubbleRimPaint.strokeWidth = dp(1.4f)
+        bubbleRimPaint.color = Color.argb(215, 255, 255, 255)
         canvas.drawCircle(cx, bubCy, bubR, bubbleRimPaint)
     }
 

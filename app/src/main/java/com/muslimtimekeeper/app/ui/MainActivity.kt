@@ -532,7 +532,7 @@ class MainActivity : AppCompatActivity() {
     private fun bgCanvas(): Int = when (activeSeason()) {
         "RAMADAN" -> Color.parseColor("#D40A1124")
         "EID" -> Color.parseColor("#AA06241C")
-        else -> Color.parseColor(if (store.isDarkMode) "#7807111F" else "#E6DCE4EE")
+        else -> Color.parseColor(if (store.isDarkMode) "#7807111F" else "#E8CDD6E2")
     }
     private fun activeSeason(): String = PrayerCalculator.getActiveSeason(store.hijriOffsetDays, store.seasonThemeOverride)
 
@@ -540,13 +540,13 @@ class MainActivity : AppCompatActivity() {
         return when (activeSeason()) {
             "RAMADAN" -> Color.parseColor("#E6091022")
             "EID" -> Color.parseColor("#CC0B2D2A")
-            else -> Color.parseColor(if (store.isDarkMode) "#99091526" else "#F2E5ECF4")
+            else -> Color.parseColor(if (store.isDarkMode) "#99091526" else "#F2D7DFE9")
         }
     }
     private fun bgCard(): Int = when (activeSeason()) {
         "RAMADAN" -> Color.parseColor("#C8111D35")
         "EID" -> Color.parseColor("#990D3B2E")
-        else -> Color.parseColor(if (store.isDarkMode) "#780F2036" else "#FAF3F6FA")
+        else -> Color.parseColor(if (store.isDarkMode) "#780F2036" else "#F5E4EAEF")
     }
     private fun borderCol(): Int = when (activeSeason()) {
         "RAMADAN" -> Color.parseColor("#AAD4AF37")
