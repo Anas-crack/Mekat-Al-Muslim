@@ -1822,7 +1822,7 @@ class MainActivity : AppCompatActivity() {
                     RadialActionItem("manage_web", "🌐", "الإنترنت الآمن", "Safe DNS", "#10B981"),
                     RadialActionItem("manage_quota", "📶", "الباقة", "Quota", "#38BDF8"),
                     RadialActionItem("manage_family", "👨‍👩‍👧‍👦", "المراقبة", "Family", "#F59E0B"),
-                    RadialActionItem("tab_schedule", "📱", "التطبيقات", "Apps", "#A855F7"),
+                    RadialActionItem("manage_apps", "📱", "التطبيقات", "Apps", "#A855F7"),
                     RadialActionItem("manage_update", "🔄", "التحديث", "Update", "#0EA5E9")
                 )
             ),
@@ -1861,10 +1861,11 @@ class MainActivity : AppCompatActivity() {
             id == "tab_schedule" -> renderTab(3)
             id == "tab_prayer" -> renderTab(4)
             id == "tab_ai" -> renderTab(6)
-            id == "manage_web" -> { pendingManageScrollTarget = "web"; renderTab(5) }
-            id == "manage_quota" -> { pendingManageScrollTarget = "quota"; renderTab(5) }
-            id == "manage_family" -> { pendingManageScrollTarget = "family"; renderTab(5) }
-            id == "manage_update" -> { pendingManageScrollTarget = "update"; renderTab(5) }
+            id == "manage_apps" -> { manageSubTab = 0; pendingManageScrollTarget = null; renderTab(5) }
+            id == "manage_quota" -> { manageSubTab = 1; pendingManageScrollTarget = "quota"; renderTab(5) }
+            id == "manage_family" -> { manageSubTab = 1; pendingManageScrollTarget = "family"; renderTab(5) }
+            id == "manage_web" -> { manageSubTab = 2; pendingManageScrollTarget = "web"; renderTab(5) }
+            id == "manage_update" -> { manageSubTab = 2; pendingManageScrollTarget = "update"; renderTab(5) }
             else -> renderTab(5)
         }
     }
@@ -6627,6 +6628,17 @@ class MainActivity : AppCompatActivity() {
         col.addView(ctrlCard)
 
         scroll.addView(col)
+        pendingManageScrollTarget?.let { target ->
+            val targetView = when (target) {
+                "quota" -> ctrlCard
+                "family" -> famCard
+                else -> null
+            }
+            if (targetView != null) {
+                pendingManageScrollTarget = null
+                scroll.post { scroll.smoothScrollTo(0, (targetView.top - dp(12)).coerceAtLeast(0)) }
+            }
+        }
         return scroll
     }
 
@@ -6861,8 +6873,6 @@ class MainActivity : AppCompatActivity() {
             pendingManageScrollTarget = null
             val targetView = when (target) {
                 "web" -> webCard
-                "quota" -> ctrlCard
-                "family" -> famCard
                 "update" -> updCard
                 else -> null
             }
