@@ -2132,7 +2132,7 @@ class MainActivity : AppCompatActivity() {
         }
         liquidNavBar?.visibility = View.VISIBLE
         radialHubView?.collapseMenu()
-        radialHubView?.visibility = if (index == 0) View.VISIBLE else View.GONE
+        radialHubView?.visibility = View.VISIBLE
         liquidNavBar?.selectTab(index, animate = true)
         val pageView = when (index) {
             0 -> buildHomeTab()
@@ -6707,27 +6707,15 @@ class MainActivity : AppCompatActivity() {
                     if (store.isDeveloperMode) {
                         openDeveloperInspectorDialog()
                     } else {
-                        val pinIn = EditText(this@MainActivity).apply {
-                            hint = "أدخل رمز المطور السري"
-                            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                        LampLoginDialog.show(this@MainActivity, store.isArabic) {
+                            store.isDeveloperMode = true
+                            Toast.makeText(
+                                this@MainActivity,
+                                if (store.isArabic) "✅ تم تفعيل وضع المطور السري بنجاح!" else "✅ Developer Mode unlocked!",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            renderTab(currentTab)
                         }
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("🛠️ تفعيل وضع المطور")
-                            .setView(pinIn)
-                            .setPositiveButton("دخول") { _, _ ->
-                                val enteredHash = java.security.MessageDigest.getInstance("SHA-256")
-                                    .digest(pinIn.text.toString().trim().lowercase(Locale.US).toByteArray(Charsets.UTF_8))
-                                    .joinToString("") { "%02x".format(it) }
-                                if (enteredHash == "d71627e3f249f1b5d9006f8db22da9fc1a11f4d264e7bebac31b40ca38d902a6") {
-                                    store.isDeveloperMode = true
-                                    Toast.makeText(this@MainActivity, "✅ تم تفعيل وضع المطور السري بنجاح!", Toast.LENGTH_LONG).show()
-                                    renderTab(currentTab)
-                                } else {
-                                    Toast.makeText(this@MainActivity, "❌ الرمز غير صحيح", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            .setNegativeButton(s("cancel"), null)
-                            .show()
                     }
                 }
             }
