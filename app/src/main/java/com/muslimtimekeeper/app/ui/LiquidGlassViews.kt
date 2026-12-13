@@ -81,12 +81,11 @@ class LiquidGlassNavBar(
 
         for (idx in labels.indices) {
             val rawLabel = labels[idx]
-            val cleanTitle = rawLabel.replace(Regex("^[^\p{L}\p{N}]+"), "").trim().ifEmpty { rawLabel }
+            val cleanTitle = rawLabel.replace(Regex("^[^\\p{L}\\p{N}]+"), "").trim().ifEmpty { rawLabel }
             val icon = icons.getOrElse(idx) { "•" }
 
             val tv = TextView(context).apply {
-                text = "$icon
-$cleanTitle"
+                text = "$icon\n$cleanTitle"
                 gravity = Gravity.CENTER
                 textSize = 9.5f
                 maxLines = 2
