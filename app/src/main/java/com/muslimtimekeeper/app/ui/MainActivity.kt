@@ -118,6 +118,8 @@ class MainActivity : AppCompatActivity() {
     private var liquidNavBar: LiquidGlassNavBar? = null
     private var permissionsGateSkipped = false
     private var waterRippleOverlay: WaterRippleOverlay? = null
+    private var radialHubView: FloatingRadialHubView? = null
+    private var pendingManageScrollTarget: String? = null
     private lateinit var lockStatusChip: TextView
 
     private var liveTimerTv: TextView? = null
@@ -1791,11 +1793,80 @@ class MainActivity : AppCompatActivity() {
         val masterFrame = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            radialHubView = buildFloatingRadialHub().also {
+                addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }
             waterRippleOverlay = WaterRippleOverlay(this@MainActivity).also {
                 addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
         }
         setContentView(masterFrame)
+    }
+
+    private fun buildFloatingRadialHub(): FloatingRadialHubView {
+        val rootItems = listOf(
+            RadialActionItem(
+                id = "sec_adhkar", icon = "📿", labelAr = "الأذكار", labelEn = "Adhkar", accentHex = "#10B981",
+                children = listOf(
+                    RadialActionItem("adhkar_0", "🌅", "الصباح", "Morning", "#F59E0B"),
+                    RadialActionItem("adhkar_1", "🌇", "المساء", "Evening", "#FB923C"),
+                    RadialActionItem("adhkar_2", "🌙", "النوم", "Sleep", "#818CF8"),
+                    RadialActionItem("adhkar_9", "📿", "السبحة", "Tasbeeh", "#10B981"),
+                    RadialActionItem("adhkar_13", "🏆", "الأوسمة", "Badges", "#F5D061"),
+                    RadialActionItem("adhkar_12", "📜", "حدث اليوم", "OnThisDay", "#38BDF8")
+                )
+            ),
+            RadialActionItem(
+                id = "sec_protect", icon = "🛡️", labelAr = "الحماية", labelEn = "Protect", accentHex = "#0EA5E9",
+                children = listOf(
+                    RadialActionItem("manage_web", "🌐", "الإنترنت الآمن", "Safe DNS", "#10B981"),
+                    RadialActionItem("manage_quota", "📶", "الباقة", "Quota", "#38BDF8"),
+                    RadialActionItem("manage_family", "👨‍👩‍👧‍👦", "المراقبة", "Family", "#F59E0B"),
+                    RadialActionItem("tab_schedule", "📱", "التطبيقات", "Apps", "#A855F7"),
+                    RadialActionItem("manage_update", "🔄", "التحديث", "Update", "#0EA5E9")
+                )
+            ),
+            RadialActionItem(
+                id = "sec_quran", icon = "📖", labelAr = "المصحف", labelEn = "Quran", accentHex = "#F5D061",
+                children = listOf(
+                    RadialActionItem("tab_quran", "📖", "المصحف", "Mushaf", "#F5D061"),
+                    RadialActionItem("adhkar_11", "📅", "الختمة", "Khatmah", "#10B981"),
+                    RadialActionItem("adhkar_8", "🎯", "المهام", "Missions", "#F59E0B"),
+                    RadialActionItem("adhkar_10", "🤲", "الدعاء", "Dua", "#38BDF8")
+                )
+            ),
+            RadialActionItem("tab_prayer", "🕌", "الصلاة", "Prayer", "#F59E0B"),
+            RadialActionItem("tab_schedule", "📅", "الجدول", "Schedule", "#A855F7"),
+            RadialActionItem("tab_ai", "🤖", "مسلم AI", "Muslim AI", "#38BDF8")
+        )
+        return FloatingRadialHubView(
+            context = this,
+            isArabic = store.isArabic,
+            seasonTheme = activeSeason(),
+            isDarkMode = store.isDarkMode,
+            rootItems = rootItems,
+            onLeafSelected = { item -> handleRadialAction(item.id) }
+        )
+    }
+
+    private fun handleRadialAction(id: String) {
+        when {
+            id.startsWith("adhkar_") -> {
+                val cat = id.removePrefix("adhkar_").toIntOrNull() ?: 0
+                adhkarCategory = cat
+                adhkarMenuOpen = false
+                renderTab(2)
+            }
+            id == "tab_quran" -> renderTab(1)
+            id == "tab_schedule" -> renderTab(3)
+            id == "tab_prayer" -> renderTab(4)
+            id == "tab_ai" -> renderTab(6)
+            id == "manage_web" -> { pendingManageScrollTarget = "web"; renderTab(5) }
+            id == "manage_quota" -> { pendingManageScrollTarget = "quota"; renderTab(5) }
+            id == "manage_family" -> { pendingManageScrollTarget = "family"; renderTab(5) }
+            id == "manage_update" -> { pendingManageScrollTarget = "update"; renderTab(5) }
+            else -> renderTab(5)
+        }
     }
 
     private fun hasOverlayPerm(): Boolean =
@@ -2052,11 +2123,15 @@ class MainActivity : AppCompatActivity() {
         liveTimerTv = null; livePctTv = null; liveBar = null; liveMosqueSky = null
         if (!permissionsGateSkipped && !areAllRequiredPermissionsGranted()) {
             liquidNavBar?.visibility = View.GONE
+            radialHubView?.collapseMenu()
+            radialHubView?.visibility = View.GONE
             contentContainer.removeAllViews()
             contentContainer.addView(buildPermissionsGateView())
             return
         }
         liquidNavBar?.visibility = View.VISIBLE
+        radialHubView?.collapseMenu()
+        radialHubView?.visibility = if (index == 0) View.VISIBLE else View.GONE
         liquidNavBar?.selectTab(index, animate = true)
         val pageView = when (index) {
             0 -> buildHomeTab()
@@ -6782,6 +6857,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         scroll.addView(col)
+        pendingManageScrollTarget?.let { target ->
+            pendingManageScrollTarget = null
+            val targetView = when (target) {
+                "web" -> webCard
+                "quota" -> ctrlCard
+                "family" -> famCard
+                "update" -> updCard
+                else -> null
+            }
+            if (targetView != null) {
+                scroll.post { scroll.smoothScrollTo(0, (targetView.top - dp(12)).coerceAtLeast(0)) }
+            }
+        }
         return scroll
     }
 
