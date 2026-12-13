@@ -657,6 +657,10 @@ class PrefsStore(context: Context) {
         set(v) = prefs.edit().putInt("tasbeeh_style_mode", v.coerceIn(0, 1)).apply()
 
     // Secret Developer Mode (unlocked via 7 taps on version + dev PIN)
+    var devPassHash: String
+        get() = (prefs.getString("dev_pass_hash", "d71627e3f249f1b5d9006f8db22da9fc1a11f4d264e7bebac31b40ca38d902a6") ?: "").ifBlank { "d71627e3f249f1b5d9006f8db22da9fc1a11f4d264e7bebac31b40ca38d902a6" }
+        set(v) = prefs.edit().putString("dev_pass_hash", v).apply()
+
     var isDeveloperMode: Boolean
         get() = prefs.getBoolean("secret_developer_mode_enabled", false)
         set(v) = prefs.edit().putBoolean("secret_developer_mode_enabled", v).apply()

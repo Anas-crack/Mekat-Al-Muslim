@@ -12,19 +12,16 @@ import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import kotlin.math.abs
 
 class WaterRippleOverlay(context: Context) : View(context) {
     fun triggerRipple(x: Float, y: Float, isDark: Boolean = true) { /* lightweight no-op */ }
 }
 
 /**
- * True iOS-26 Liquid Glass Floating Pill Bottom Navigation Bar (Pure Native Canvas, 60fps):
- * - Crystal-clear translucent floating glass dock
- * - Organic stretching & springing specular water-droplet indicator
- * - Drag/scrub finger across tabs with live droplet tracking
- * - Always Left-to-Right tab ordering (Home -> Quran -> Adhkar -> Schedule -> Prayer -> Manage -> AI)
- * - Seasonal Ramadan (Royal Purple & Gold) & Eid (Emerald & Gold) glass tinting
+ * Curved-Notch Floating Bubble Glass Bottom Navigation Bar (Matching Reference V10 Bottom Bar):
+ * - Frosted glass pill dock with a live sliding cubic-bezier concave U-notch
+ * - Glowing elevated circular bubble popping up out of the curved dip for the active tab
+ * - Crisp bottom accent indicator line & strict Left-to-Right tab ordering
  */
 class LiquidGlassNavBar(
     context: Context,
@@ -40,29 +37,28 @@ class LiquidGlassNavBar(
 
     val tabViews: List<TextView>
     private var selectedIndex = 0
-    private var leadX = 0f
-    private var trailX = 0f
+    private var bubbleX = 0f
     private var isDragging = false
-    private var magnify = 0f
 
-    private var leadAnim: ValueAnimator? = null
-    private var trailAnim: ValueAnimator? = null
-    private var magAnim: ValueAnimator? = null
+    private var slideAnim: ValueAnimator? = null
 
-    private val shellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shellBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val dropFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val dropRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val dropSpecPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val barPath = Path()
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val barBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val bubbleGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bubbleFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bubbleRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val bottomLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
 
-    private val shellRect = RectF()
-    private val dropRect = RectF()
-    private val specRect = RectF()
-
-    private val accentColor: Int = when (seasonTheme) {
-        "RAMADAN" -> Color.parseColor("#F5D061")
-        "EID" -> Color.parseColor("#34D399")
-        else -> Color.parseColor(if (isDarkMode) "#38BDF8" else "#0284C7")
+    private val bubblePrimary: Int = when (seasonTheme) {
+        "RAMADAN" -> Color.parseColor("#E8C068")
+        "EID" -> Color.parseColor("#10B981")
+        else -> Color.parseColor("#3D9B7E") // Rich frosted emerald-sage matching reference photo
+    }
+    private val bubbleDark: Int = when (seasonTheme) {
+        "RAMADAN" -> Color.parseColor("#B87E25")
+        "EID" -> Color.parseColor("#047857")
+        else -> Color.parseColor("#1E6B58")
     }
 
     init {
@@ -73,7 +69,9 @@ class LiquidGlassNavBar(
 
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.BOTTOM
+            clipChildren = false
+            clipToPadding = false
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         }
@@ -81,20 +79,20 @@ class LiquidGlassNavBar(
         val icons = listOf("🏠", "📖", "📿", "📅", "🕌", "⚙️", "🤖")
         val created = mutableListOf<TextView>()
 
-        // Strict Left-to-Right order (0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6)
         for (idx in labels.indices) {
             val rawLabel = labels[idx]
-            val cleanTitle = rawLabel.replace(Regex("^[^\\p{L}\\p{N}]+"), "").trim().ifEmpty { rawLabel }
+            val cleanTitle = rawLabel.replace(Regex("^[^\p{L}\p{N}]+"), "").trim().ifEmpty { rawLabel }
             val icon = icons.getOrElse(idx) { "•" }
 
             val tv = TextView(context).apply {
-                text = "$icon\n$cleanTitle"
+                text = "$icon
+$cleanTitle"
                 gravity = Gravity.CENTER
                 textSize = 9.5f
                 maxLines = 2
-                setLineSpacing(0f, 0.95f)
-                setPadding(dpi(2), dpi(4), dpi(2), dpi(4))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                setLineSpacing(0f, 1.0f)
+                setPadding(dpi(1), dpi(2), dpi(1), dpi(8))
+                layoutParams = LinearLayout.LayoutParams(0, dpi(56), 1f)
             }
             created.add(tv)
             row.addView(tv)
@@ -113,29 +111,27 @@ class LiquidGlassNavBar(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0) {
-            val cx = slotCenterX(selectedIndex)
-            leadX = cx
-            trailX = cx
-            shellRect.set(dp(1f), dp(1f), w - dp(1f), h - dp(1f))
-            shellPaint.shader = LinearGradient(
-                0f, 0f, 0f, h.toFloat(),
+            bubbleX = slotCenterX(selectedIndex)
+            val barTop = dp(18f)
+            barPaint.shader = LinearGradient(
+                0f, barTop, 0f, h.toFloat(),
                 when (seasonTheme) {
-                    "RAMADAN" -> Color.parseColor("#D90A1628")
-                    "EID" -> Color.parseColor("#CC0A3227")
-                    else -> Color.parseColor(if (isDarkMode) "#BF0D1E36" else "#DCFFFFFF")
+                    "RAMADAN" -> Color.parseColor("#E60F1C33")
+                    "EID" -> Color.parseColor("#DD0B3529")
+                    else -> Color.parseColor(if (isDarkMode) "#D9152236" else "#ECEDF2F7")
                 },
                 when (seasonTheme) {
-                    "RAMADAN" -> Color.parseColor("#E6050D1A")
-                    "EID" -> Color.parseColor("#DD051E17")
-                    else -> Color.parseColor(if (isDarkMode) "#CC071222" else "#CCF0F9FF")
+                    "RAMADAN" -> Color.parseColor("#F0081020")
+                    "EID" -> Color.parseColor("#E6061F17")
+                    else -> Color.parseColor(if (isDarkMode) "#E80C1524" else "#F2DCE4EE")
                 },
                 Shader.TileMode.CLAMP
             )
-            shellBorderPaint.strokeWidth = dp(1.2f)
-            shellBorderPaint.color = when (seasonTheme) {
+            barBorderPaint.strokeWidth = dp(1.3f)
+            barBorderPaint.color = when (seasonTheme) {
                 "RAMADAN" -> Color.parseColor("#AAD4AF37")
                 "EID" -> Color.parseColor("#9934D399")
-                else -> Color.parseColor(if (isDarkMode) "#557DD3FC" else "#6694A3B8")
+                else -> Color.parseColor(if (isDarkMode) "#6694A3B8" else "#AA94A3B8")
             }
             invalidate()
         }
@@ -148,50 +144,37 @@ class LiquidGlassNavBar(
         if (width <= 0) return
 
         val targetX = slotCenterX(clamped)
-        leadAnim?.cancel()
-        trailAnim?.cancel()
+        slideAnim?.cancel()
         if (!animate) {
-            leadX = targetX
-            trailX = targetX
+            bubbleX = targetX
             invalidate()
             return
         }
-        // Organic Liquid Glass gooey stretch: lead edge arrives faster, trailing edge follows smoothly
-        leadAnim = ValueAnimator.ofFloat(leadX, targetX).apply {
-            duration = 210L
-            interpolator = DecelerateInterpolator(1.7f)
-            addUpdateListener { leadX = it.animatedValue as Float; invalidate() }
-            start()
-        }
-        trailAnim = ValueAnimator.ofFloat(trailX, targetX).apply {
-            duration = 320L
-            interpolator = OvershootInterpolator(1.1f)
-            addUpdateListener { trailX = it.animatedValue as Float; invalidate() }
-            start()
-        }
-    }
-
-    private fun animateMagnify(target: Float) {
-        magAnim?.cancel()
-        magAnim = ValueAnimator.ofFloat(magnify, target).apply {
-            duration = 150L
-            addUpdateListener { magnify = it.animatedValue as Float; invalidate() }
+        slideAnim = ValueAnimator.ofFloat(bubbleX, targetX).apply {
+            duration = 280L
+            interpolator = OvershootInterpolator(0.9f)
+            addUpdateListener { bubbleX = it.animatedValue as Float; invalidate() }
             start()
         }
     }
 
     private fun updateTabColors(animate: Boolean) {
-        val idleColor = if (isDarkMode) Color.parseColor("#CBD5E1") else Color.parseColor("#475569")
+        val idleColor = if (isDarkMode || seasonTheme == "RAMADAN") Color.parseColor("#CBD5E1") else Color.parseColor("#334155")
+        val selColor = if (seasonTheme == "RAMADAN") Color.parseColor("#0A1124") else Color.WHITE
         tabViews.forEachIndexed { idx, tv ->
             val isSel = (idx == selectedIndex)
-            tv.setTextColor(if (isSel) accentColor else idleColor)
+            tv.setTextColor(if (isSel) selColor else idleColor)
             tv.setTypeface(null, if (isSel) Typeface.BOLD else Typeface.NORMAL)
-            val s = if (isSel) 1.09f else 0.96f
+            val targetTy = if (isSel) -dp(13f) else 0f
+            val targetScale = if (isSel) 1.06f else 0.94f
             if (animate) {
                 tv.animate().cancel()
-                tv.animate().scaleX(s).scaleY(s).setDuration(170L).setInterpolator(OvershootInterpolator(1.4f)).start()
+                tv.animate().translationY(targetTy).scaleX(targetScale).scaleY(targetScale)
+                    .setDuration(220L).setInterpolator(OvershootInterpolator(1.2f)).start()
             } else {
-                tv.scaleX = s; tv.scaleY = s
+                tv.translationY = targetTy
+                tv.scaleX = targetScale
+                tv.scaleY = targetScale
             }
         }
     }
@@ -205,13 +188,10 @@ class LiquidGlassNavBar(
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 isDragging = true
-                animateMagnify(1f)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                val clampedX = event.x.coerceIn(slotW / 2f, width - slotW / 2f)
-                leadX = clampedX
-                trailX = trailX + (clampedX - trailX) * 0.35f
+                bubbleX = event.x.coerceIn(slotW / 2f, width - slotW / 2f)
                 if (touchedIdx != selectedIndex) {
                     selectedIndex = touchedIdx
                     updateTabColors(animate = true)
@@ -221,7 +201,6 @@ class LiquidGlassNavBar(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 isDragging = false
-                animateMagnify(0f)
                 selectTab(touchedIdx, animate = true)
                 onTabSelected(touchedIdx)
                 return true
@@ -236,68 +215,83 @@ class LiquidGlassNavBar(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val corner = h / 2f
-        // 1. Frosted Liquid Glass Pill Shell
-        canvas.drawRoundRect(shellRect, corner, corner, shellPaint)
-        canvas.drawRoundRect(shellRect, corner, corner, shellBorderPaint)
+        val padX = dp(2f)
+        val barTop = dp(18f)
+        val barBot = h - dp(2f)
+        val barH = barBot - barTop
+        val r = barH / 2f
 
-        // 2. Crystal Water-Droplet Specular Indicator (stretches organically between trailX & leadX)
-        val count = labels.size.coerceAtLeast(1)
-        val slotW = w / count.toFloat()
-        val baseHalfW = (slotW * 0.44f) * (1f + 0.08f * magnify)
-        val leftC = minOf(leadX, trailX)
-        val rightC = maxOf(leadX, trailX)
-        val stretch = abs(leadX - trailX)
-        val dropH = (h - dp(10f)) * (1f + 0.06f * magnify) - (stretch * 0.04f).coerceAtMost(dp(4f))
-        val cy = h / 2f
+        val cx = bubbleX.coerceIn(padX + r + dp(6f), w - padX - r - dp(6f))
+        val notchHalf = dp(29f)
+        val notchDepth = dp(21f)
 
-        dropRect.set(
-            (leftC - baseHalfW).coerceAtLeast(dp(5f)),
-            cy - dropH / 2f,
-            (rightC + baseHalfW).coerceAtMost(w - dp(5f)),
-            cy + dropH / 2f
+        // 1. Build Frosted Glass Pill Path with Smooth Cubic-Bezier Concave Notch at cx
+        barPath.reset()
+        barPath.moveTo(padX + r, barTop)
+
+        val leftNotch = (cx - notchHalf).coerceAtLeast(padX + r)
+        val rightNotch = (cx + notchHalf).coerceAtMost(w - padX - r)
+
+        barPath.lineTo(leftNotch, barTop)
+        barPath.cubicTo(
+            leftNotch + notchHalf * 0.45f, barTop,
+            cx - notchHalf * 0.55f, barTop + notchDepth,
+            cx, barTop + notchDepth
         )
-        val dropCorner = dropRect.height() / 2f
-
-        // Crystal-clear translucent fill with subtle seasonal/glass tint
-        dropFillPaint.color = when (seasonTheme) {
-            "RAMADAN" -> Color.parseColor("#44F59E0B")
-            "EID" -> Color.parseColor("#4410B981")
-            else -> Color.parseColor(if (isDarkMode) "#3338BDF8" else "#280284C7")
-        }
-        canvas.drawRoundRect(dropRect, dropCorner, dropCorner, dropFillPaint)
-
-        // Crisp refractive liquid-glass rim
-        dropRimPaint.strokeWidth = dp(1.3f)
-        dropRimPaint.color = when (seasonTheme) {
-            "RAMADAN" -> Color.parseColor("#CCFDE68A")
-            "EID" -> Color.parseColor("#CCA7F3D0")
-            else -> Color.parseColor(if (isDarkMode) "#BBBAE6FD" else "#9938BDF8")
-        }
-        canvas.drawRoundRect(dropRect, dropCorner, dropCorner, dropRimPaint)
-
-        // Top glossy water-droplet specular highlight
-        specRect.set(
-            dropRect.left + dp(10f),
-            dropRect.top + dp(3f),
-            dropRect.right - dp(10f),
-            dropRect.top + dp(8f)
+        barPath.cubicTo(
+            cx + notchHalf * 0.55f, barTop + notchDepth,
+            rightNotch - notchHalf * 0.45f, barTop,
+            rightNotch, barTop
         )
-        dropSpecPaint.color = Color.argb(if (isDarkMode) 95 else 140, 255, 255, 255)
-        canvas.drawRoundRect(specRect, dp(4f), dp(4f), dropSpecPaint)
+
+        barPath.lineTo(w - padX - r, barTop)
+        // Right rounded pill end
+        barPath.arcTo(RectF(w - padX - 2 * r, barTop, w - padX, barBot), -90f, 180f, false)
+        barPath.lineTo(padX + r, barBot)
+        // Left rounded pill end
+        barPath.arcTo(RectF(padX, barTop, padX + 2 * r, barBot), 90f, 180f, false)
+        barPath.close()
+
+        canvas.drawPath(barPath, barPaint)
+        canvas.drawPath(barPath, barBorderPaint)
+
+        // 2. Subtle bottom center gesture bar line (matching reference V10 bar)
+        bottomLinePaint.strokeWidth = dp(2.4f)
+        bottomLinePaint.color = Color.argb(if (isDarkMode) 110 else 130, 255, 255, 255)
+        canvas.drawLine(w * 0.38f, barBot - dp(5f), w * 0.62f, barBot - dp(5f), bottomLinePaint)
+
+        // 3. Elevated Glowing Floating Circle Bubble centered in the concave notch
+        val bubR = dp(19.5f)
+        val bubCy = barTop + dp(3f)
+
+        bubbleGlowPaint.shader = RadialGradient(
+            cx, bubCy, bubR * 1.65f,
+            intArrayOf(
+                Color.argb(120, Color.red(bubblePrimary), Color.green(bubblePrimary), Color.blue(bubblePrimary)),
+                Color.TRANSPARENT
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, bubCy, bubR * 1.65f, bubbleGlowPaint)
+
+        bubbleFillPaint.shader = LinearGradient(
+            cx, bubCy - bubR, cx, bubCy + bubR,
+            bubblePrimary, bubbleDark, Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, bubCy, bubR, bubbleFillPaint)
+
+        bubbleRimPaint.strokeWidth = dp(1.6f)
+        bubbleRimPaint.color = Color.argb(200, 255, 255, 255)
+        canvas.drawCircle(cx, bubCy, bubR, bubbleRimPaint)
     }
 
     override fun onDetachedFromWindow() {
-        leadAnim?.cancel()
-        trailAnim?.cancel()
-        magAnim?.cancel()
+        slideAnim?.cancel()
         super.onDetachedFromWindow()
     }
 }
 
-/**
- * Shared Neon-Glass styling helpers used across MainActivity dialogs, cards, and user avatars.
- */
 object NeonGlassStyle {
     fun curvedNeonCard(
         context: Context,

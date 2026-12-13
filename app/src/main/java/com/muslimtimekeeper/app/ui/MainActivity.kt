@@ -83,7 +83,8 @@ class MainActivity : AppCompatActivity() {
     private var tasbeehSessionCount = 0
     private var adhkarCategory = 0 // 0=Daily, 1=Morning, 2=Evening, 3=Sleep, 4=Waking
     private var adhkarCatIdx = 0
-    private var manageSubTab = 0 // 0=Apps, 1=Data, 2=Safety
+    private var manageSubTab = 0
+    private var quranSubTab = 0 // 0=Apps, 1=Data, 2=Safety
     private var mushafDownloading = false
     private var mushafDownloadCancelled = false
     private var showFadlInTasbeeh = true
@@ -531,7 +532,7 @@ class MainActivity : AppCompatActivity() {
     private fun bgCanvas(): Int = when (activeSeason()) {
         "RAMADAN" -> Color.parseColor("#D40A1124")
         "EID" -> Color.parseColor("#AA06241C")
-        else -> Color.parseColor(if (store.isDarkMode) "#7807111F" else "#96EBF3F9")
+        else -> Color.parseColor(if (store.isDarkMode) "#7807111F" else "#E6DCE4EE")
     }
     private fun activeSeason(): String = PrayerCalculator.getActiveSeason(store.hijriOffsetDays, store.seasonThemeOverride)
 
@@ -539,22 +540,22 @@ class MainActivity : AppCompatActivity() {
         return when (activeSeason()) {
             "RAMADAN" -> Color.parseColor("#E6091022")
             "EID" -> Color.parseColor("#CC0B2D2A")
-            else -> Color.parseColor(if (store.isDarkMode) "#99091526" else "#B8FFFFFF")
+            else -> Color.parseColor(if (store.isDarkMode) "#99091526" else "#F2E5ECF4")
         }
     }
     private fun bgCard(): Int = when (activeSeason()) {
         "RAMADAN" -> Color.parseColor("#C8111D35")
         "EID" -> Color.parseColor("#990D3B2E")
-        else -> Color.parseColor(if (store.isDarkMode) "#780F2036" else "#A6FFFFFF")
+        else -> Color.parseColor(if (store.isDarkMode) "#780F2036" else "#FAF3F6FA")
     }
     private fun borderCol(): Int = when (activeSeason()) {
         "RAMADAN" -> Color.parseColor("#AAD4AF37")
         "EID" -> Color.parseColor("#10B981")
-        else -> Color.parseColor(if (store.isDarkMode) "#254668" else "#CBD5E1")
+        else -> Color.parseColor(if (store.isDarkMode) "#254668" else "#B4C2D4")
     }
     private fun textPrimary(): Int = Color.parseColor(if (store.isDarkMode) "#F8FAFC" else "#0F172A")
-    private fun textMuted(): Int = Color.parseColor(if (store.isDarkMode) "#CBD5E1" else "#475569")
-    private fun btnNeutralBg(): String = if (store.isDarkMode) "#1E293B" else "#E2E8F0"
+    private fun textMuted(): Int = Color.parseColor(if (store.isDarkMode) "#CBD5E1" else "#334155")
+    private fun btnNeutralBg(): String = if (store.isDarkMode) "#1E293B" else "#D5DFEC"
     private fun btnNeutralFg(): String = if (store.isDarkMode) "#F8FAFC" else "#0F172A"
     private fun accentCol(): Int {
         return when (activeSeason()) {
@@ -1644,7 +1645,7 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = bgBar()
         window.navigationBarColor = bgBar()
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bgCanvas()) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setBackgroundColor(bgCanvas()) }
 
         // Top Bar: Logo + Title + Theme Toggle (🌙/☀️) + Language Toggle (EN/عربي) + Lock Chip
         val topBar = LinearLayout(this).apply {
@@ -1676,11 +1677,16 @@ class MainActivity : AppCompatActivity() {
             textSize = 11.5f; setTextColor(textMuted())
         })
 
-        val themeBtn = TextView(this).apply {
-            text = if (store.isDarkMode) "☀️" else "🌙"
-            textSize = 14f; background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10); setPadding(dp(9), dp(6), dp(9), dp(6))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
-            setOnClickListener { store.isDarkMode = !store.isDarkMode; buildShell(); renderTab(currentTab) }
+        val themeBtn = ParticleThemeSwitchView(this, initialIsLight = !store.isDarkMode).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(30)).apply { marginEnd = dp(6) }
+            setOnClickListener {
+                val switchingToLight = store.isDarkMode
+                ParticleThemeShowcaseDialog.playTransition(this@MainActivity, switchingToLight) {
+                    store.isDarkMode = !switchingToLight
+                    buildShell()
+                    renderTab(currentTab)
+                }
+            }
         }
 
         val langBtn = TextView(this).apply {
@@ -1709,8 +1715,8 @@ class MainActivity : AppCompatActivity() {
             seasonTheme = activeSeason(),
             onTabSelected = { idx -> renderTab(idx) }
         ).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)).apply {
-                marginStart = dp(12); marginEnd = dp(12); topMargin = dp(4); bottomMargin = dp(10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)).apply {
+                marginStart = dp(12); marginEnd = dp(12); topMargin = dp(0); bottomMargin = dp(8)
             }
             elevation = dp(10).toFloat()
         }
@@ -1808,12 +1814,12 @@ class MainActivity : AppCompatActivity() {
             RadialActionItem(
                 id = "sec_adhkar", icon = "📿", labelAr = "الأذكار", labelEn = "Adhkar", accentHex = "#10B981",
                 children = listOf(
-                    RadialActionItem("adhkar_0", "🌅", "الصباح", "Morning", "#F59E0B"),
-                    RadialActionItem("adhkar_1", "🌇", "المساء", "Evening", "#FB923C"),
-                    RadialActionItem("adhkar_2", "🌙", "النوم", "Sleep", "#818CF8"),
-                    RadialActionItem("adhkar_9", "📿", "السبحة", "Tasbeeh", "#10B981"),
-                    RadialActionItem("adhkar_13", "🏆", "الأوسمة", "Badges", "#F5D061"),
-                    RadialActionItem("adhkar_12", "📜", "حدث اليوم", "OnThisDay", "#38BDF8")
+                    RadialActionItem("adhkar_1", "☀️", "الصباح", "Morning", "#F59E0B"),
+                    RadialActionItem("adhkar_2", "🌙", "المساء", "Evening", "#FB923C"),
+                    RadialActionItem("adhkar_3", "🛏️", "النوم", "Sleep", "#818CF8"),
+                    RadialActionItem("adhkar_6", "🕌", "بعد الصلاة", "Post-Prayer", "#10B981"),
+                    RadialActionItem("adhkar_9", "📿", "السبحة", "Tasbeeh", "#38BDF8"),
+                    RadialActionItem("adhkar_12", "📜", "حدث اليوم", "OnThisDay", "#F5D061")
                 )
             ),
             RadialActionItem(
@@ -1830,7 +1836,7 @@ class MainActivity : AppCompatActivity() {
                 id = "sec_quran", icon = "📖", labelAr = "المصحف", labelEn = "Quran", accentHex = "#F5D061",
                 children = listOf(
                     RadialActionItem("tab_quran", "📖", "المصحف", "Mushaf", "#F5D061"),
-                    RadialActionItem("adhkar_11", "📅", "الختمة", "Khatmah", "#10B981"),
+                    RadialActionItem("quran_khatmah", "📅", "الختمة", "Khatmah", "#10B981"),
                     RadialActionItem("adhkar_8", "🎯", "المهام", "Missions", "#F59E0B"),
                     RadialActionItem("adhkar_10", "🤲", "الدعاء", "Dua", "#38BDF8")
                 )
@@ -1857,7 +1863,8 @@ class MainActivity : AppCompatActivity() {
                 adhkarMenuOpen = false
                 renderTab(2)
             }
-            id == "tab_quran" -> renderTab(1)
+            id == "tab_quran" -> { quranSubTab = 0; renderTab(1) }
+            id == "quran_khatmah" -> { quranSubTab = 1; renderTab(1) }
             id == "tab_schedule" -> renderTab(3)
             id == "tab_prayer" -> renderTab(4)
             id == "tab_ai" -> renderTab(6)
@@ -2636,7 +2643,7 @@ class MainActivity : AppCompatActivity() {
                 QuickItem("🤲", "الدعاء", "Duas", "#0891B2") { adhkarCategory = 10; selectedDuaWirdIdx = -1; adhkarMenuOpen = false; renderTab(2) },
                 QuickItem("📚", "الختمة", "Khatmah", "#059669") {
                     if (store.khatmahSystemEnabled) {
-                        adhkarCategory = 11; adhkarMenuOpen = false; renderTab(2)
+                        quranSubTab = 1; renderTab(1)
                     } else {
                         Toast.makeText(this@MainActivity, if (arG) "📖 نظام الختمات يُفعّل في مواسم الخير (من وضع المطور)" else "Khatmah system is seasonal", Toast.LENGTH_SHORT).show()
                     }
@@ -3636,6 +3643,172 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(24)) }
 
+        if (store.khatmahSystemEnabled) {
+            val qSubBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            }
+            val tabs = if (ar) listOf("📖 المصحف الشريف", "📅 نظام الختمات") else listOf("📖 Al-Mushaf", "📅 Khatmah Plan")
+            tabs.forEachIndexed { idx, lbl ->
+                val sel = (quranSubTab == idx)
+                qSubBar.addView(Button(this).apply {
+                    text = lbl; isAllCaps = false; textSize = 13f; setTypeface(null, Typeface.BOLD)
+                    background = if (sel) gradientBg(if (activeSeason() == "RAMADAN") "#D97706" else "#0284C7", if (activeSeason() == "RAMADAN") "#F59E0B" else "#0EA5E9", 14) else gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
+                    setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                    setOnClickListener { quranSubTab = idx; renderTab(1) }
+                })
+            }
+            col.addView(qSubBar)
+            if (quranSubTab == 1) {
+            if (!store.khatmahActive) {
+                val setupCard = makeCard(if (ar) "📖 إنشاء ختمة جديدة للقرآن الكريم" else "📖 Create New Quran Khatmah", "#D97706")
+                setupCard.addView(TextView(this).apply {
+                    text = if (ar) "حدد عدد الختمات التي تريد إنجازها وعدد الأيام، وسيحسب التطبيق تلقائياً وبدقة عدد الصفحات اليومية المطلوبة (المصحف 604 صفحات)."
+                    else "Choose how many Khatmahs and in how many days — the app automatically calculates your exact daily pages (604 pages/Mushaf)."
+                    textSize = 13f; setTextColor(textMuted()); setPadding(0, 0, 0, dp(10))
+                })
+
+                val countIn = EditText(this).apply {
+                    hint = if (ar) "عدد الختمات (مثلاً: 1 أو 2 أو 3)" else "Number of Khatmahs (e.g. 1)"
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    setText(store.khatmahTargetCount.toString())
+                    setTextColor(textPrimary()); setHintTextColor(textMuted())
+                    background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#D97706")
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                }
+                val daysIn = EditText(this).apply {
+                    hint = if (ar) "عدد الأيام (مثلاً: 5 أو 7 أو 15 أو 30)" else "Number of Days (e.g. 30)"
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    setText(store.khatmahTargetDays.toString())
+                    setTextColor(textPrimary()); setHintTextColor(textMuted())
+                    background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#D97706")
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                }
+                val previewTv = TextView(this).apply {
+                    textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
+                    gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(10))
+                }
+                fun updatePreview() {
+                    val c = (countIn.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20)
+                    val d = (daysIn.text.toString().toIntOrNull() ?: 30).coerceIn(1, 365)
+                    val tot = c * 604
+                    val perDay = (tot + d - 1) / d
+                    val perPrayer = (perDay + 4) / 5
+                    previewTv.text = if (ar) "📊 الحساب التلقائي الدقيق: $perDay صفحة يومياً (≈ $perPrayer صفحات بعد كل صلاة)\nالإجمالي: $tot صفحة في $d يوم"
+                    else "📊 Auto-Plan: $perDay pages/day (≈ $perPrayer pages/prayer) • Total: $tot pages in $d days"
+                }
+                val watcher = object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { updatePreview() }
+                    override fun afterTextChanged(s: Editable?) {}
+                }
+                countIn.addTextChangedListener(watcher)
+                daysIn.addTextChangedListener(watcher)
+                updatePreview()
+
+                // Quick Preset Buttons
+                val preRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                }
+                for ((lbl, pair) in listOf("ختمة/30 يوم" to (1 to 30), "ختمتان/30" to (2 to 30), "ختمة/أسبوع" to (1 to 7), "ختمة/5 أيام" to (1 to 5))) {
+                    preRow.addView(Button(this).apply {
+                        text = lbl; textSize = 10.5f; isAllCaps = false; setTextColor(Color.WHITE)
+                        background = gradientBg("#0284C7", "#0369A1", 10)
+                        layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+                        setOnClickListener { countIn.setText(pair.first.toString()); daysIn.setText(pair.second.toString()) }
+                    })
+                }
+
+                setupCard.addView(TextView(this).apply { text = if (ar) "خطط سريعة جاهزة:" else "Quick Presets:"; textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
+                setupCard.addView(preRow)
+                setupCard.addView(TextView(this).apply { text = if (ar) "عدد الختمات:" else "Khatmahs:"; textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
+                setupCard.addView(countIn)
+                setupCard.addView(TextView(this).apply { text = if (ar) "عدد الأيام:" else "Days:"; textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
+                setupCard.addView(daysIn)
+                setupCard.addView(previewTv)
+                setupCard.addView(makeBtn(if (ar) "🚀 ابدأ الختمة الآن" else "🚀 Start Khatmah Plan", "#059669", "#10B981") {
+                    store.khatmahTargetCount = (countIn.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20)
+                    store.khatmahTargetDays = (daysIn.text.toString().toIntOrNull() ?: 30).coerceIn(1, 365)
+                    store.khatmahPagesRead = 0
+                    store.khatmahStartDayMs = System.currentTimeMillis()
+                    store.khatmahActive = true
+                    quranSubTab = 1; renderTab(1)
+                })
+                col.addView(setupCard)
+            } else {
+                val totalPages = store.khatmahTargetCount * 604
+                val readPages = store.khatmahPagesRead.coerceAtMost(totalPages)
+                val remPages = (totalPages - readPages).coerceAtLeast(0)
+                val daysElapsed = ((System.currentTimeMillis() - store.khatmahStartDayMs) / 86_400_000L).toInt().coerceAtLeast(0)
+                val remDays = (store.khatmahTargetDays - daysElapsed).coerceAtLeast(1)
+                val dailyPages = if (remPages == 0) 0 else ((remPages + remDays - 1) / remDays).coerceAtLeast(1)
+                val perPrayer = if (dailyPages == 0) 0 else (dailyPages + 4) / 5
+                val pct = ((readPages * 100f) / totalPages.coerceAtLeast(1)).toInt().coerceIn(0, 100)
+                val nextStartPage = ((readPages % 604) + 1).coerceIn(1, 604)
+                val nextEndPage = (nextStartPage + dailyPages - 1).coerceAtMost(604)
+
+                val todayRead = store.khatmahTodayPagesRead
+                val fixedDailyGoal = ((totalPages + store.khatmahTargetDays - 1) / store.khatmahTargetDays).coerceAtLeast(1)
+                val todayRem = (fixedDailyGoal - todayRead).coerceAtLeast(0)
+                val todayPct = ((todayRead * 100f) / fixedDailyGoal.toFloat()).toInt().coerceIn(0, 100)
+
+                val progCard = makeCard(if (ar) "📖 خطة ختمتك الحالية (${store.khatmahTargetCount} ختمة في ${store.khatmahTargetDays} يوم)" else "📖 Active Khatmah Plan", "#D97706")
+                progCard.addView(TextView(this).apply {
+                    text = if (todayRem == 0) (if (ar) "✅ ما شاء الله! أتممت ورد اليوم بالكامل ($todayRead / $fixedDailyGoal صفحة — 100%)!" else "✅ Today's Wird Completed (100%)!")
+                    else (if (ar) "🔥 تقدم ورد اليوم (تلقائي من قراءتك): قرأت $todayRead من $fixedDailyGoal صفحة ($todayPct%) • متبقي $todayRem صفحة" else "🔥 Today's Progress: $todayRead / $fixedDailyGoal pages ($todayPct%) • $todayRem left")
+                    textSize = 13.5f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(if (todayRem == 0) Color.parseColor("#10B981") else Color.parseColor("#F59E0B"))
+                    setPadding(0, 0, 0, dp(6))
+                })
+                progCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100; progress = todayPct
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)).apply { bottomMargin = dp(10) }
+                })
+                progCard.addView(TextView(this).apply {
+                    text = if (remPages == 0) (if (ar) "🎉 ما شاء الله! أتممت الختمة بالكامل! تقبل الله منك!" else "🎉 Khatmah Completed!")
+                    else (if (ar) "📌 الورد اليومي: $fixedDailyGoal صفحة (≈ $perPrayer صفحات بعد كل صلاة)\n📖 التقدم الكلي: $readPages / $totalPages صفحة ($pct%)  •  المتبقي: $remPages صفحة في $remDays يوم\n🎯 ابدأ القراءة من صفحة $nextStartPage (يحسب التطبيق كل صفحة تقرأها تلقائياً)"
+                    else "📌 Daily Goal: $fixedDailyGoal pages (≈ $perPrayer/prayer)\nTotal: $readPages / $totalPages ($pct%) • Remaining: $remPages pages")
+                    textSize = 13f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(6))
+                })
+                progCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100; progress = pct
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10)).apply { bottomMargin = dp(12) }
+                })
+                if (remPages > 0) {
+                    progCard.addView(makeBtn(if (ar) "📖 افتح المصحف لورد اليوم (صفحة $nextStartPage)" else "📖 Open Mushaf at p.$nextStartPage", "#0284C7", "#0EA5E9") {
+                        store.lastMushafPage = nextStartPage
+                        quranSubTab = 0
+                        renderTab(1)
+                    })
+                    progCard.addView(makeBtn(if (ar) "✅ سجّل إتمام ورد اليوم (+$dailyPages صفحة • +5 نقاط)" else "✅ Mark Today's Wird Done (+$dailyPages pages)", "#059669", "#10B981") {
+                        store.khatmahPagesRead = (readPages + dailyPages).coerceAtMost(totalPages)
+                        val ptsOk = store.completeDailyMissionOnce("khatmah_daily", 5)
+                        Toast.makeText(
+                            this,
+                            if (ptsOk) (if (ar) "🎉 تقبل الله! تم تسجيل $dailyPages صفحة وإضافة +5 نقاط طاعة" else "🎉 Recorded $dailyPages pages +5 pts!")
+                            else (if (ar) "✅ تم تحديث تقدم الختمة (+$dailyPages صفحة)" else "✅ Khatmah progress updated!"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        quranSubTab = 1; renderTab(1)
+                    })
+                }
+                progCard.addView(makeBtn(if (ar) "🔄 تعديل الخطة أو بدء ختمة جديدة" else "🔄 Reset / New Khatmah Plan", "#475569", "#334155") {
+                    store.khatmahActive = false
+                    quranSubTab = 1; renderTab(1)
+                })
+                col.addView(progCard)
+            }
+                scroll.addView(col)
+                return scroll
+            }
+        } else {
+            quranSubTab = 0
+        }
+
         val curPage = store.lastMushafPage.coerceIn(1, 604)
         val surah = QuranData.getSurahForPage(curPage)
         val juz = QuranData.getJuzForPage(curPage)
@@ -4253,9 +4426,7 @@ class MainActivity : AppCompatActivity() {
             CatMeta(12, "📜", "حدث في هذا اليوم", "On This Day", 1, "#FEF3C7", "#3D2B10"),
             CatMeta(13, "🏆", "الإنجازات والأوسمة", "Achievements", 40, "#FEF3C7", "#3D2B10")
         )
-        if (store.khatmahSystemEnabled) {
-            baseCategories.add(1, CatMeta(11, "📖", "نظام الختمات", "Khatmah Plan", 604, "#FEF3C7", "#3B270C"))
-        }
+
         val categories: List<CatMeta> = baseCategories
 
         if (adhkarMenuOpen) {
@@ -4780,7 +4951,7 @@ class MainActivity : AppCompatActivity() {
                             "dua_wird" -> { adhkarCategory = 10; selectedDuaWirdIdx = -1; adhkarMenuOpen = false; renderTab(2) }
                             "five_prayers" -> { renderTab(3) }
                             "quran_wird" -> { renderTab(1) }
-                            "khatmah_daily" -> { adhkarCategory = 11; adhkarMenuOpen = false; renderTab(2) }
+                            "khatmah_daily" -> { quranSubTab = 1; renderTab(1) }
                             "share_reward" -> { shareAppForReward() }
                         }
                     }
@@ -5077,150 +5248,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (adhkarCategory == 11) {
-            col.addView(makeBtn(if (ar) "← العودة لقائمة الأذكار" else "← Back to Adhkar Menu", "#334155", "#1E293B") {
-                adhkarMenuOpen = true; renderTab(2)
-            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
-
-            if (!store.khatmahActive) {
-                val setupCard = makeCard(if (ar) "📖 إنشاء ختمة جديدة للقرآن الكريم" else "📖 Create New Quran Khatmah", "#D97706")
-                setupCard.addView(TextView(this).apply {
-                    text = if (ar) "حدد عدد الختمات التي تريد إنجازها وعدد الأيام، وسيحسب التطبيق تلقائياً وبدقة عدد الصفحات اليومية المطلوبة (المصحف 604 صفحات)."
-                    else "Choose how many Khatmahs and in how many days — the app automatically calculates your exact daily pages (604 pages/Mushaf)."
-                    textSize = 13f; setTextColor(textMuted()); setPadding(0, 0, 0, dp(10))
-                })
-
-                val countIn = EditText(this).apply {
-                    hint = if (ar) "عدد الختمات (مثلاً: 1 أو 2 أو 3)" else "Number of Khatmahs (e.g. 1)"
-                    inputType = InputType.TYPE_CLASS_NUMBER
-                    setText(store.khatmahTargetCount.toString())
-                    setTextColor(textPrimary()); setHintTextColor(textMuted())
-                    background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#D97706")
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
-                }
-                val daysIn = EditText(this).apply {
-                    hint = if (ar) "عدد الأيام (مثلاً: 5 أو 7 أو 15 أو 30)" else "Number of Days (e.g. 30)"
-                    inputType = InputType.TYPE_CLASS_NUMBER
-                    setText(store.khatmahTargetDays.toString())
-                    setTextColor(textPrimary()); setHintTextColor(textMuted())
-                    background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#D97706")
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
-                }
-                val previewTv = TextView(this).apply {
-                    textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
-                    gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(10))
-                }
-                fun updatePreview() {
-                    val c = (countIn.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20)
-                    val d = (daysIn.text.toString().toIntOrNull() ?: 30).coerceIn(1, 365)
-                    val tot = c * 604
-                    val perDay = (tot + d - 1) / d
-                    val perPrayer = (perDay + 4) / 5
-                    previewTv.text = if (ar) "📊 الحساب التلقائي الدقيق: $perDay صفحة يومياً (≈ $perPrayer صفحات بعد كل صلاة)\nالإجمالي: $tot صفحة في $d يوم"
-                    else "📊 Auto-Plan: $perDay pages/day (≈ $perPrayer pages/prayer) • Total: $tot pages in $d days"
-                }
-                val watcher = object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { updatePreview() }
-                    override fun afterTextChanged(s: Editable?) {}
-                }
-                countIn.addTextChangedListener(watcher)
-                daysIn.addTextChangedListener(watcher)
-                updatePreview()
-
-                // Quick Preset Buttons
-                val preRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
-                }
-                for ((lbl, pair) in listOf("ختمة/30 يوم" to (1 to 30), "ختمتان/30" to (2 to 30), "ختمة/أسبوع" to (1 to 7), "ختمة/5 أيام" to (1 to 5))) {
-                    preRow.addView(Button(this).apply {
-                        text = lbl; textSize = 10.5f; isAllCaps = false; setTextColor(Color.WHITE)
-                        background = gradientBg("#0284C7", "#0369A1", 10)
-                        layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
-                        setOnClickListener { countIn.setText(pair.first.toString()); daysIn.setText(pair.second.toString()) }
-                    })
-                }
-
-                setupCard.addView(TextView(this).apply { text = if (ar) "خطط سريعة جاهزة:" else "Quick Presets:"; textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
-                setupCard.addView(preRow)
-                setupCard.addView(TextView(this).apply { text = if (ar) "عدد الختمات:" else "Khatmahs:"; textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
-                setupCard.addView(countIn)
-                setupCard.addView(TextView(this).apply { text = if (ar) "عدد الأيام:" else "Days:"; textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
-                setupCard.addView(daysIn)
-                setupCard.addView(previewTv)
-                setupCard.addView(makeBtn(if (ar) "🚀 ابدأ الختمة الآن" else "🚀 Start Khatmah Plan", "#059669", "#10B981") {
-                    store.khatmahTargetCount = (countIn.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20)
-                    store.khatmahTargetDays = (daysIn.text.toString().toIntOrNull() ?: 30).coerceIn(1, 365)
-                    store.khatmahPagesRead = 0
-                    store.khatmahStartDayMs = System.currentTimeMillis()
-                    store.khatmahActive = true
-                    renderTab(2)
-                })
-                col.addView(setupCard)
-            } else {
-                val totalPages = store.khatmahTargetCount * 604
-                val readPages = store.khatmahPagesRead.coerceAtMost(totalPages)
-                val remPages = (totalPages - readPages).coerceAtLeast(0)
-                val daysElapsed = ((System.currentTimeMillis() - store.khatmahStartDayMs) / 86_400_000L).toInt().coerceAtLeast(0)
-                val remDays = (store.khatmahTargetDays - daysElapsed).coerceAtLeast(1)
-                val dailyPages = if (remPages == 0) 0 else ((remPages + remDays - 1) / remDays).coerceAtLeast(1)
-                val perPrayer = if (dailyPages == 0) 0 else (dailyPages + 4) / 5
-                val pct = ((readPages * 100f) / totalPages.coerceAtLeast(1)).toInt().coerceIn(0, 100)
-                val nextStartPage = ((readPages % 604) + 1).coerceIn(1, 604)
-                val nextEndPage = (nextStartPage + dailyPages - 1).coerceAtMost(604)
-
-                val todayRead = store.khatmahTodayPagesRead
-                val fixedDailyGoal = ((totalPages + store.khatmahTargetDays - 1) / store.khatmahTargetDays).coerceAtLeast(1)
-                val todayRem = (fixedDailyGoal - todayRead).coerceAtLeast(0)
-                val todayPct = ((todayRead * 100f) / fixedDailyGoal.toFloat()).toInt().coerceIn(0, 100)
-
-                val progCard = makeCard(if (ar) "📖 خطة ختمتك الحالية (${store.khatmahTargetCount} ختمة في ${store.khatmahTargetDays} يوم)" else "📖 Active Khatmah Plan", "#D97706")
-                progCard.addView(TextView(this).apply {
-                    text = if (todayRem == 0) (if (ar) "✅ ما شاء الله! أتممت ورد اليوم بالكامل ($todayRead / $fixedDailyGoal صفحة — 100%)!" else "✅ Today's Wird Completed (100%)!")
-                    else (if (ar) "🔥 تقدم ورد اليوم (تلقائي من قراءتك): قرأت $todayRead من $fixedDailyGoal صفحة ($todayPct%) • متبقي $todayRem صفحة" else "🔥 Today's Progress: $todayRead / $fixedDailyGoal pages ($todayPct%) • $todayRem left")
-                    textSize = 13.5f; setTypeface(null, Typeface.BOLD)
-                    setTextColor(if (todayRem == 0) Color.parseColor("#10B981") else Color.parseColor("#F59E0B"))
-                    setPadding(0, 0, 0, dp(6))
-                })
-                progCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                    max = 100; progress = todayPct
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)).apply { bottomMargin = dp(10) }
-                })
-                progCard.addView(TextView(this).apply {
-                    text = if (remPages == 0) (if (ar) "🎉 ما شاء الله! أتممت الختمة بالكامل! تقبل الله منك!" else "🎉 Khatmah Completed!")
-                    else (if (ar) "📌 الورد اليومي: $fixedDailyGoal صفحة (≈ $perPrayer صفحات بعد كل صلاة)\n📖 التقدم الكلي: $readPages / $totalPages صفحة ($pct%)  •  المتبقي: $remPages صفحة في $remDays يوم\n🎯 ابدأ القراءة من صفحة $nextStartPage (يحسب التطبيق كل صفحة تقرأها تلقائياً)"
-                    else "📌 Daily Goal: $fixedDailyGoal pages (≈ $perPrayer/prayer)\nTotal: $readPages / $totalPages ($pct%) • Remaining: $remPages pages")
-                    textSize = 13f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(6))
-                })
-                progCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                    max = 100; progress = pct
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10)).apply { bottomMargin = dp(12) }
-                })
-                if (remPages > 0) {
-                    progCard.addView(makeBtn(if (ar) "📖 افتح المصحف لورد اليوم (صفحة $nextStartPage)" else "📖 Open Mushaf at p.$nextStartPage", "#0284C7", "#0EA5E9") {
-                        store.lastMushafPage = nextStartPage
-                        renderTab(1)
-                    })
-                    progCard.addView(makeBtn(if (ar) "✅ سجّل إتمام ورد اليوم (+$dailyPages صفحة • +5 نقاط)" else "✅ Mark Today's Wird Done (+$dailyPages pages)", "#059669", "#10B981") {
-                        store.khatmahPagesRead = (readPages + dailyPages).coerceAtMost(totalPages)
-                        val ptsOk = store.completeDailyMissionOnce("khatmah_daily", 5)
-                        Toast.makeText(
-                            this,
-                            if (ptsOk) (if (ar) "🎉 تقبل الله! تم تسجيل $dailyPages صفحة وإضافة +5 نقاط طاعة" else "🎉 Recorded $dailyPages pages +5 pts!")
-                            else (if (ar) "✅ تم تحديث تقدم الختمة (+$dailyPages صفحة)" else "✅ Khatmah progress updated!"),
-                            Toast.LENGTH_LONG
-                        ).show()
-                        renderTab(2)
-                    })
-                }
-                progCard.addView(makeBtn(if (ar) "🔄 تعديل الخطة أو بدء ختمة جديدة" else "🔄 Reset / New Khatmah Plan", "#475569", "#334155") {
-                    store.khatmahActive = false
-                    renderTab(2)
-                })
-                col.addView(progCard)
-            }
+            quranSubTab = 1
+            adhkarMenuOpen = true
+            uiHandler.post { renderTab(1) }
             scroll.addView(col)
             return scroll
         }
@@ -6707,7 +6737,7 @@ class MainActivity : AppCompatActivity() {
                     if (store.isDeveloperMode) {
                         openDeveloperInspectorDialog()
                     } else {
-                        LampLoginDialog.show(this@MainActivity, store.isArabic) {
+                        LampLoginDialog.show(this@MainActivity, store.isArabic, store.devPassHash) {
                             store.isDeveloperMode = true
                             Toast.makeText(
                                 this@MainActivity,
@@ -6847,6 +6877,30 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "تم تصفير النقاط إلى 0", Toast.LENGTH_SHORT).show()
             }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(40), 0.8f) })
             devCard.addView(ptsRow)
+            devCard.addView(TextView(this).apply {
+                text = if (store.isArabic) "🔐 تغيير كلمة مرور لوحة المطور:" else "🔐 Change Developer Password:"
+                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, dp(10), 0, dp(4))
+            })
+            val newDevPassIn = EditText(this).apply {
+                hint = if (store.isArabic) "أدخل كلمة المرور الجديدة (4 أحرف على الأقل)" else "New developer password (min 4 chars)"
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setTextColor(textPrimary()); setHintTextColor(textMuted())
+                background = solidBg(if (store.isDarkMode) "#1E293B" else "#E2E8F0", 12, "#F59E0B")
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+            }
+            devCard.addView(newDevPassIn)
+            devCard.addView(makeBtn(if (store.isArabic) "💾 حفظ كلمة مرور المطور الجديدة" else "💾 Save New Dev Password", "#D97706", "#F59E0B") {
+                val np = newDevPassIn.text.toString().trim().lowercase(Locale.US)
+                if (np.length < 4) {
+                    Toast.makeText(this, if (store.isArabic) "كلمة المرور يجب أن تكون 4 أحرف على الأقل" else "Min 4 characters", Toast.LENGTH_SHORT).show()
+                } else {
+                    val h = java.security.MessageDigest.getInstance("SHA-256").digest(np.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+                    store.devPassHash = h
+                    newDevPassIn.text.clear()
+                    Toast.makeText(this, if (store.isArabic) "✅ تم تغيير كلمة مرور لوحة المطور بنجاح!" else "✅ Developer password updated!", Toast.LENGTH_LONG).show()
+                }
+            })
             devCard.addView(makeBtn("🔒 إغلاق وضع المطور (العودة كمستخدم عادي)", "#475569", "#334155") {
                 store.isDeveloperMode = false
                 devPreviewLevel = 0

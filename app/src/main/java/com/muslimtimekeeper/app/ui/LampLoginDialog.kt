@@ -20,9 +20,26 @@ import java.security.MessageDigest
 import java.util.Locale
 
 object LampLoginDialog {
-    private const val DEV_PASS_SHA256 = "d71627e3f249f1b5d9006f8db22da9fc1a11f4d264e7bebac31b40ca38d902a6"
 
-    fun show(context: Context, isArabic: Boolean, onAuthenticated: () -> Unit) {
+    private fun normalizeArName(raw: String): String {
+        return raw.trim()
+            .replace(Regex("\\s+"), " ")
+            .replace('أ', 'ا')
+            .replace('إ', 'ا')
+            .replace('آ', 'ا')
+            .replace('ى', 'ي')
+            .replace('ة', 'ه')
+    }
+
+    private fun isValidDeveloperName(raw: String): Boolean {
+        val enClean = raw.trim().replace(Regex("\\s+"), " ")
+        if (enClean.equals("Anas Mohamed", ignoreCase = true)) return true
+        val arClean = normalizeArName(raw)
+        if (arClean == "انس محمد") return true
+        return false
+    }
+
+    fun show(context: Context, isArabic: Boolean, expectedPassHash: String, onAuthenticated: () -> Unit) {
         val dlg = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#060912")))
@@ -40,17 +57,13 @@ object LampLoginDialog {
             setBackgroundColor(Color.parseColor("#060912"))
         }
 
-        // Scrollable container so keyboard never hides inputs
-        val scroll = ScrollView(context).apply {
-            isFillViewport = true
-        }
+        val scroll = ScrollView(context).apply { isFillViewport = true }
         val contentCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(18), dp(20), dp(24))
         }
 
-        // Frosted Glass Login Card (initially hidden until cord is pulled!)
         val loginCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(18))
@@ -67,13 +80,10 @@ object LampLoginDialog {
             elevation = dpf(14f)
         }
 
-        // Interactive Lamp Canvas View
         val lampView = object : View(context) {
             private val bgGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val conePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-            private val standPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                strokeCap = Paint.Cap.ROUND
-            }
+            private val standPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
             private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val cordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 strokeCap = Paint.Cap.ROUND
@@ -87,8 +97,6 @@ object LampLoginDialog {
 
             private var dragStartY = 0f
             private var draggingCord = false
-            private var cordBaseX = 0f
-            private var cordBaseY = 0f
 
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
@@ -96,7 +104,6 @@ object LampLoginDialog {
                 val h = height.toFloat()
                 val cx = w / 2f
 
-                // 1. Warm room glow when lit
                 if (glowFactor > 0.01f) {
                     val bulbY = h * 0.44f
                     bgGlowPaint.shader = RadialGradient(
@@ -111,7 +118,6 @@ object LampLoginDialog {
                     )
                     canvas.drawCircle(cx, bulbY, w * 0.72f, bgGlowPaint)
 
-                    // Downward lamp light cone
                     val cone = Path().apply {
                         moveTo(cx - dpf(44f), h * 0.46f)
                         lineTo(cx + dpf(44f), h * 0.46f)
@@ -128,7 +134,6 @@ object LampLoginDialog {
                     canvas.drawPath(cone, conePaint)
                 }
 
-                // 2. Floor Lamp Stand & Base
                 val shadeTopY = h * 0.14f
                 val shadeBotY = h * 0.46f
                 val baseY = h * 0.90f
@@ -137,12 +142,10 @@ object LampLoginDialog {
                 standPaint.color = lerpColor(Color.parseColor("#2A3244"), Color.parseColor("#8C6D46"), glowFactor)
                 canvas.drawLine(cx, shadeBotY - dpf(6f), cx, baseY, standPaint)
 
-                // Tripod legs / sleek base
                 standPaint.strokeWidth = dpf(3.8f)
                 canvas.drawLine(cx, baseY - dpf(24f), cx - dpf(32f), h * 0.96f, standPaint)
                 canvas.drawLine(cx, baseY - dpf(24f), cx + dpf(32f), h * 0.96f, standPaint)
 
-                // 3. Lampshade Trapezoid
                 val shadePath = Path().apply {
                     moveTo(cx - dpf(34f), shadeTopY)
                     lineTo(cx + dpf(34f), shadeTopY)
@@ -155,7 +158,6 @@ object LampLoginDialog {
                 shadePaint.shader = LinearGradient(cx, shadeTopY, cx, shadeBotY, topCol, botCol, Shader.TileMode.CLAMP)
                 canvas.drawPath(shadePath, shadePaint)
 
-                // Subtle rim on lampshade
                 val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
                     strokeWidth = dpf(1.5f)
@@ -163,11 +165,9 @@ object LampLoginDialog {
                 }
                 canvas.drawPath(shadePath, rimPaint)
 
-                // 4. Hanging Pull Cord + Knob (Interactive!)
-                cordBaseX = cx + dpf(26f)
-                cordBaseY = shadeBotY
-                val cordLen = dpf(44f) + cordPullPx
-                val knobY = cordBaseY + cordLen
+                val cordBaseX = cx + dpf(26f)
+                val cordBaseY = shadeBotY
+                val knobY = cordBaseY + dpf(44f) + cordPullPx
 
                 cordPaint.color = lerpColor(Color.parseColor("#64748B"), Color.parseColor("#FDE68A"), glowFactor)
                 canvas.drawLine(cordBaseX, cordBaseY, cordBaseX, knobY, cordPaint)
@@ -175,7 +175,6 @@ object LampLoginDialog {
                 knobPaint.color = lerpColor(Color.parseColor("#94A3B8"), Color.parseColor("#F5D061"), glowFactor)
                 canvas.drawCircle(cordBaseX, knobY, dpf(6.5f), knobPaint)
 
-                // 5. Hint text
                 hintPaint.color = if (isLit) Color.parseColor("#FDE68A") else Color.parseColor("#94A3B8")
                 val hintStr = if (isLit) {
                     if (isArabic) "✨ تم إضاءة اللوحة — اسحب الحبل للإطفاء" else "✨ Light's ON — Pull cord to toggle"
@@ -187,11 +186,7 @@ object LampLoginDialog {
 
             override fun onTouchEvent(ev: MotionEvent): Boolean {
                 when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        dragStartY = ev.y
-                        draggingCord = true
-                        return true
-                    }
+                    MotionEvent.ACTION_DOWN -> { dragStartY = ev.y; draggingCord = true; return true }
                     MotionEvent.ACTION_MOVE -> {
                         if (draggingCord) {
                             cordPullPx = (ev.y - dragStartY).coerceIn(0f, dpf(54f))
@@ -206,10 +201,7 @@ object LampLoginDialog {
                             ValueAnimator.ofFloat(cordPullPx, 0f).apply {
                                 duration = 260L
                                 interpolator = OvershootInterpolator(1.6f)
-                                addUpdateListener {
-                                    cordPullPx = it.animatedValue as Float
-                                    invalidate()
-                                }
+                                addUpdateListener { cordPullPx = it.animatedValue as Float; invalidate() }
                                 start()
                             }
                             if (pulledEnough) {
@@ -218,25 +210,16 @@ object LampLoginDialog {
                                 ValueAnimator.ofFloat(glowFactor, targetGlow).apply {
                                     duration = 420L
                                     interpolator = DecelerateInterpolator()
-                                    addUpdateListener {
-                                        glowFactor = it.animatedValue as Float
-                                        invalidate()
-                                    }
+                                    addUpdateListener { glowFactor = it.animatedValue as Float; invalidate() }
                                     start()
                                 }
                                 if (isLit) {
                                     loginCard.visibility = View.VISIBLE
-                                    loginCard.animate()
-                                        .alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                                        .setDuration(380L)
-                                        .setInterpolator(OvershootInterpolator(1.08f))
-                                        .start()
+                                    loginCard.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                                        .setDuration(380L).setInterpolator(OvershootInterpolator(1.08f)).start()
                                 } else {
-                                    loginCard.animate()
-                                        .alpha(0f).scaleX(0.88f).scaleY(0.88f).translationY(dpf(28f))
-                                        .setDuration(240L)
-                                        .withEndAction { if (!isLit) loginCard.visibility = View.INVISIBLE }
-                                        .start()
+                                    loginCard.animate().alpha(0f).scaleX(0.88f).scaleY(0.88f).translationY(dpf(28f))
+                                        .setDuration(240L).withEndAction { if (!isLit) loginCard.visibility = View.INVISIBLE }.start()
                                 }
                             }
                         }
@@ -249,7 +232,6 @@ object LampLoginDialog {
 
         contentCol.addView(lampView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(230)))
 
-        // Build Login Card Contents (NO Google/Apple/GitHub — strictly Developer Name + Passcode)
         loginCard.addView(TextView(context).apply {
             text = "🛠️ DEVELOPER MODE"
             textSize = 11f
@@ -267,7 +249,7 @@ object LampLoginDialog {
             setPadding(0, dp(4), 0, dp(2))
         })
         loginCard.addView(TextView(context).apply {
-            text = if (isArabic) "النور مضاء لك — أدخل اسم المطور والرمز السري" else "The light's on for you."
+            text = if (isArabic) "أدخل اسم المطور والرمز السري للدخول" else "Enter developer name & passcode"
             textSize = 12.5f
             setTextColor(Color.parseColor("#94A3B8"))
             gravity = Gravity.CENTER
@@ -281,14 +263,15 @@ object LampLoginDialog {
         }
 
         loginCard.addView(TextView(context).apply {
-            text = if (isArabic) "اسم المطور (بالإنجليزية)" else "Developer Name (English)"
+            text = if (isArabic) "اسم المطور" else "Developer Name"
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#CBD5E1"))
             setPadding(dp(4), 0, dp(4), dp(4))
         })
         val nameIn = EditText(context).apply {
-            hint = "Anas Mohamed"
+            // Neutral hint — never reveals the developer's actual name!
+            hint = if (isArabic) "اكتب الاسم هنا..." else "Enter name..."
             setHintTextColor(Color.parseColor("#64748B"))
             setTextColor(Color.WHITE)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
@@ -301,7 +284,7 @@ object LampLoginDialog {
         loginCard.addView(nameIn)
 
         loginCard.addView(TextView(context).apply {
-            text = if (isArabic) "الرمز السري" else "Passcode"
+            text = if (isArabic) "كلمة المرور" else "Passcode"
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#CBD5E1"))
@@ -343,19 +326,19 @@ object LampLoginDialog {
                 bottomMargin = dp(10)
             }
             setOnClickListener {
-                val enteredName = nameIn.text.toString().trim().replace(Regex("\\s+"), " ")
+                val enteredName = nameIn.text.toString()
                 val enteredPass = passIn.text.toString().trim().lowercase(Locale.US)
                 val passHash = MessageDigest.getInstance("SHA-256")
                     .digest(enteredPass.toByteArray(Charsets.UTF_8))
                     .joinToString("") { "%02x".format(it) }
 
-                if (!enteredName.equals("Anas Mohamed", ignoreCase = true)) {
-                    errTv.text = if (isArabic) "❌ اسم المطور غير صحيح (يجب كتابته بالإنجليزية)" else "❌ Incorrect developer name"
+                if (!isValidDeveloperName(enteredName)) {
+                    errTv.text = if (isArabic) "❌ اسم المطور غير صحيح" else "❌ Incorrect developer name"
                     ObjectAnimator.ofFloat(loginCard, "translationX", 0f, -14f, 14f, -10f, 10f, 0f).setDuration(320L).start()
                     return@setOnClickListener
                 }
-                if (passHash != DEV_PASS_SHA256) {
-                    errTv.text = if (isArabic) "❌ الرمز السري غير صحيح" else "❌ Incorrect passcode"
+                if (passHash != expectedPassHash) {
+                    errTv.text = if (isArabic) "❌ كلمة المرور غير صحيحة" else "❌ Incorrect passcode"
                     ObjectAnimator.ofFloat(loginCard, "translationX", 0f, -14f, 14f, -10f, 10f, 0f).setDuration(320L).start()
                     return@setOnClickListener
                 }
@@ -379,7 +362,6 @@ object LampLoginDialog {
             topMargin = dp(8)
         })
 
-        // Top-right quick close X button so user can always exit even before lighting the lamp
         val closeX = TextView(context).apply {
             text = "✕"
             textSize = 18f
