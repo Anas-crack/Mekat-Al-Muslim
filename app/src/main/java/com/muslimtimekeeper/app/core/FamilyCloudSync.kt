@@ -196,7 +196,7 @@ object FamilyCloudSync {
             for (rule in store.getAppRules()) {
                 val fullyBlocked = (rule.dailyLimitMinutes <= 1 && rule.secondsUsedToday >= 60)
                 restrictedArr.put(JSONObject().apply {
-                    put("appName", rule.appName.ifBlank { rule.packageName.substringAfterLast('.') }.take(60))
+                    put("appName", rule.displayName.ifBlank { rule.packageName.substringAfterLast('.') }.take(60))
                     put("pkg", rule.packageName.take(120))
                     put("limitMin", rule.dailyLimitMinutes)
                     put("blocked", fullyBlocked)
