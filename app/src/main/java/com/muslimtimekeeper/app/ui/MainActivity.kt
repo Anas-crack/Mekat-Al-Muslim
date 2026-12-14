@@ -867,7 +867,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 13.5f
             setTextColor(textPrimary())
             gravity = Gravity.CENTER
-            setLineSpacing(dpf(2f), 1.12f)
+            setLineSpacing(dp(2).toFloat(), 1.12f)
             setPadding(dp(4), 0, dp(4), dp(10))
         })
 
