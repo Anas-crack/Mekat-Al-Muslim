@@ -809,4 +809,50 @@ class PrefsStore(context: Context) {
         get() = prefs.getBoolean("ramadan_gm_enabled", false)
         set(v) = prefs.edit().putBoolean("ramadan_gm_enabled", v).apply()
 
+
+    // --- Exam Mode & Study Hub (وضع الامتحان والمذاكرة) ---
+    var examSetupDone: Boolean
+        get() = prefs.getBoolean("exam_setup_done", false)
+        set(v) = prefs.edit().putBoolean("exam_setup_done", v).apply()
+
+    var examModeActive: Boolean
+        get() = prefs.getBoolean("exam_mode_active", false)
+        set(v) = prefs.edit().putBoolean("exam_mode_active", v).apply()
+
+    var examGrade: String
+        get() = prefs.getString("exam_grade", "") ?: ""
+        set(v) = prefs.edit().putString("exam_grade", v.trim()).apply()
+
+    var examStartMs: Long
+        get() = prefs.getLong("exam_start_ms", 0L)
+        set(v) = prefs.edit().putLong("exam_start_ms", v).apply()
+
+    var examDaysCount: Int
+        get() = prefs.getInt("exam_days_count", 5).coerceIn(1, 30)
+        set(v) = prefs.edit().putInt("exam_days_count", v.coerceIn(1, 30)).apply()
+
+    var examEndMs: Long
+        get() = prefs.getLong("exam_end_ms", 0L)
+        set(v) = prefs.edit().putLong("exam_end_ms", v).apply()
+
+    var examScheduleJson: String
+        get() = prefs.getString("exam_schedule_json", "[]") ?: "[]"
+        set(v) = prefs.edit().putString("exam_schedule_json", v).apply()
+
+    var examFbSecondsToday: Int
+        get() = prefs.getInt("exam_fb_seconds_today", 0).coerceAtLeast(0)
+        set(v) = prefs.edit().putInt("exam_fb_seconds_today", v.coerceAtLeast(0)).apply()
+
+    var examFbDateStr: String
+        get() = prefs.getString("exam_fb_date_str", "") ?: ""
+        set(v) = prefs.edit().putString("exam_fb_date_str", v).apply()
+
+    fun isExamModeCurrentlyActive(): Boolean {
+        if (!examModeActive) return false
+        if (examEndMs > 0L && System.currentTimeMillis() > examEndMs) {
+            examModeActive = false
+            return false
+        }
+        return true
+    }
 }

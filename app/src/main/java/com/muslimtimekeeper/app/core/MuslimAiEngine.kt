@@ -322,9 +322,9 @@ object MuslimAiEngine {
                 setRequestProperty("User-Agent", "MuslimTimeKeeper/4.2.0")
             }
             val sysPrompt = if (isAr)
-                "أنت (مسلم AI) مساعد إسلامي ذكي وودود تفهم سياق المحادثة السابقة بدقة على منهج أهل السنة والجماعة. إذا سأل المستخدم سؤالاً قصيراً تابعاً لما قبله (مثل: «طب فري فاير؟» بعد سؤاله عن «حكم الألعاب»)، فافهم تلقائياً أنه يسأل عن الحكم الشرعي لها وقدّم حكماً وتقريراً شرعياً واضحاً بالأدلة، ولا تكتفِ بتعريف عام. وإذا شكرك أو سلّم عليك رد بلطف وود."
+                "أنت (مسلم AI) مساعد إسلامي وتعليمي ذكي وودود تفهم سياق المحادثة بدقة. في الأسئلة الدينية أجب بدقة على منهج أهل السنة والجماعة مع الأدلة، وفي أسئلة المناهج الدراسية والمذاكرة اشرح بدقة وبساطة، وفي الدردشة العادية أو العامية المصرية ردّ بلطف وود وبالعامية القريبة من المستخدم."
             else
-                "You are Muslim AI, a smart, warm Islamic assistant who remembers conversation context. If the user asks a short follow-up (e.g. 'what about Free Fire?' after asking about gaming rulings), answer the Islamic ruling directly in context with evidence."
+                "You are Muslim AI, a smart, warm Islamic & study assistant who remembers conversation context. Give accurate Islamic rulings with evidence, clear study explanations, and friendly casual replies when chatting."
 
             val msgs = org.json.JSONArray()
             msgs.put(org.json.JSONObject().put("role", "system").put("content", sysPrompt))
@@ -415,6 +415,114 @@ object MuslimAiEngine {
             "📜 تاريخ اليوم الهجري: $hijriDateStr\n\nتعذّر جلب الأحداث من الخادم حالياً. اضغط «تحديث» بعد لحظات للمحاولة مجدداً."
         } else {
             "📜 Today's Hijri Date: $hijriDateStr\n\nCould not fetch events right now. Please tap Refresh to retry."
+        }
+    }
+
+    private fun fetchWebSummaryForStudy(query: String, isAr: Boolean): String {
+        val enc = java.net.URLEncoder.encode(query.take(120), "UTF-8")
+        // 1. Try Wikipedia Search + Extract (Arabic or English)
+        val lang = if (isAr) "ar" else "en"
+        try {
+            val sUrl = "https://$lang.wikipedia.org/w/api.php?action=query&list=search&srsearch=$enc&srlimit=2&utf8=&format=json"
+            val sRaw = httpGet(sUrl, 7000)
+            if (!sRaw.isNullOrBlank()) {
+                val arr = JSONObject(sRaw).optJSONObject("query")?.optJSONArray("search")
+                if (arr != null && arr.length() > 0) {
+                    val title = arr.optJSONObject(0)?.optString("title", "") ?: ""
+                    if (title.isNotBlank()) {
+                        val tEnc = java.net.URLEncoder.encode(title, "UTF-8")
+                        val eUrl = "https://$lang.wikipedia.org/w/api.php?action=query&prop=extracts&exintro&explaintext&exchars=750&titles=$tEnc&format=json"
+                        val eRaw = httpGet(eUrl, 7000)
+                        if (!eRaw.isNullOrBlank()) {
+                            val pages = JSONObject(eRaw).optJSONObject("query")?.optJSONObject("pages")
+                            if (pages != null) {
+                                val keys = pages.keys()
+                                if (keys.hasNext()) {
+                                    val extract = pages.optJSONObject(keys.next())?.optString("extract", "")?.trim() ?: ""
+                                    if (extract.length >= 40) return "$title:\n$extract"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) { }
+
+        // 2. Try DuckDuckGo Instant Answer API
+        try {
+            val ddgRaw = httpGet("https://api.duckduckgo.com/?q=$enc&format=json&no_html=1&skip_disambig=1", 6000)
+            if (!ddgRaw.isNullOrBlank()) {
+                val obj = JSONObject(ddgRaw)
+                val abs = obj.optString("AbstractText", "").trim()
+                if (abs.length >= 30) return abs
+            }
+        } catch (_: Exception) { }
+        return ""
+    }
+
+    fun answerExamQuestion(question: String, grade: String, subjectsHint: String, isAr: Boolean): String {
+        val q = question.trim()
+        if (q.isEmpty()) return if (isAr) "اسألني أي سؤال في المنهج أو دردش معايا 🎓" else "Ask any study question 🎓"
+
+        val webFact = fetchWebSummaryForStudy(q, isAr)
+        try {
+            val url = URL("https://text.pollinations.ai/openai")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 14000
+                readTimeout = 20000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper/4.6.0")
+            }
+            val sysPrompt = if (isAr) {
+                "أنت مدرّس خصوصي ذكي وودود داخل وضع الامتحان في تطبيق ميقات المسلم لطالب في ($grade). " +
+                "مواد الطالب: ($subjectsHint). " +
+                "أجب عن أسئلة المنهج بدقة علمية عالية وبخطوات سهلة الفهم، واستفد من معلومات الإنترنت المرفقة إن كانت مرتبطة بالسؤال للتحقق من الدقة. " +
+                "وإذا تحدث معك الطالب دردشة عادية أو بالعامية المصرية فردّ عليه بلطف وخفة دم وبالعامية المصرية وشجّعه على المذاكرة."
+            } else {
+                "You are a friendly, accurate Exam Mode tutor for a student in ($grade). Verify curriculum facts carefully using the attached web reference when relevant, explain step by step, and respond warmly to casual chat."
+            }
+            val userMsg = if (webFact.isNotBlank()) {
+                if (isAr) "سؤال الطالب: $q\n\n[معلومة مرجعية من الإنترنت للتحقق]:\n$webFact"
+                else "Student question: $q\n\n[Web reference for verification]:\n$webFact"
+            } else q
+
+            val msgs = JSONArray()
+                .put(JSONObject().put("role", "system").put("content", sysPrompt))
+                .put(JSONObject().put("role", "user").put("content", userMsg))
+            val payload = JSONObject().put("model", "openai").put("messages", msgs).toString()
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            if (conn.responseCode in 200..299) {
+                val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                val ans = JSONObject(raw).optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("message")?.optString("content", "")?.trim()
+                if (!ans.isNullOrBlank() && ans.length >= 6) return ans
+            }
+        } catch (_: Exception) { }
+
+        if (webFact.isNotBlank()) {
+            return if (isAr) "🌐 نتيجة البحث الموثّقة من الإنترنت:\n\n$webFact" else "🌐 Verified Web Result:\n\n$webFact"
+        }
+        return if (isAr) {
+            "يا بطل، تأكد من اتصال الإنترنت وحاول تاني، أو جرّب البحث في تبويب «🎬 فيديوهات شرح» عشان تلاقي شرح الدرس كامل!"
+        } else {
+            "Please check your internet connection and try again, or check the Video Lessons tab!"
+        }
+    }
+
+    fun generateStudyPlan(grade: String, subjects: String, isAr: Boolean): String {
+        val prompt = if (isAr) {
+            "جهّز جدول مذاكرة عملي ومنظم لليلة الامتحان لطالب في ($grade) عنده غداً امتحان في: ($subjects). قسّم الساعات من العصر حتى النوم مع أوقات الصلوات وفترات راحة قصيرة ونصيحة ذهبية للمّ المنهج."
+        } else {
+            "Create a practical night-before study schedule for a student in ($grade) with exams tomorrow in: ($subjects), including breaks and review tips."
+        }
+        val aiRes = askOnlineAi(prompt, isAr)
+        if (!aiRes.isNullOrBlank()) return aiRes
+        return if (isAr) {
+            "📅 خطة لمّ المنهج ($subjects):\n• قسّم وقتك لفقرات 45 دقيقة مذاكرة + 10 دقائق راحة.\n• ابدأ بالأجزاء الأهم والملخصات ثم حل امتحانين سابقين.\n• حافظ على الصلوات في وقتها ونَم مبكراً للتركيز."
+        } else {
+            "Study in 45-minute focused blocks with 10-minute breaks, review summaries first, then solve 2 past papers and sleep early."
         }
     }
 }

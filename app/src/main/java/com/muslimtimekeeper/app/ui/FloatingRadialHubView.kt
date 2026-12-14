@@ -36,7 +36,8 @@ class FloatingRadialHubView(
     private val seasonTheme: String,
     private val isDarkMode: Boolean,
     private val rootItems: List<RadialActionItem>,
-    private val onLeafSelected: (RadialActionItem) -> Unit
+    private val onLeafSelected: (RadialActionItem) -> Unit,
+    private val onCenterExamClick: (() -> Unit)? = null
 ) : FrameLayout(context) {
 
     private val d = resources.displayMetrics.density
@@ -271,6 +272,9 @@ class FloatingRadialHubView(
             switchRadialItems(null)
         } else {
             collapseMenu()
+            if (onCenterExamClick != null) {
+                onCenterExamClick.invoke()
+            }
         }
     }
 
@@ -347,9 +351,10 @@ class FloatingRadialHubView(
             .setInterpolator(OvershootInterpolator(1.1f))
             .start()
 
-        centerOrbBtn.text = "✕"
-        centerOrbBtn.textSize = 20f
-        centerOrbBtn.animate().rotation(90f).setDuration(260L).start()
+        centerOrbBtn.text = if (isArabic) "📚\nالامتحان" else "📚\nExam"
+        centerOrbBtn.textSize = 10.5f
+        centerOrbBtn.setTypeface(null, Typeface.BOLD)
+        centerOrbBtn.animate().rotation(0f).setDuration(260L).start()
 
         sectionHeaderTv.visibility = View.VISIBLE
         sectionHeaderTv.text = if (isArabic) "✦ الوصول السريع للأقسام" else "✦ Quick Access Hub"
@@ -386,9 +391,10 @@ class FloatingRadialHubView(
             ObjectAnimator.ofFloat(centerOrbBtn, "rotation", 90f, 0f).apply { duration = 220L; start() }
             sectionHeaderTv.text = "${parent.icon}  ${if (isArabic) parent.labelAr else parent.labelEn}"
         } else {
-            centerOrbBtn.text = "✕"
-            centerOrbBtn.textSize = 20f
-            ObjectAnimator.ofFloat(centerOrbBtn, "rotation", 0f, 90f).apply { duration = 220L; start() }
+            centerOrbBtn.text = if (isArabic) "📚\nالامتحان" else "📚\nExam"
+            centerOrbBtn.textSize = 10.5f
+            centerOrbBtn.setTypeface(null, Typeface.BOLD)
+            ObjectAnimator.ofFloat(centerOrbBtn, "rotation", 0f, 0f).apply { duration = 180L; start() }
             sectionHeaderTv.text = if (isArabic) "✦ الوصول السريع للأقسام" else "✦ Quick Access Hub"
         }
 

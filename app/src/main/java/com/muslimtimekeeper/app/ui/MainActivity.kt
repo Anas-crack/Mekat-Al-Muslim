@@ -1,5 +1,6 @@
 package com.muslimtimekeeper.app.ui
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
 import android.app.TimePickerDialog
@@ -41,6 +42,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.text.Editable
 import android.text.InputType
@@ -539,6 +541,39 @@ class MainActivity : AppCompatActivity() {
 
         refreshBtn.setOnClickListener { fetchChildrenLive() }
         fetchChildrenLive()
+    }
+
+    private var pendingVoiceCallback: ((String) -> Unit)? = null
+
+    private val voiceRecognizerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val cb = pendingVoiceCallback
+        pendingVoiceCallback = null
+        if (res.resultCode == Activity.RESULT_OK && cb != null) {
+            val matches = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.trim() ?: ""
+            if (spoken.isNotBlank()) {
+                cb(spoken)
+            }
+        }
+    }
+
+    private fun launchVoiceInput(onResult: (String) -> Unit) {
+        pendingVoiceCallback = onResult
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (store.isArabic) "ar-EG" else "en-US")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, if (store.isArabic) "🎤 تحدّث بسؤالك الآن..." else "🎤 Speak your question now...")
+            }
+            voiceRecognizerLauncher.launch(intent)
+        } catch (_: Exception) {
+            pendingVoiceCallback = null
+            Toast.makeText(
+                this,
+                if (store.isArabic) "⚠️ خدمة التعرف على الصوت غير متاحة على هذا الجهاز" else "⚠️ Speech recognition not available on this device",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     private val exportMtkLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -1545,30 +1580,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLanguagePickerDialog(isFirstLaunch: Boolean) {
-        val labels = Strings.supportedLanguages.map { "${it.third}  ${it.second}" }.toTypedArray()
-        val builder = AlertDialog.Builder(this)
-            .setTitle("🌐 Choose Your Language / اختر لغتك")
-            .setItems(labels) { _, which ->
-                val code = Strings.supportedLanguages[which].first
-                store.appLanguage = code
-                store.languageChosen = true
-                buildShell()
-                renderTab(currentTab)
-                if (isFirstLaunch) {
-                    val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                    if (!hasFine) {
-                        ActivityCompat.requestPermissions(
-                            this,
-                            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                            2027
-                        )
-                    }
-                    detectLocationAndCityAsync(silent = true)
-                    if (store.userName.isBlank()) promptUserName()
+        GlobeLanguageDialog.show(this, store, isFirstLaunch) { code ->
+            store.appLanguage = code
+            store.languageChosen = true
+            buildShell()
+            renderTab(currentTab)
+            if (isFirstLaunch) {
+                val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (!hasFine) {
+                    ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                        2027
+                    )
                 }
+                detectLocationAndCityAsync(silent = true)
+                if (store.userName.isBlank()) promptUserName()
             }
-        if (!isFirstLaunch) builder.setNegativeButton(s("cancel"), null)
-        builder.show()
+        }
     }
 
     private fun detectLocationAndCityAsync(silent: Boolean) {
@@ -1834,7 +1863,23 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
-        inputBar.addView(inputEt); inputBar.addView(sendBtn)
+        val micBtn = TextView(this).apply {
+            text = "🎤"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            background = gradientBg("#7C3AED", "#8B5CF6", 14)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener {
+                launchVoiceInput { spoken ->
+                    inputEt.setText(spoken)
+                    submitQuestion(spoken)
+                }
+            }
+        }
+        inputBar.addView(micBtn); inputBar.addView(inputEt); inputBar.addView(sendBtn)
         root.addView(inputBar)
         return root
     }
@@ -2166,7 +2211,12 @@ class MainActivity : AppCompatActivity() {
             seasonTheme = activeSeason(),
             isDarkMode = store.isDarkMode,
             rootItems = rootItems,
-            onLeafSelected = { item -> handleRadialAction(item.id) }
+            onLeafSelected = { item -> handleRadialAction(item.id) },
+            onCenterExamClick = {
+                ExamModeDialog.show(this, store) { onVoiceReady ->
+                    launchVoiceInput(onVoiceReady)
+                }
+            }
         )
     }
 

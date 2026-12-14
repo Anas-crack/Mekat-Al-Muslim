@@ -12,6 +12,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.media.MediaPlayer
@@ -22,6 +23,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.content.pm.ServiceInfo
 import android.os.Build
+import java.util.Locale
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -866,10 +868,54 @@ class GuardianService : Service() {
             }
         }
 
-                // 6. Per-App Limits & Reopen Escalation (every 2 seconds)
+                // 6. Exam Mode Automatic Lock + Per-App Limits (every 2 seconds)
         tickCounter++
         if (tickCounter % 2 != 0) return
         if (fg == null || fg == packageName) return
+
+        if (store.isExamModeCurrentlyActive()) {
+            val fgLow = fg.lowercase(Locale.US)
+            val alwaysOpenStudyApps = setOf(
+                "com.google.android.youtube",
+                "com.whatsapp",
+                "com.whatsapp.w4b",
+                "com.facebook.orca",
+                "com.facebook.mlite",
+                "org.telegram.messenger",
+                "com.android.chrome",
+                "com.google.android.apps.classroom",
+                "us.zoom.videomeetings",
+                "com.google.android.apps.tachyon"
+            )
+            if (fgLow !in alwaysOpenStudyApps) {
+                // Facebook capped at 60 minutes per day during Exam Mode
+                if (fgLow == "com.facebook.katana" || fgLow == "com.facebook.lite") {
+                    val todayKey = store.todayStr()
+                    if (store.examFbDateStr != todayKey) {
+                        store.examFbDateStr = todayKey
+                        store.examFbSecondsToday = 0
+                    }
+                    store.examFbSecondsToday = store.examFbSecondsToday + 2
+                    if (store.examFbSecondsToday >= 3600) {
+                        val msg = if (store.isArabic) {
+                            "📚 وضع الامتحان: انتهت ساعتك اليومية على فيسبوك (60 دقيقة) — ركّز في مذاكرتك يا بطل!"
+                        } else {
+                            "📚 Exam Mode: Your 60-minute daily Facebook limit is up — focus on studying!"
+                        }
+                        enforceLockOverlay("APP_BLOCKED", msg, 0L, fg)
+                        return
+                    }
+                } else if (isExamBlockedGameOrEntertainment(fgLow)) {
+                    val msg = if (store.isArabic) {
+                        "📚 وضع الامتحان مفعّل — تم قفل الألعاب وتطبيقات الترفيه تلقائياً حتى انتهاء فترة امتحاناتك!"
+                    } else {
+                        "📚 Exam Mode active — games & entertainment are locked until exams end!"
+                    }
+                    enforceLockOverlay("APP_BLOCKED", msg, 0L, fg)
+                    return
+                }
+            }
+        }
 
         val rules = store.getAppRules()
         var changed = false
@@ -907,5 +953,27 @@ class GuardianService : Service() {
         }
         if (fg != lastBlockedPkg) lastBlockedPkg = null
         if (changed) store.saveAppRules(rules)
+    }
+
+    private fun isExamBlockedGameOrEntertainment(pkgLower: String): Boolean {
+        val blockedKeywords = listOf(
+            "pubg", "tencent.ig", "freefire", "garena", "subwaysurf", "kiloo", "supercell",
+            "clash", "brawlstars", "roblox", "minecraft", "mobile.legends", "callofduty",
+            "activision", "easports", "fifa", "konami", "pes", "gameloft", "candycrush",
+            "dreamleague", "amongus", "ludo", "chess.com", "8ballpool", "miniclip",
+            "musically", "ss.android.ugc", "tiktok", "kwai", "likee", "snapchat", "netflix", "shahid"
+        )
+        if (blockedKeywords.any { pkgLower.contains(it) }) return true
+        return try {
+            val ai = packageManager.getApplicationInfo(pkgLower, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ai.category == ApplicationInfo.CATEGORY_GAME
+            } else {
+                @Suppress("DEPRECATION")
+                (ai.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 }
