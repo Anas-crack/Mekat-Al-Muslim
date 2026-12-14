@@ -18,6 +18,13 @@ data class RemoteAppStat(
     val weeklyMinutes: Int
 )
 
+data class RemoteRestrictedApp(
+    val appName: String,
+    val packageName: String,
+    val limitMinutes: Int,
+    val isFullyBlocked: Boolean
+)
+
 data class RemoteChildReport(
     val childId: String,
     val name: String,
@@ -29,7 +36,8 @@ data class RemoteChildReport(
     val isBanned: Boolean,
     val banRemainingMinutes: Int,
     val prayers: Map<String, String>,
-    val apps: List<RemoteAppStat>
+    val apps: List<RemoteAppStat>,
+    val restrictedApps: List<RemoteRestrictedApp> = emptyList()
 )
 
 object FamilyCloudSync {
@@ -183,6 +191,19 @@ object FamilyCloudSync {
 
         val nowMs = System.currentTimeMillis()
         val banRemMs = maxOf(0L, store.prayerBanUntilMs - nowMs)
+        val restrictedArr = JSONArray()
+        try {
+            for (rule in store.getAppRules()) {
+                val fullyBlocked = (rule.dailyLimitMinutes <= 1 && rule.secondsUsedToday >= 60)
+                restrictedArr.put(JSONObject().apply {
+                    put("appName", rule.appName.ifBlank { rule.packageName.substringAfterLast('.') }.take(60))
+                    put("pkg", rule.packageName.take(120))
+                    put("limitMin", rule.dailyLimitMinutes)
+                    put("blocked", fullyBlocked)
+                })
+            }
+        } catch (_: Exception) { }
+
         val payload = JSONObject().apply {
             put("childId", childId)
             put("name", store.userName.ifBlank { "طفل" }.take(60))
@@ -196,6 +217,7 @@ object FamilyCloudSync {
             put("banRemainingMin", (banRemMs / 60_000L).toInt())
             put("prayers", prayersObj)
             put("apps", appsArr)
+            put("restrictedApps", restrictedArr)
         }
 
         val url = "$RTDB_BASE/families/$code/children/$childId.json"
@@ -239,6 +261,14 @@ object FamilyCloudSync {
                         } else {
                             list.add(AppRule(pkg, appName, mins))
                         }
+                        store.saveAppRules(list)
+                    }
+                }
+                "UNBLOCK_APP" -> {
+                    val pkg = obj.optString("pkg", "")
+                    if (pkg.isNotEmpty()) {
+                        val list = store.getAppRules().toMutableList()
+                        list.removeAll { it.packageName.equals(pkg, ignoreCase = true) }
                         store.saveAppRules(list)
                     }
                 }
@@ -294,6 +324,21 @@ object FamilyCloudSync {
                         ))
                     }
                 }
+                val restricted = mutableListOf<RemoteRestrictedApp>()
+                c.optJSONArray("restrictedApps")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val ro = arr.optJSONObject(i) ?: continue
+                        val pkg = ro.optString("pkg", "")
+                        if (pkg.isNotEmpty()) {
+                            restricted.add(RemoteRestrictedApp(
+                                appName = ro.optString("appName", pkg.substringAfterLast('.')),
+                                packageName = pkg,
+                                limitMinutes = ro.optInt("limitMin", 0),
+                                isFullyBlocked = ro.optBoolean("blocked", false)
+                            ))
+                        }
+                    }
+                }
                 out.add(RemoteChildReport(
                     childId = cid,
                     name = c.optString("name", "طفل"),
@@ -305,7 +350,8 @@ object FamilyCloudSync {
                     isBanned = c.optBoolean("isBanned", false),
                     banRemainingMinutes = c.optInt("banRemainingMin", 0),
                     prayers = pMap,
-                    apps = apps
+                    apps = apps,
+                    restrictedApps = restricted
                 ))
             }
         } catch (_: Exception) { }

@@ -16,7 +16,8 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.*
-import java.security.MessageDigest
+import com.muslimtimekeeper.app.core.DevAccount
+import com.muslimtimekeeper.app.core.PrefsStore
 import java.util.Locale
 
 object LampLoginDialog {
@@ -31,15 +32,20 @@ object LampLoginDialog {
             .replace('ة', 'ه')
     }
 
-    private fun isValidDeveloperName(raw: String): Boolean {
-        val enClean = raw.trim().replace(Regex("\\s+"), " ")
-        if (enClean.equals("Anas Mohamed", ignoreCase = true)) return true
-        val arClean = normalizeArName(raw)
-        if (arClean == "انس محمد") return true
+    private fun isValidNameForAccount(raw: String, acc: DevAccount): Boolean {
+        val cleaned = raw.trim().replace(Regex("\\s+"), " ")
+        if (cleaned.isBlank()) return false
+        if (acc.nameEn.isNotBlank()) {
+            val targetEn = acc.nameEn.trim().replace(Regex("\\s+"), " ")
+            if (cleaned.equals(targetEn, ignoreCase = true)) return true
+        }
+        if (acc.nameAr.isNotBlank()) {
+            if (normalizeArName(cleaned) == normalizeArName(acc.nameAr)) return true
+        }
         return false
     }
 
-    fun show(context: Context, isArabic: Boolean, expectedPassHash: String, onAuthenticated: () -> Unit) {
+    fun show(context: Context, isArabic: Boolean, store: PrefsStore, onAuthenticated: (Int) -> Unit) {
         val dlg = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#060912")))
@@ -52,6 +58,7 @@ object LampLoginDialog {
         var isLit = false
         var glowFactor = 0f
         var cordPullPx = 0f
+        var selectedSlot = 0 // 0 = not chosen yet; must choose 1, 2, or 3!
 
         val root = FrameLayout(context).apply {
             setBackgroundColor(Color.parseColor("#060912"))
@@ -61,12 +68,12 @@ object LampLoginDialog {
         val contentCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(18), dp(20), dp(24))
+            setPadding(dp(20), dp(14), dp(20), dp(24))
         }
 
         val loginCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(18))
+            setPadding(dp(18), dp(18), dp(18), dp(16))
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#D9121A2B"))
                 cornerRadius = dpf(24f)
@@ -167,7 +174,7 @@ object LampLoginDialog {
 
                 val cordBaseX = cx + dpf(26f)
                 val cordBaseY = shadeBotY
-                val knobY = cordBaseY + dpf(44f) + cordPullPx
+                val knobY = cordBaseY + dpf(40f) + cordPullPx
 
                 cordPaint.color = lerpColor(Color.parseColor("#64748B"), Color.parseColor("#FDE68A"), glowFactor)
                 canvas.drawLine(cordBaseX, cordBaseY, cordBaseX, knobY, cordPaint)
@@ -230,7 +237,7 @@ object LampLoginDialog {
             }
         }
 
-        contentCol.addView(lampView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(230)))
+        contentCol.addView(lampView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(200)))
 
         loginCard.addView(TextView(context).apply {
             text = "🛠️ DEVELOPER MODE"
@@ -242,19 +249,78 @@ object LampLoginDialog {
         })
         loginCard.addView(TextView(context).apply {
             text = if (isArabic) "أهلاً بعودتك يا مطور" else "Welcome back."
-            textSize = 21f
+            textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, dp(2))
         })
         loginCard.addView(TextView(context).apply {
-            text = if (isArabic) "أدخل اسم المطور والرمز السري للدخول" else "Enter developer name & passcode"
+            text = if (isArabic) "هل أنت المطور الأول أم الثاني أم الثالث؟" else "Which developer slot are you (1, 2, or 3)?"
             textSize = 12.5f
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FDE68A"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(16))
+            setPadding(0, dp(2), 0, dp(10))
         })
+
+        // Developer Slot Selector Row (المطور 1 / المطور 2 / المطور 3)
+        val slotRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+        val slotBtns = mutableListOf<TextView>()
+        val slotLabels = if (isArabic) {
+            listOf(1 to "المطور ١", 2 to "المطور ٢", 3 to "المطور ٣")
+        } else {
+            listOf(1 to "Dev #1", 2 to "Dev #2", 3 to "Dev #3")
+        }
+
+        fun updateSlotStyles() {
+            for (i in slotBtns.indices) {
+                val slotNum = i + 1
+                val btn = slotBtns[i]
+                val isSel = (selectedSlot == slotNum)
+                btn.background = if (isSel) {
+                    GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(Color.parseColor("#F5D061"), Color.parseColor("#D97706"))
+                    ).apply { cornerRadius = dpf(12f) }
+                } else {
+                    GradientDrawable().apply {
+                        setColor(Color.parseColor("#182238"))
+                        cornerRadius = dpf(12f)
+                        setStroke(dp(1), Color.parseColor("#44F5D061"))
+                    }
+                }
+                btn.setTextColor(if (isSel) Color.parseColor("#0A1124") else Color.parseColor("#CBD5E1"))
+            }
+        }
+
+        for ((slotNum, label) in slotLabels) {
+            val tv = TextView(context).apply {
+                text = label
+                textSize = 12.5f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(3); marginEnd = dp(3)
+                }
+                setOnClickListener {
+                    selectedSlot = slotNum
+                    updateSlotStyles()
+                }
+            }
+            slotBtns.add(tv)
+            slotRow.addView(tv)
+        }
+        updateSlotStyles()
+        loginCard.addView(slotRow)
 
         fun inputBg(): GradientDrawable = GradientDrawable().apply {
             setColor(Color.parseColor("#182238"))
@@ -263,22 +329,21 @@ object LampLoginDialog {
         }
 
         loginCard.addView(TextView(context).apply {
-            text = if (isArabic) "اسم المطور" else "Developer Name"
+            text = if (isArabic) "اسم المطور (عربي أو إنجليزي)" else "Developer Name (Arabic or English)"
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#CBD5E1"))
             setPadding(dp(4), 0, dp(4), dp(4))
         })
         val nameIn = EditText(context).apply {
-            // Neutral hint — never reveals the developer's actual name!
             hint = if (isArabic) "اكتب الاسم هنا..." else "Enter name..."
             setHintTextColor(Color.parseColor("#64748B"))
             setTextColor(Color.WHITE)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
             background = inputBg()
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(14), dp(11), dp(14), dp(11))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(12)
+                bottomMargin = dp(10)
             }
         }
         loginCard.addView(nameIn)
@@ -296,7 +361,7 @@ object LampLoginDialog {
             setTextColor(Color.WHITE)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             background = inputBg()
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(14), dp(11), dp(14), dp(11))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(8)
             }
@@ -312,6 +377,11 @@ object LampLoginDialog {
         }
         loginCard.addView(errTv)
 
+        fun shakeError(msg: String) {
+            errTv.text = msg
+            ObjectAnimator.ofFloat(loginCard, "translationX", 0f, -14f, 14f, -10f, 10f, 0f).setDuration(320L).start()
+        }
+
         val btnSignIn = Button(context).apply {
             text = if (isArabic) "🔓 دخول وتفعيل وضع المطور" else "🔓 Sign In"
             isAllCaps = false
@@ -323,27 +393,32 @@ object LampLoginDialog {
                 intArrayOf(Color.parseColor("#F5D061"), Color.parseColor("#D97706"))
             ).apply { cornerRadius = dpf(14f) }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
-                bottomMargin = dp(10)
+                bottomMargin = dp(8)
             }
             setOnClickListener {
+                if (selectedSlot !in 1..3) {
+                    shakeError(if (isArabic) "⚠️ اختر رقمك أولاً (المطور ١ أو ٢ أو ٣)" else "⚠️ Select your developer number first")
+                    return@setOnClickListener
+                }
+                val acc = store.getDevAccount(selectedSlot)
+                if (!acc.enabled || acc.passHash.isBlank() || (acc.nameAr.isBlank() && acc.nameEn.isBlank())) {
+                    shakeError(if (isArabic) "❌ رقم المطور غير صحيح أو غير مفعّل" else "❌ Invalid or inactive developer slot")
+                    return@setOnClickListener
+                }
                 val enteredName = nameIn.text.toString()
-                val enteredPass = passIn.text.toString().trim().lowercase(Locale.US)
-                val passHash = MessageDigest.getInstance("SHA-256")
-                    .digest(enteredPass.toByteArray(Charsets.UTF_8))
-                    .joinToString("") { "%02x".format(it) }
+                val enteredPassHash = store.sha256DevPass(passIn.text.toString())
 
-                if (!isValidDeveloperName(enteredName)) {
-                    errTv.text = if (isArabic) "❌ اسم المطور غير صحيح" else "❌ Incorrect developer name"
-                    ObjectAnimator.ofFloat(loginCard, "translationX", 0f, -14f, 14f, -10f, 10f, 0f).setDuration(320L).start()
+                if (!isValidNameForAccount(enteredName, acc)) {
+                    shakeError(if (isArabic) "❌ اسم المطور لا يطابق رقم المطور المختار" else "❌ Developer name does not match slot #$selectedSlot")
                     return@setOnClickListener
                 }
-                if (passHash != expectedPassHash) {
-                    errTv.text = if (isArabic) "❌ كلمة المرور غير صحيحة" else "❌ Incorrect passcode"
-                    ObjectAnimator.ofFloat(loginCard, "translationX", 0f, -14f, 14f, -10f, 10f, 0f).setDuration(320L).start()
+                if (enteredPassHash != acc.passHash) {
+                    shakeError(if (isArabic) "❌ كلمة المرور غير صحيحة" else "❌ Incorrect passcode")
                     return@setOnClickListener
                 }
+                store.activeDeveloperSlot = selectedSlot
                 dlg.dismiss()
-                onAuthenticated()
+                onAuthenticated(selectedSlot)
             }
         }
         loginCard.addView(btnSignIn)
@@ -353,13 +428,13 @@ object LampLoginDialog {
             textSize = 13f
             setTextColor(Color.parseColor("#94A3B8"))
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(4))
+            setPadding(dp(12), dp(6), dp(12), dp(4))
             setOnClickListener { dlg.dismiss() }
         }
         loginCard.addView(btnCancel)
 
         contentCol.addView(loginCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(8)
+            topMargin = dp(4)
         })
 
         val closeX = TextView(context).apply {

@@ -19,18 +19,15 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Particle Morphing Day/Night Switch (Inspired by Switch Button Animation):
- * - progress = 0f -> Dark Night (glowing indigo square-rounded thumb on LEFT with particle Crescent Moon)
- * - progress = 0.5f -> Mid-flight particle burst dispersing & swirling into stars
- * - progress = 1f -> Warm Daylight (glowing golden-amber thumb on RIGHT with radiating particle Sun)
+ * Particle Morphing Day/Night Switch (Calm Eye-Friendly Palette + Right-Facing Crescent + 2 Stars):
+ * - progress = 0f -> Dark Night (glowing indigo rounded-square thumb on LEFT with C-shaped Crescent Moon + 2 little stars)
+ * - progress = 0.5f -> Mid-flight particle burst swirling into stars
+ * - progress = 1f -> Calm Warm Daylight (soft warm sandstone/cream — zero harsh white glare — with radiating particle Sun)
  */
 class ParticleThemeSwitchView(
     context: Context,
     initialIsLight: Boolean = false
 ) : View(context) {
-
-    private val d = resources.displayMetrics.density
-    private fun dpf(v: Float): Float = v * d
 
     var progress: Float = if (initialIsLight) 1f else 0f
         set(value) {
@@ -42,7 +39,8 @@ class ParticleThemeSwitchView(
         val moonX: Float, val moonY: Float,
         val sunX: Float, val sunY: Float,
         val burstAngle: Float, val burstDist: Float,
-        val sizeScale: Float
+        val sizeScale: Float,
+        val isStar: Boolean = false
     )
 
     private val dots: List<Dot>
@@ -59,31 +57,31 @@ class ParticleThemeSwitchView(
         val rng = Random(2026)
         val list = mutableListOf<Dot>()
 
-        // Generate 36 deterministic particles forming a crisp Crescent Moon (at 0f) and Radiating Sun (at 1f)
+        // 34 crescent particles: curved back on the LEFT (angles 55°..305°), open bite facing RIGHT (proper C-crescent!)
         val moonPts = mutableListOf<Pair<Float, Float>>()
-        for (i in 0 until 32) {
-            val a = (-0.75 * PI) + (i / 31.0) * (1.42 * PI)
-            val rOuter = 0.34f
-            val rInner = 0.20f + (i % 3) * 0.05f
-            val r = if (i % 2 == 0) rOuter else rInner
-            moonPts.add((cos(a).toFloat() * r - 0.05f) to (sin(a).toFloat() * r))
+        for (i in 0 until 18) {
+            // Outer left arc (from bottom-right 52° around left 180° to top-right 308°)
+            val a = Math.toRadians(52.0 + (i / 17.0) * 256.0)
+            moonPts.add((cos(a).toFloat() * 0.31f - 0.02f) to (sin(a).toFloat() * 0.31f))
         }
-        // 4 little twinkling stars beside the crescent
-        moonPts.add(0.24f to -0.22f)
-        moonPts.add(0.30f to -0.04f)
-        moonPts.add(0.18f to -0.08f)
-        moonPts.add(0.25f to 0.16f)
+        for (i in 0 until 16) {
+            // Inner bite arc shifted right so the crescent is plump on the left and opens cleanly to the right
+            val a = Math.toRadians(68.0 + (i / 15.0) * 224.0)
+            moonPts.add((cos(a).toFloat() * 0.23f + 0.08f) to (sin(a).toFloat() * 0.25f))
+        }
+        // 2 crisp little stars positioned neatly at the upper-right of the crescent!
+        moonPts.add(0.16f to -0.18f)
+        moonPts.add(0.27f to -0.05f)
 
         val sunPts = mutableListOf<Pair<Float, Float>>()
-        // 16 core sun circle dots + 20 radiating ray dots
         for (i in 0 until 16) {
             val a = (i / 16.0) * 2.0 * PI
-            val r = if (i % 2 == 0) 0.18f else 0.09f
+            val r = if (i % 2 == 0) 0.17f else 0.09f
             sunPts.add((cos(a).toFloat() * r) to (sin(a).toFloat() * r))
         }
         for (i in 0 until 20) {
             val rayIdx = i % 10
-            val ring = if (i < 10) 0.29f else 0.37f
+            val ring = if (i < 10) 0.28f else 0.36f
             val a = (rayIdx / 10.0) * 2.0 * PI
             sunPts.add((cos(a).toFloat() * ring) to (sin(a).toFloat() * ring))
         }
@@ -91,6 +89,7 @@ class ParticleThemeSwitchView(
         for (i in 0 until 36) {
             val mp = moonPts[i]
             val sp = sunPts[i]
+            val star = (i >= 34)
             list.add(
                 Dot(
                     moonX = mp.first,
@@ -98,8 +97,9 @@ class ParticleThemeSwitchView(
                     sunX = sp.first,
                     sunY = sp.second,
                     burstAngle = rng.nextFloat() * (2f * PI.toFloat()),
-                    burstDist = 0.22f + rng.nextFloat() * 0.36f,
-                    sizeScale = 0.75f + rng.nextFloat() * 0.65f
+                    burstDist = 0.22f + rng.nextFloat() * 0.34f,
+                    sizeScale = if (star) 1.35f else (0.78f + rng.nextFloat() * 0.55f),
+                    isStar = star
                 )
             )
         }
@@ -131,14 +131,14 @@ class ParticleThemeSwitchView(
         val pad = h * 0.08f
         val trackR = h * 0.34f
 
-        // 1. Pill Track Background (Dark Obsidian -> Warm Cream Ivory)
+        // 1. Pill Track Background (Dark Obsidian -> Calm Warm Sandstone, zero harsh glare)
         rectF.set(pad, pad, w - pad, h - pad)
-        val trackCol = lerpColor(Color.parseColor("#0D1018"), Color.parseColor("#EFECE4"), p)
+        val trackCol = lerpColor(Color.parseColor("#0D1018"), Color.parseColor("#CFC8B8"), p)
         trackPaint.color = trackCol
         canvas.drawRoundRect(rectF, trackR, trackR, trackPaint)
 
         trackBorderPaint.strokeWidth = (h * 0.025f).coerceAtLeast(1f)
-        trackBorderPaint.color = lerpColor(Color.parseColor("#2A334A"), Color.parseColor("#D6CFC0"), p)
+        trackBorderPaint.color = lerpColor(Color.parseColor("#2A334A"), Color.parseColor("#A89E8B"), p)
         canvas.drawRoundRect(rectF, trackR, trackR, trackBorderPaint)
 
         // 2. Sliding Rounded-Square Thumb
@@ -151,14 +151,14 @@ class ParticleThemeSwitchView(
         val thumbCy = thumbY + thumbSize / 2f
         val thumbCorner = thumbSize * 0.28f
 
-        // Outer Ambient Glow (Indigo Blue in Night -> Warm Golden Amber in Day)
-        val glowR = thumbSize * 0.88f
-        val glowCol = lerpColor(Color.parseColor("#6366F1"), Color.parseColor("#F59E0B"), p)
+        // Soft Ambient Glow (Indigo in Night -> Calm Warm Amber in Day)
+        val glowR = thumbSize * 0.85f
+        val glowCol = lerpColor(Color.parseColor("#6366F1"), Color.parseColor("#D97706"), p)
         glowPaint.shader = RadialGradient(
             thumbCx, thumbCy, glowR,
             intArrayOf(
-                Color.argb(145, Color.red(glowCol), Color.green(glowCol), Color.blue(glowCol)),
-                Color.argb(45, Color.red(glowCol), Color.green(glowCol), Color.blue(glowCol)),
+                Color.argb(125, Color.red(glowCol), Color.green(glowCol), Color.blue(glowCol)),
+                Color.argb(36, Color.red(glowCol), Color.green(glowCol), Color.blue(glowCol)),
                 Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.55f, 1f),
@@ -166,21 +166,21 @@ class ParticleThemeSwitchView(
         )
         canvas.drawCircle(thumbCx, thumbCy, glowR, glowPaint)
 
-        // Thumb Glass Fill
+        // Thumb Glass Fill (Calm matte warm ivory in Daylight, never blinding white)
         thumbRect.set(thumbX, thumbY, thumbX + thumbSize, thumbY + thumbSize)
-        val tTop = lerpColor(Color.parseColor("#1E2438"), Color.parseColor("#FFFDF8"), p)
-        val tBot = lerpColor(Color.parseColor("#111624"), Color.parseColor("#F3E8D2"), p)
+        val tTop = lerpColor(Color.parseColor("#1E2438"), Color.parseColor("#E5DEC9"), p)
+        val tBot = lerpColor(Color.parseColor("#111624"), Color.parseColor("#CBBFA5"), p)
         thumbPaint.shader = LinearGradient(thumbX, thumbY, thumbX, thumbY + thumbSize, tTop, tBot, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(thumbRect, thumbCorner, thumbCorner, thumbPaint)
 
         thumbBorderPaint.strokeWidth = (h * 0.03f).coerceAtLeast(1.2f)
-        thumbBorderPaint.color = lerpColor(Color.parseColor("#818CF8"), Color.parseColor("#F59E0B"), p)
+        thumbBorderPaint.color = lerpColor(Color.parseColor("#818CF8"), Color.parseColor("#B45309"), p)
         canvas.drawRoundRect(thumbRect, thumbCorner, thumbCorner, thumbBorderPaint)
 
-        // 3. Morphing Star/Dust Particles (Moon <-> Swirl Burst <-> Sun)
-        val burst = sin(p * PI).toFloat() // 0 at ends, 1 at exact midpoint!
+        // 3. Morphing Star/Dust Particles (Right-Facing Crescent + 2 Stars <-> Swirl <-> Sun)
+        val burst = sin(p * PI).toFloat()
         val dotBaseR = (thumbSize * 0.032f).coerceAtLeast(1.2f)
-        val dotColor = lerpColor(Color.parseColor("#F8FAFC"), Color.parseColor("#92400E"), p)
+        val dotColor = lerpColor(Color.parseColor("#F1F5F9"), Color.parseColor("#78350F"), p)
 
         for (dot in dots) {
             val baseX = dot.moonX + (dot.sunX - dot.moonX) * p
@@ -190,9 +190,19 @@ class ParticleThemeSwitchView(
 
             val px = thumbCx + (baseX + swirlX) * thumbSize
             val py = thumbCy + (baseY + swirlY) * thumbSize
-            dotPaint.color = dotColor
+            dotPaint.color = if (dot.isStar && p < 0.35f) Color.parseColor("#FDE68A") else dotColor
             dotPaint.alpha = (255 - (burst * 55f)).toInt().coerceIn(140, 255)
-            canvas.drawCircle(px, py, dotBaseR * dot.sizeScale * (1f + burst * 0.25f), dotPaint)
+            val r = dotBaseR * dot.sizeScale * (1f + burst * 0.22f)
+            if (dot.isStar && p < 0.25f) {
+                // Draw a tiny 4-point star sparkle for the 2 stars!
+                val sLen = r * 1.9f
+                dotPaint.strokeWidth = (r * 0.85f).coerceAtLeast(1f)
+                canvas.drawLine(px - sLen, py, px + sLen, py, dotPaint)
+                canvas.drawLine(px, py - sLen, px, py + sLen, dotPaint)
+                canvas.drawCircle(px, py, r * 0.65f, dotPaint)
+            } else {
+                canvas.drawCircle(px, py, r, dotPaint)
+            }
         }
     }
 
@@ -219,8 +229,9 @@ object ParticleThemeShowcaseDialog {
         val d = context.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * d).toInt()
 
+        // Calm dim backdrop (no harsh white flash!)
         val root = FrameLayout(context).apply {
-            setBackgroundColor(Color.parseColor(if (switchingToLight) "#88080D1A" else "#88E2E8F0"))
+            setBackgroundColor(Color.parseColor(if (switchingToLight) "#88141A26" else "#880B111E"))
             alpha = 0f
         }
 
@@ -233,16 +244,13 @@ object ParticleThemeShowcaseDialog {
         dlg.setContentView(root)
         dlg.show()
 
-        // 1. Pop up smoothly in center of screen
         root.animate().alpha(1f).setDuration(180L).start()
         bigSwitch.animate()
             .scaleX(1f).scaleY(1f).alpha(1f)
             .setDuration(240L)
             .setInterpolator(OvershootInterpolator(1.25f))
             .withEndAction {
-                // 2. Play particle morph animation (Moon <-> Sun)
                 bigSwitch.animateTo(switchingToLight, durationMs = 760L) {
-                    // 3. Apply actual theme underneath, then smoothly dismiss
                     onApplyTheme()
                     bigSwitch.postDelayed({
                         root.animate().alpha(0f).setDuration(220L).withEndAction {

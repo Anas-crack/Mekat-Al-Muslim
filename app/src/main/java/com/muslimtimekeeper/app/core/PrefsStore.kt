@@ -32,6 +32,14 @@ data class ScheduleItem(
     val statusState: String = "" // "done", "missed", or ""
 )
 
+data class DevAccount(
+    val slot: Int,
+    val nameAr: String,
+    val nameEn: String,
+    val passHash: String,
+    val enabled: Boolean
+)
+
 class PrefsStore(context: Context) {
     private val prefs = context.getSharedPreferences("mtk_prefs", Context.MODE_PRIVATE)
 
@@ -664,6 +672,55 @@ class PrefsStore(context: Context) {
     var isDeveloperMode: Boolean
         get() = prefs.getBoolean("secret_developer_mode_enabled", false)
         set(v) = prefs.edit().putBoolean("secret_developer_mode_enabled", v).apply()
+
+    var activeDeveloperSlot: Int
+        get() = prefs.getInt("active_dev_slot", 1).coerceIn(1, 3)
+        set(v) = prefs.edit().putInt("active_dev_slot", v.coerceIn(1, 3)).apply()
+
+    fun sha256DevPass(raw: String): String {
+        val cleaned = raw.trim().lowercase(java.util.Locale.US)
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(cleaned.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    fun getDevAccount(slot: Int): DevAccount {
+        if (slot == 1) {
+            return DevAccount(
+                slot = 1,
+                nameAr = "أنس محمد",
+                nameEn = "Anas Mohamed",
+                passHash = devPassHash,
+                enabled = true
+            )
+        }
+        val s = slot.coerceIn(2, 3)
+        val enabled = prefs.getBoolean("dev_${s}_enabled", false)
+        val nAr = prefs.getString("dev_${s}_name_ar", "") ?: ""
+        val nEn = prefs.getString("dev_${s}_name_en", "") ?: ""
+        val pHash = prefs.getString("dev_${s}_pass_hash", "") ?: ""
+        return DevAccount(s, nAr, nEn, pHash, enabled && pHash.isNotBlank() && (nAr.isNotBlank() || nEn.isNotBlank()))
+    }
+
+    fun saveBackupDevAccount(slot: Int, nameAr: String, nameEn: String, passHash: String, enabled: Boolean = true) {
+        if (slot !in 2..3) return
+        prefs.edit()
+            .putBoolean("dev_${slot}_enabled", enabled)
+            .putString("dev_${slot}_name_ar", nameAr.trim())
+            .putString("dev_${slot}_name_en", nameEn.trim())
+            .putString("dev_${slot}_pass_hash", passHash.trim())
+            .apply()
+    }
+
+    fun clearBackupDevAccount(slot: Int) {
+        if (slot !in 2..3) return
+        prefs.edit()
+            .putBoolean("dev_${slot}_enabled", false)
+            .remove("dev_${slot}_name_ar")
+            .remove("dev_${slot}_name_en")
+            .remove("dev_${slot}_pass_hash")
+            .apply()
+    }
 
 
     // --- Mushaf Bookmark (العلامة في المصحف) ---
