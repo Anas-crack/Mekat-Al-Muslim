@@ -797,11 +797,137 @@ class MainActivity : AppCompatActivity() {
                 if (store.userName.isBlank()) promptUserName()
                 else if (store.userRole.isBlank()) uiHandler.postDelayed({ promptAgeAndRole() }, 350L)
                 if (store.autoLocationEnabled) detectLocationAndCityAsync(silent = true)
+                uiHandler.postDelayed({ checkForAppUpdateOnStartup() }, 1400L)
             }
         }
     }
 
     private var autoUpdateCheckedOnce = false
+
+    private fun checkForAppUpdateOnStartup() {
+        if (autoUpdateCheckedOnce || updateInProgress) return
+        autoUpdateCheckedOnce = true
+        val repo = store.updateRepo.ifBlank { UpdateManager.DEFAULT_REPO }
+        if (!repo.contains("/")) return
+        Thread {
+            try {
+                val res = UpdateManager.checkLatestReleaseDetailed(this@MainActivity, repo)
+                val rel = res.release ?: return@Thread
+                if (rel.versionTag.equals(store.dismissedUpdateTag, ignoreCase = true)) return@Thread
+                uiHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        showAutoUpdateDialog(rel)
+                    }
+                }
+            } catch (_: Exception) { }
+        }.start()
+    }
+
+    private fun showAutoUpdateDialog(rel: com.muslimtimekeeper.app.core.ReleaseInfo) {
+        val ar = store.isArabic
+        val curVer = UpdateManager.getCurrentVersionName(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(22), dp(20), dp(18))
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#10B981", 24)
+        }
+        box.addView(TextView(this).apply {
+            text = "🚀"
+            textSize = 38f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(4))
+        })
+        box.addView(TextView(this).apply {
+            text = if (ar) "يتوفر تحديث جديد للتطبيق!" else "New Update Available!"
+            textSize = 18.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#34D399"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(6))
+        })
+        box.addView(TextView(this).apply {
+            text = if (ar) "الإصدار الحالي: v$curVer   ⬅   الجديد: ${rel.versionTag}" else "Current: v$curVer  ->  New: ${rel.versionTag}"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FDE68A"))
+            gravity = Gravity.CENTER
+            background = solidBg(if (store.isDarkMode) "#1E293B" else "#E2E8F0", 12, "#F59E0B")
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        })
+        box.addView(TextView(this).apply {
+            text = if (ar) {
+                "نزل إصدار جديد من ميقات المسلم بتحسينات ومميزات جديدة. هل تريد تثبيته الآن أم لاحقاً؟"
+            } else {
+                "A newer version of Muslim Miqat is ready with improvements and fixes. Would you like to install it now or later?"
+            }
+            textSize = 13.5f
+            setTextColor(textPrimary())
+            gravity = Gravity.CENTER
+            setLineSpacing(dpf(2f), 1.12f)
+            setPadding(dp(4), 0, dp(4), dp(10))
+        })
+
+        val cleanNotes = rel.releaseNotes.trim()
+        if (cleanNotes.isNotBlank()) {
+            val snippet = if (cleanNotes.length > 260) cleanNotes.take(260) + "..." else cleanNotes
+            box.addView(TextView(this).apply {
+                text = snippet
+                textSize = 12f
+                setTextColor(textMuted())
+                background = solidBg(if (store.isDarkMode) "#0F172A" else "#F1F5F9", 12, "#334155")
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(12)
+                }
+            })
+        }
+
+        val dlg = AlertDialog.Builder(this).setView(box).setCancelable(true).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        val installNowBtn = TextView(this).apply {
+            text = if (ar) "🚀 تثبيت الآن" else "🚀 Install Now"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = gradientBg("#059669", "#10B981", 16)
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+            setOnClickListener {
+                dlg.dismiss()
+                launchApkUpdate(rel.apkDownloadUrl)
+            }
+        }
+        val installLaterBtn = TextView(this).apply {
+            text = if (ar) "⏳ التثبيت لاحقاً" else "⏳ Install Later"
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(textPrimary())
+            gravity = Gravity.CENTER
+            background = solidBg(if (store.isDarkMode) "#1E293B" else "#E2E8F0", 16, "#475569")
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener {
+                store.dismissedUpdateTag = rel.versionTag
+                dlg.dismiss()
+                Toast.makeText(
+                    this@MainActivity,
+                    if (ar) "حسناً! يمكنك التحديث يدوياً في أي وقت من الإدارة ← التحديثات" else "Got it! You can update anytime from Manage -> Updates",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+        box.addView(installNowBtn)
+        box.addView(installLaterBtn)
+        dlg.show()
+    }
 
     private fun vibrateDhikr(completed: Boolean) {
         try {

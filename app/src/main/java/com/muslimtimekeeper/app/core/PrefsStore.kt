@@ -330,6 +330,10 @@ class PrefsStore(context: Context) {
         get() = java.lang.Double.longBitsToDouble(prefs.getLong("tz", java.lang.Double.doubleToRawLongBits(2.0)))
         set(v) = prefs.edit().putLong("tz", java.lang.Double.doubleToRawLongBits(v)).apply()
 
+    var dismissedUpdateTag: String
+        get() = prefs.getString("dismissed_update_tag", "") ?: ""
+        set(v) = prefs.edit().putString("dismissed_update_tag", v.trim()).apply()
+
     var updateRepo: String
         get() {
             val saved = (prefs.getString("update_repo", UpdateManager.DEFAULT_REPO) ?: "").trim()
