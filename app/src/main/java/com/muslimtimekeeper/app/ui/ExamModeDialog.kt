@@ -738,7 +738,7 @@ object ExamModeDialog {
                                     if (ar) "✅ تم تسجيل الخروج من وضع الامتحان بنجاح" else "✅ Signed out of Exam Mode",
                                     Toast.LENGTH_SHORT
                                 ).show()
-                                dialog.dismiss()
+                                dlg.dismiss()
                             }
                             .setNegativeButton(if (ar) "إلغاء" else "Cancel", null)
                             .show()
