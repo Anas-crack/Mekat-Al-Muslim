@@ -847,10 +847,19 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("exam_fb_date_str", "") ?: ""
         set(v) = prefs.edit().putString("exam_fb_date_str", v).apply()
 
+    fun isExamModeScheduledUpcoming(): Boolean {
+        if (!examModeActive) return false
+        return examStartMs > 0L && System.currentTimeMillis() < examStartMs
+    }
+
     fun isExamModeCurrentlyActive(): Boolean {
         if (!examModeActive) return false
-        if (examEndMs > 0L && System.currentTimeMillis() > examEndMs) {
-            examModeActive = false
+        val now = System.currentTimeMillis()
+        if (examStartMs > 0L && now < examStartMs) {
+            return false // Do NOT lock games before exam start date!
+        }
+        if (examEndMs > 0L && now > examEndMs) {
+            examModeActive = false // Auto-close Exam Mode once exams end!
             return false
         }
         return true

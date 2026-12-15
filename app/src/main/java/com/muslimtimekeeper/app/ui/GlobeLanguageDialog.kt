@@ -6,6 +6,8 @@ import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -13,53 +15,64 @@ import android.view.Window
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.*
+import com.muslimtimekeeper.app.R
 import com.muslimtimekeeper.app.core.PrefsStore
-import com.muslimtimekeeper.app.core.Strings
+import java.util.Locale
 import kotlin.math.*
 
 /**
- * Interactive 3D Rotating Earth Globe Language Picker.
- * Shows ONLY the app's main supported languages pinned to their real countries on a 3D spinning globe.
+ * Realistic Textured 3D Rotating Earth Globe Language Picker (NASA Blue Marble projection).
+ * Supports major world languages across all continents with smooth 3D touch rotation,
+ * real continent coastlines, directional 3D sunlight shading, atmospheric glow, and instant search.
  */
 object GlobeLanguageDialog {
 
-    private data class CountryPin(
+    data class WorldLanguagePin(
         val langCode: String,
         val langName: String,
         val flag: String,
         val countryAr: String,
         val countryEn: String,
         val latDeg: Double,
-        val lonDeg: Double
+        val lonDeg: Double,
+        val isPrimary: Boolean = false
     )
 
-    private val PINS = listOf(
-        CountryPin("ar", "العربية", "🇪🇬", "مصر", "Egypt", 26.8, 30.8),
-        CountryPin("en", "English", "🇬🇧", "بريطانيا", "UK", 54.0, -2.5),
-        CountryPin("fr", "Français", "🇫🇷", "فرنسا", "France", 46.6, 2.2),
-        CountryPin("tr", "Türkçe", "🇹🇷", "تركيا", "Turkey", 39.0, 35.2),
-        CountryPin("id", "Bahasa Indonesia", "🇮🇩", "إندونيسيا", "Indonesia", -2.5, 118.0),
-        CountryPin("ur", "اردو", "🇵🇰", "باكستان", "Pakistan", 30.4, 69.3),
-        CountryPin("es", "Español", "🇪🇸", "إسبانيا", "Spain", 40.4, -3.7),
-        CountryPin("de", "Deutsch", "🇩🇪", "ألمانيا", "Germany", 51.2, 10.4)
-    )
-
-    // Simplified continent polygons (lat, lon pairs) for clean 3D globe land rendering
-    private val CONTINENTS: List<List<Pair<Double, Double>>> = listOf(
-        // Africa & Arabia
-        listOf(35.0 to -5.0, 37.0 to 10.0, 31.0 to 32.0, 29.0 to 48.0, 12.0 to 44.0, 11.0 to 51.0, -10.0 to 40.0, -34.0 to 20.0, -18.0 to 12.0, 5.0 to 9.0, 5.0 to -8.0, 15.0 to -17.0),
-        // Europe
-        listOf(36.0 to -9.0, 44.0 to -9.0, 50.0 to -5.0, 58.0 to -5.0, 62.0 to 6.0, 70.0 to 25.0, 60.0 to 42.0, 46.0 to 38.0, 40.0 to 26.0, 45.0 to 14.0, 42.0 to 3.0),
-        // Asia
-        listOf(42.0 to 28.0, 56.0 to 48.0, 70.0 to 80.0, 68.0 to 140.0, 52.0 to 142.0, 35.0 to 130.0, 22.0 to 114.0, 10.0 to 106.0, 14.0 to 98.0, 8.0 to 77.0, 24.0 to 67.0, 30.0 to 48.0),
-        // Indonesia / SE Asia islands
-        listOf(4.0 to 96.0, -6.0 to 106.0, -8.0 to 122.0, 1.0 to 128.0, 5.0 to 116.0),
-        // Australia
-        listOf(-12.0 to 130.0, -16.0 to 146.0, -37.0 to 149.0, -35.0 to 116.0, -20.0 to 115.0),
-        // North America
-        listOf(68.0 to -162.0, 70.0 to -95.0, 52.0 to -56.0, 25.0 to -80.0, 16.0 to -94.0, 32.0 to -117.0, 55.0 to -135.0),
-        // South America
-        listOf(11.0 to -75.0, 5.0 to -52.0, -8.0 to -35.0, -23.0 to -42.0, -54.0 to -68.0, -18.0 to -71.0, 2.0 to -80.0)
+    val WORLD_LANGUAGES = listOf(
+        WorldLanguagePin("ar", "العربية", "🇪🇬", "مصر / العالم العربي", "Egypt / Arabic", 26.8, 30.8, true),
+        WorldLanguagePin("en", "English", "🇬🇧", "بريطانيا / الإنجليزية", "UK / English", 54.0, -2.5, true),
+        WorldLanguagePin("fr", "Français", "🇫🇷", "فرنسا", "France", 46.6, 2.2, true),
+        WorldLanguagePin("tr", "Türkçe", "🇹🇷", "تركيا", "Turkey", 39.0, 35.2, true),
+        WorldLanguagePin("id", "Bahasa Indonesia", "🇮🇩", "إندونيسيا", "Indonesia", -2.5, 118.0, true),
+        WorldLanguagePin("ur", "اردو", "🇵🇰", "باكستان", "Pakistan", 30.4, 69.3, true),
+        WorldLanguagePin("es", "Español", "🇪🇸", "إسبانيا", "Spain", 40.4, -3.7, true),
+        WorldLanguagePin("de", "Deutsch", "🇩🇪", "ألمانيا", "Germany", 51.2, 10.4, true),
+        WorldLanguagePin("ms", "Bahasa Melayu", "🇲🇾", "ماليزيا", "Malaysia", 4.2, 102.0),
+        WorldLanguagePin("fa", "فارسی", "🇮🇷", "إيران", "Iran", 32.4, 53.7),
+        WorldLanguagePin("hi", "हिन्दी", "🇮🇳", "الهند", "India", 21.0, 78.9),
+        WorldLanguagePin("bn", "বাংলা", "🇧🇩", "بنغلاديش", "Bangladesh", 23.7, 90.3),
+        WorldLanguagePin("ru", "Русский", "🇷🇺", "روسيا", "Russia", 56.0, 48.0),
+        WorldLanguagePin("zh", "中文", "🇨🇳", "الصين", "China", 35.0, 104.0),
+        WorldLanguagePin("ja", "日本語", "🇯🇵", "اليابان", "Japan", 36.2, 138.2),
+        WorldLanguagePin("ko", "한국어", "🇰🇷", "كوريا الجنوبية", "South Korea", 36.5, 127.8),
+        WorldLanguagePin("it", "Italiano", "🇮🇹", "إيطاليا", "Italy", 42.5, 12.6),
+        WorldLanguagePin("pt", "Português", "🇧🇷", "البرازيل", "Brazil", -14.2, -51.9),
+        WorldLanguagePin("nl", "Nederlands", "🇳🇱", "هولندا", "Netherlands", 52.3, 5.3),
+        WorldLanguagePin("sv", "Svenska", "🇸🇪", "السويد", "Sweden", 60.1, 18.6),
+        WorldLanguagePin("pl", "Polski", "🇵🇱", "بولندا", "Poland", 52.0, 19.1),
+        WorldLanguagePin("el", "Ελληνικά", "🇬🇷", "اليونان", "Greece", 39.1, 22.9),
+        WorldLanguagePin("sw", "Kiswahili", "🇰🇪", "كينيا / شرق أفريقيا", "Kenya / Swahili", -1.3, 36.8),
+        WorldLanguagePin("ha", "Hausa", "🇳🇬", "نيجيريا", "Nigeria", 9.1, 8.7),
+        WorldLanguagePin("so", "Soomaali", "🇸🇴", "الصومال", "Somalia", 5.1, 46.2),
+        WorldLanguagePin("uz", "Oʻzbekcha", "🇺🇿", "أوزبكستان", "Uzbekistan", 41.3, 64.5),
+        WorldLanguagePin("kk", "Қазақша", "🇰🇿", "كازاخستان", "Kazakhstan", 48.0, 67.0),
+        WorldLanguagePin("az", "Azərbaycanca", "🇦🇿", "أذربيجان", "Azerbaijan", 40.4, 47.6),
+        WorldLanguagePin("th", "ไทย", "🇹🇭", "تايلاند", "Thailand", 15.8, 101.0),
+        WorldLanguagePin("vi", "Tiếng Việt", "🇻🇳", "فيتنام", "Vietnam", 14.1, 108.3),
+        WorldLanguagePin("tl", "Filipino", "🇵🇭", "الفلبين", "Philippines", 12.8, 121.8),
+        WorldLanguagePin("bs", "Bosanski", "🇧🇦", "البوسنة", "Bosnia", 43.9, 17.7),
+        WorldLanguagePin("sq", "Shqip", "🇦🇱", "ألبانيا", "Albania", 41.1, 20.1),
+        WorldLanguagePin("en_us", "English (US)", "🇺🇸", "أمريكا", "USA", 38.9, -97.0)
     )
 
     fun show(
@@ -72,7 +85,8 @@ object GlobeLanguageDialog {
         val dlg = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.setCancelable(!isFirstLaunch)
-        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#040814")))
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#030712")))
+        dlg.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
         dlg.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
 
         val d = context.resources.displayMetrics.density
@@ -80,12 +94,13 @@ object GlobeLanguageDialog {
         fun dpf(v: Float): Float = v * d
 
         var selectedCode = store.appLanguage.ifBlank { "ar" }
+        var searchQuery = ""
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.parseColor("#040814"))
-            setPadding(dp(16), dp(22), dp(16), dp(18))
+            setBackgroundColor(Color.parseColor("#030712"))
+            setPadding(dp(14), dp(20), dp(14), dp(16))
         }
 
         // Top header bar
@@ -95,11 +110,11 @@ object GlobeLanguageDialog {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(4) }
+            ).apply { bottomMargin = dp(6) }
         }
         topRow.addView(TextView(context).apply {
-            text = if (ar) "🌍 اختر لغتك من كوكب الأرض" else "🌍 Spin the Globe & Pick Your Language"
-            textSize = 17f
+            text = if (ar) "🌍 كوكب اللغات — اختر لغتك" else "🌍 World Globe — Choose Language"
+            textSize = 16.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#38BDF8"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -116,104 +131,200 @@ object GlobeLanguageDialog {
         }
         root.addView(topRow)
 
-        root.addView(TextView(context).apply {
-            text = if (ar) "لفّ الكرة الأرضية بإصبعك واضغط على دولتك أو لغتك" else "Drag to rotate Earth and tap your country or language"
-            textSize = 12.5f
-            setTextColor(Color.parseColor("#94A3B8"))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(8))
-        })
+        // Search bar for any world language
+        val searchIn = EditText(context).apply {
+            hint = if (ar) "🔍 ابحث عن أي لغة أو دولة (عربي، تركي، فرنسي، ياباني...)" else "🔍 Search any language or country..."
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 13f
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#111B2E"))
+                cornerRadius = dpf(14f)
+                setStroke(dp(1), Color.parseColor("#334155"))
+            }
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        root.addView(searchIn)
 
-        // Status pill showing currently focused/selected language
         val selectedLabelTv = TextView(context).apply {
-            textSize = 14f
+            textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FDE68A"))
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#182640"))
+                setColor(Color.parseColor("#142038"))
                 cornerRadius = dpf(16f)
                 setStroke(dp(1), Color.parseColor("#66F5D061"))
             }
-            setPadding(dp(16), dp(7), dp(16), dp(7))
+            setPadding(dp(14), dp(6), dp(14), dp(6))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
+            ).apply { bottomMargin = dp(4) }
         }
         root.addView(selectedLabelTv)
 
         fun updateSelectedBanner() {
-            val pin = PINS.firstOrNull { it.langCode == selectedCode } ?: PINS.first()
+            val pin = WORLD_LANGUAGES.firstOrNull { it.langCode == selectedCode } ?: WORLD_LANGUAGES.first()
             selectedLabelTv.text = "${pin.flag}  ${pin.langName}  •  ${if (ar) pin.countryAr else pin.countryEn}"
         }
         updateSelectedBanner()
 
-        // Interactive 3D Rotating Earth Globe View
+        // High-Resolution Realistic 3D Textured Earth Sphere View
         val globeView = object : View(context) {
-            // Yaw (longitude center in degrees) & Pitch (latitude tilt in degrees)
-            var rotLonDeg = -(PINS.firstOrNull { it.langCode == selectedCode }?.lonDeg ?: 30.8)
+            // Earth texture pixels (1024x512 equirectangular NASA Blue Marble)
+            private var texW = 0
+            private var texH = 0
+            private var texPixels: IntArray? = null
+
+            // Precomputed orthographic sphere buffer (184x184 for crisp 60fps real-time texture mapping)
+            private val sphSize = 184
+            private val sphHalf = sphSize / 2f
+            private val sphPixels = IntArray(sphSize * sphSize)
+            private val sphBitmap = Bitmap.createBitmap(sphSize, sphSize, Bitmap.Config.ARGB_8888)
+            private val nxLut = FloatArray(sphSize * sphSize)
+            private val nyLut = FloatArray(sphSize * sphSize)
+            private val nzLut = FloatArray(sphSize * sphSize)
+            private val lightLut = FloatArray(sphSize * sphSize)
+            private val insideLut = BooleanArray(sphSize * sphSize)
+
+            var rotLonDeg = -(WORLD_LANGUAGES.firstOrNull { it.langCode == selectedCode }?.lonDeg ?: 30.8)
             var rotLatDeg = 22.0
             private var isUserDragging = false
             private var lastX = 0f
             private var lastY = 0f
-            private var downX = 0f
-            private var downY = 0f
             private var movedDist = 0f
+            private var dirtySphere = true
 
-            // Hit-test cache of front-facing pins drawn on last frame
-            private val visiblePinRects = mutableListOf<Pair<RectF, CountryPin>>()
-
+            private val visiblePinRects = mutableListOf<Pair<RectF, WorldLanguagePin>>()
             private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
             private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-            private val oceanPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-            private val landPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = Color.parseColor("#1D6B52")
-            }
-            private val landStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = dpf(1f)
-                color = Color.parseColor("#34D399")
-            }
-            private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = dpf(0.7f)
-                color = Color.parseColor("#3360A5FA")
-            }
-            private val specPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = dpf(1.8f)
-                color = Color.parseColor("#8838BDF8")
+                strokeWidth = dpf(1.6f)
+                color = Color.parseColor("#6638BDF8")
             }
             private val pinDotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val pinBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val pinBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = dpf(1.2f)
+                strokeWidth = dpf(1.1f)
             }
             private val pinTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
 
-            // Deterministic stars
-            private val stars = List(48) { i ->
-                val a = ((i * 73) % 1000) / 1000f
+            private val stars = List(55) { i ->
+                val a = ((i * 73 + 17) % 1000) / 1000f
                 val b = ((i * 197 + 41) % 1000) / 1000f
-                val r = dpf(0.8f + (i % 3) * 0.6f)
+                val r = dpf(0.7f + (i % 3) * 0.55f)
                 Triple(a, b, r)
+            }
+
+            init {
+                // Load real Earth texture from drawable-nodpi/earth_texture.jpg
+                try {
+                    val opts = BitmapFactory.Options().apply { inScaled = false }
+                    val rawBmp = BitmapFactory.decodeResource(resources, R.drawable.earth_texture, opts)
+                    if (rawBmp != null) {
+                        texW = rawBmp.width
+                        texH = rawBmp.height
+                        texPixels = IntArray(texW * texH)
+                        rawBmp.getPixels(texPixels!!, 0, texW, 0, 0, texW, texH)
+                        rawBmp.recycle()
+                    }
+                } catch (_: Exception) { }
+
+                // Precompute unit sphere normals & realistic directional sunlight
+                val lx = -0.38f; val ly = 0.36f; val lz = 0.85f
+                val lLen = sqrt(lx * lx + ly * ly + lz * lz)
+                val nlx = lx / lLen; val nly = ly / lLen; val nlz = lz / lLen
+
+                for (py in 0 until sphSize) {
+                    val ny = -(py - sphHalf + 0.5f) / sphHalf
+                    for (px in 0 until sphSize) {
+                        val nx = (px - sphHalf + 0.5f) / sphHalf
+                        val r2 = nx * nx + ny * ny
+                        val idx = py * sphSize + px
+                        if (r2 <= 1.0f) {
+                            val nz = sqrt(1.0f - r2)
+                            insideLut[idx] = true
+                            nxLut[idx] = nx
+                            nyLut[idx] = ny
+                            nzLut[idx] = nz
+                            val diff = (nx * nlx + ny * nly + nz * nlz).coerceIn(0f, 1f)
+                            // Warm ambient + bright sunlight + soft limb darkening
+                            lightLut[idx] = (0.34f + 0.82f * diff) * (0.72f + 0.28f * nz)
+                        }
+                    }
+                }
+            }
+
+            private fun renderTexturedSphere() {
+                val tp = texPixels ?: return
+                val tw = texW
+                val th = texH
+                val pitchRad = Math.toRadians(rotLatDeg)
+                val cosP = cos(pitchRad).toFloat()
+                val sinP = sin(pitchRad).toFloat()
+                val lonShift = Math.toRadians(-rotLonDeg).toFloat()
+                val invTwoPi = (1.0 / (2.0 * Math.PI)).toFloat()
+                val invPi = (1.0 / Math.PI).toFloat()
+
+                for (idx in 0 until sphSize * sphSize) {
+                    if (!insideLut[idx]) {
+                        sphPixels[idx] = 0
+                        continue
+                    }
+                    val nx = nxLut[idx]
+                    val ny = nyLut[idx]
+                    val nz = nzLut[idx]
+
+                    // Rotate around X by pitch
+                    val y1 = (ny * cosP + nz * sinP).coerceIn(-1f, 1f)
+                    val z1 = -ny * sinP + nz * cosP
+
+                    val lat = asin(y1)
+                    var lon = atan2(nx, z1) + lonShift
+                    // Wrap lon into [-PI, PI]
+                    if (lon > Math.PI.toFloat()) lon -= (2.0 * Math.PI).toFloat()
+                    else if (lon < -Math.PI.toFloat()) lon += (2.0 * Math.PI).toFloat()
+
+                    val u = (((lon + Math.PI.toFloat()) * invTwoPi) * tw).toInt().coerceIn(0, tw - 1)
+                    val v = (((Math.PI.toFloat() * 0.5f - lat) * invPi) * th).toInt().coerceIn(0, th - 1)
+                    val c = tp[v * tw + u]
+
+                    val light = lightLut[idx]
+                    val r = (((c shr 16) and 0xFF) * light).toInt().coerceIn(0, 255)
+                    val g = (((c shr 8) and 0xFF) * light).toInt().coerceIn(0, 255)
+                    val b = ((c and 0xFF) * light).toInt().coerceIn(0, 255)
+
+                    // Subtle atmospheric blue Fresnel scatter near edges
+                    val rim = (1f - nz) * (1f - nz) * 0.42f
+                    val fr = (r + (56f * rim)).toInt().coerceIn(0, 255)
+                    val fg = (g + (189f * rim)).toInt().coerceIn(0, 255)
+                    val fb = (b + (248f * rim)).toInt().coerceIn(0, 255)
+                    sphPixels[idx] = (0xFF shl 24) or (fr shl 16) or (fg shl 8) or fb
+                }
+                sphBitmap.setPixels(sphPixels, 0, sphSize, 0, 0, sphSize, sphSize)
+                dirtySphere = false
             }
 
             private val autoSpinRunnable = object : Runnable {
                 override fun run() {
                     if (!isUserDragging) {
-                        rotLonDeg -= 0.28
+                        rotLonDeg -= 0.24
                         if (rotLonDeg < -180.0) rotLonDeg += 360.0
+                        dirtySphere = true
                         invalidate()
                     }
-                    postDelayed(this, 24L)
+                    postDelayed(this, 28L)
                 }
             }
 
@@ -227,9 +338,9 @@ object GlobeLanguageDialog {
                 super.onDetachedFromWindow()
             }
 
-            fun animateToPin(pin: CountryPin) {
+            fun animateToPin(pin: WorldLanguagePin) {
                 val targetLon = -pin.lonDeg
-                val targetLat = pin.latDeg.coerceIn(-42.0, 48.0)
+                val targetLat = pin.latDeg.coerceIn(-48.0, 52.0)
                 var deltaLon = targetLon - rotLonDeg
                 while (deltaLon > 180.0) deltaLon -= 360.0
                 while (deltaLon < -180.0) deltaLon += 360.0
@@ -242,6 +353,7 @@ object GlobeLanguageDialog {
                         val t = it.animatedValue as Float
                         rotLonDeg = startLon + deltaLon * t
                         rotLatDeg = startLat + (targetLat - startLat) * t
+                        dirtySphere = true
                         invalidate()
                     }
                     start()
@@ -252,18 +364,12 @@ object GlobeLanguageDialog {
                 val lat = Math.toRadians(latDeg)
                 val lon = Math.toRadians(lonDeg + rotLonDeg)
                 val pitch = Math.toRadians(rotLatDeg)
-
                 val x0 = cos(lat) * sin(lon)
                 val y0 = sin(lat)
                 val z0 = cos(lat) * cos(lon)
-
-                // Rotate around X axis by pitch
                 val y1 = y0 * cos(pitch) - z0 * sin(pitch)
                 val z1 = y0 * sin(pitch) + z0 * cos(pitch)
-
-                val sx = cx + (x0 * radius).toFloat()
-                val sy = cy - (y1 * radius).toFloat()
-                return Triple(sx, sy, z1.toFloat())
+                return Triple(cx + (x0 * radius).toFloat(), cy - (y1 * radius).toFloat(), z1.toFloat())
             }
 
             override fun onDraw(canvas: Canvas) {
@@ -272,154 +378,98 @@ object GlobeLanguageDialog {
                 val h = height.toFloat()
                 if (w <= 0f || h <= 0f) return
 
-                // 1. Subtle starfield
+                // Starfield
                 for ((fx, fy, sr) in stars) {
-                    starPaint.alpha = 90 + ((fx * 130).toInt() % 130)
+                    starPaint.alpha = 85 + ((fx * 145).toInt() % 145)
                     canvas.drawCircle(fx * w, fy * h, sr, starPaint)
                 }
 
                 val cx = w / 2f
                 val cy = h / 2f
-                val radius = minOf(w, h) * 0.41f
+                val radius = minOf(w, h) * 0.43f
 
-                // 2. Outer atmospheric glow halo
+                // Outer atmospheric glow halo
                 haloPaint.shader = RadialGradient(
                     cx, cy, radius * 1.24f,
-                    intArrayOf(
-                        Color.parseColor("#5538BDF8"),
-                        Color.parseColor("#220284C7"),
-                        Color.TRANSPARENT
-                    ),
-                    floatArrayOf(0.75f, 0.90f, 1f),
+                    intArrayOf(Color.parseColor("#6638BDF8"), Color.parseColor("#240284C7"), Color.TRANSPARENT),
+                    floatArrayOf(0.76f, 0.90f, 1f),
                     Shader.TileMode.CLAMP
                 )
                 canvas.drawCircle(cx, cy, radius * 1.24f, haloPaint)
 
-                // Clip inside sphere for oceans, grid, continents
-                canvas.save()
-                val sphereClip = Path().apply { addCircle(cx, cy, radius, Path.Direction.CW) }
-                canvas.clipPath(sphereClip)
-
-                // 3. 3D Ocean base shading
-                oceanPaint.shader = RadialGradient(
-                    cx - radius * 0.32f, cy - radius * 0.30f, radius * 1.35f,
-                    intArrayOf(
-                        Color.parseColor("#0EA5E9"),
-                        Color.parseColor("#0B4F8A"),
-                        Color.parseColor("#072247"),
-                        Color.parseColor("#030F24")
-                    ),
-                    floatArrayOf(0f, 0.42f, 0.78f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                canvas.drawCircle(cx, cy, radius, oceanPaint)
-
-                // 4. Graticule lines (parallels & meridians)
-                for (lat in -60..60 step 30) {
-                    val p = Path()
-                    var started = false
-                    for (lon in -180..180 step 12) {
-                        val (sx, sy, z) = project(lat.toDouble(), lon.toDouble(), cx, cy, radius)
-                        if (z > 0f) {
-                            if (!started) { p.moveTo(sx, sy); started = true } else p.lineTo(sx, sy)
-                        } else {
-                            started = false
-                        }
-                    }
-                    canvas.drawPath(p, gridPaint)
-                }
-                for (lon in -180 until 180 step 30) {
-                    val p = Path()
-                    var started = false
-                    for (lat in -84..84 step 12) {
-                        val (sx, sy, z) = project(lat.toDouble(), lon.toDouble(), cx, cy, radius)
-                        if (z > 0f) {
-                            if (!started) { p.moveTo(sx, sy); started = true } else p.lineTo(sx, sy)
-                        } else {
-                            started = false
-                        }
-                    }
-                    canvas.drawPath(p, gridPaint)
-                }
-
-                // 5. Continents projected onto front hemisphere
-                for (poly in CONTINENTS) {
-                    val path = Path()
-                    var frontCount = 0
-                    var first = true
-                    for ((lat, lon) in poly) {
-                        val (sx, sy, z) = project(lat, lon, cx, cy, radius)
-                        if (z > -0.15f) {
-                            frontCount++
-                            if (first) { path.moveTo(sx, sy); first = false } else path.lineTo(sx, sy)
-                        }
-                    }
-                    if (frontCount >= 3) {
-                        path.close()
-                        canvas.drawPath(path, landPaint)
-                        canvas.drawPath(path, landStrokePaint)
-                    }
-                }
-
-                // 6. Specular 3D gloss dome
-                specPaint.shader = RadialGradient(
-                    cx - radius * 0.35f, cy - radius * 0.35f, radius * 0.85f,
-                    intArrayOf(Color.argb(72, 255, 255, 255), Color.TRANSPARENT),
-                    floatArrayOf(0f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                canvas.drawCircle(cx, cy, radius, specPaint)
-                canvas.restore()
-
-                // Sphere rim highlight
+                // Render textured 3D Earth bitmap
+                if (dirtySphere) renderTexturedSphere()
+                val dstRect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+                canvas.drawBitmap(sphBitmap, null, dstRect, bmpPaint)
                 canvas.drawCircle(cx, cy, radius, rimPaint)
 
-                // 7. Draw ONLY the 8 supported language country pins (sorted back-to-front by z)
+                // Draw pins on front hemisphere with smart non-overlapping layout
                 visiblePinRects.clear()
-                val projectedPins = PINS.map { pin ->
-                    val (sx, sy, z) = project(pin.latDeg, pin.lonDeg, cx, cy, radius)
-                    Pair(pin, Triple(sx, sy, z))
-                }.sortedBy { it.second.third }
+                val activePins = if (searchQuery.isNotBlank()) {
+                    val q = searchQuery.lowercase(Locale.US)
+                    WORLD_LANGUAGES.filter {
+                        it.langName.lowercase(Locale.US).contains(q) ||
+                            it.countryAr.lowercase(Locale.US).contains(q) ||
+                            it.countryEn.lowercase(Locale.US).contains(q) ||
+                            it.langCode.lowercase(Locale.US).contains(q)
+                    }
+                } else {
+                    WORLD_LANGUAGES
+                }
 
-                for ((pin, pos) in projectedPins) {
+                val projected = activePins.map { pin ->
+                    pin to project(pin.latDeg, pin.lonDeg, cx, cy, radius)
+                }.filter { it.second.third > 0.14f }
+                    .sortedWith(compareByDescending<Pair<WorldLanguagePin, Triple<Float, Float, Float>>> { it.first.langCode == selectedCode }
+                        .thenByDescending { it.first.isPrimary }
+                        .thenByDescending { it.second.third })
+
+                val drawnLabelRects = mutableListOf<RectF>()
+
+                for ((pin, pos) in projected) {
                     val (sx, sy, z) = pos
-                    if (z < 0.05f) continue // Behind the Earth
                     val isSel = (pin.langCode == selectedCode)
-                    val depthScale = (0.76f + 0.28f * z).coerceIn(0.76f, 1.05f)
-                    val alphaInt = ((z * 1.4f).coerceIn(0.25f, 1f) * 255).toInt()
+                    val depthScale = (0.78f + 0.25f * z).coerceIn(0.78f, 1.04f)
+                    val alphaInt = ((z * 1.35f).coerceIn(0.35f, 1f) * 255).toInt()
 
-                    // Glowing pin dot on the country
+                    // Always draw small country dot
                     pinDotPaint.color = if (isSel) Color.parseColor("#F5D061") else Color.parseColor("#38BDF8")
                     pinDotPaint.alpha = alphaInt
-                    canvas.drawCircle(sx, sy, dpf(if (isSel) 5.5f else 4f) * depthScale, pinDotPaint)
+                    canvas.drawCircle(sx, sy, dpf(if (isSel) 5f else 3.2f) * depthScale, pinDotPaint)
 
-                    // Floating pill label right above the pin
                     val label = "${pin.flag} ${pin.langName}"
-                    pinTextPaint.textSize = dpf(if (isSel) 12f else 10.5f) * depthScale
+                    pinTextPaint.textSize = dpf(if (isSel) 11.5f else 9.8f) * depthScale
                     val textW = pinTextPaint.measureText(label)
-                    val padH = dpf(8f) * depthScale
+                    val padH = dpf(7f) * depthScale
                     val pillW = textW + padH * 2f
-                    val pillH = dpf(24f) * depthScale
-                    val pillLeft = (sx - pillW / 2f).coerceIn(dpf(6f), w - pillW - dpf(6f))
-                    val pillTop = sy - pillH - dpf(8f) * depthScale
+                    val pillH = dpf(22f) * depthScale
+                    val pillLeft = (sx - pillW / 2f).coerceIn(dpf(4f), w - pillW - dpf(4f))
+                    val pillTop = sy - pillH - dpf(6f) * depthScale
                     val rect = RectF(pillLeft, pillTop, pillLeft + pillW, pillTop + pillH)
 
-                    pinBgPaint.color = if (isSel) Color.parseColor("#E6D97706") else Color.parseColor("#CC0F172A")
-                    pinBgPaint.alpha = alphaInt
-                    canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, pinBgPaint)
+                    // Avoid cluttering overlapping pills unless selected
+                    val overlaps = !isSel && drawnLabelRects.any { RectF.intersects(it, rect) }
+                    if (!overlaps) {
+                        drawnLabelRects.add(rect)
+                        pinBgPaint.color = if (isSel) Color.parseColor("#E6D97706") else Color.parseColor("#CC0B1324")
+                        pinBgPaint.alpha = alphaInt
+                        canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, pinBgPaint)
 
-                    pinBorderPaint.color = if (isSel) Color.parseColor("#FDE68A") else Color.parseColor("#8838BDF8")
-                    pinBorderPaint.alpha = alphaInt
-                    canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, pinBorderPaint)
+                        pinBorderPaint.color = if (isSel) Color.parseColor("#FDE68A") else Color.parseColor("#8838BDF8")
+                        pinBorderPaint.alpha = alphaInt
+                        canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, pinBorderPaint)
 
-                    pinTextPaint.color = Color.WHITE
-                    pinTextPaint.alpha = alphaInt
-                    val baseline = rect.centerY() - (pinTextPaint.descent() + pinTextPaint.ascent()) / 2f
-                    canvas.drawText(label, rect.centerX(), baseline, pinTextPaint)
+                        pinTextPaint.color = Color.WHITE
+                        pinTextPaint.alpha = alphaInt
+                        val baseline = rect.centerY() - (pinTextPaint.descent() + pinTextPaint.ascent()) / 2f
+                        canvas.drawText(label, rect.centerX(), baseline, pinTextPaint)
 
-                    // Expand touch target slightly for effortless tapping
-                    val hitRect = RectF(rect.left - dpf(8f), rect.top - dpf(8f), rect.right + dpf(8f), sy + dpf(14f))
-                    visiblePinRects.add(hitRect to pin)
+                        val hitRect = RectF(rect.left - dpf(6f), rect.top - dpf(6f), rect.right + dpf(6f), sy + dpf(10f))
+                        visiblePinRects.add(hitRect to pin)
+                    } else {
+                        val dotHit = RectF(sx - dpf(14f), sy - dpf(14f), sx + dpf(14f), sy + dpf(14f))
+                        visiblePinRects.add(dotHit to pin)
+                    }
                 }
             }
 
@@ -427,7 +477,6 @@ object GlobeLanguageDialog {
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         isUserDragging = true
-                        downX = ev.x; downY = ev.y
                         lastX = ev.x; lastY = ev.y
                         movedDist = 0f
                         return true
@@ -436,17 +485,17 @@ object GlobeLanguageDialog {
                         val dx = ev.x - lastX
                         val dy = ev.y - lastY
                         movedDist += hypot(dx.toDouble(), dy.toDouble()).toFloat()
-                        rotLonDeg += dx * 0.38
-                        rotLatDeg = (rotLatDeg + dy * 0.30).coerceIn(-58.0, 58.0)
+                        rotLonDeg += dx * 0.36
+                        rotLatDeg = (rotLatDeg + dy * 0.28).coerceIn(-62.0, 62.0)
                         lastX = ev.x; lastY = ev.y
+                        dirtySphere = true
                         invalidate()
                         return true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         isUserDragging = false
                         if (movedDist < dpf(14f)) {
-                            // Tap: check front-most pins first (reverse order)
-                            val hit = visiblePinRects.asReversed().firstOrNull { it.first.contains(ev.x, ev.y) }
+                            val hit = visiblePinRects.firstOrNull { it.first.contains(ev.x, ev.y) }
                             if (hit != null) {
                                 selectedCode = hit.second.langCode
                                 updateSelectedBanner()
@@ -466,7 +515,7 @@ object GlobeLanguageDialog {
             1f
         ))
 
-        // Compact quick-spin flag row for the 8 supported languages (spins the 3D globe directly to that country!)
+        // Scrollable world language chips row (filters live with search!)
         val quickScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(
@@ -478,31 +527,62 @@ object GlobeLanguageDialog {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        for (pin in PINS) {
-            quickRow.addView(TextView(context).apply {
-                text = "${pin.flag} ${pin.langName}"
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#182238"))
-                    cornerRadius = dpf(14f)
-                    setStroke(dp(1), Color.parseColor("#4438BDF8"))
-                }
-                setPadding(dp(12), dp(7), dp(12), dp(7))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dp(6) }
-                setOnClickListener {
-                    selectedCode = pin.langCode
-                    updateSelectedBanner()
-                    globeView.animateToPin(pin)
-                }
-            })
-        }
         quickScroll.addView(quickRow)
         root.addView(quickScroll)
+
+        fun rebuildChips() {
+            quickRow.removeAllViews()
+            val q = searchQuery.lowercase(Locale.US)
+            val list = if (q.isBlank()) WORLD_LANGUAGES else WORLD_LANGUAGES.filter {
+                it.langName.lowercase(Locale.US).contains(q) ||
+                    it.countryAr.lowercase(Locale.US).contains(q) ||
+                    it.countryEn.lowercase(Locale.US).contains(q) ||
+                    it.langCode.lowercase(Locale.US).contains(q)
+            }
+            for (pin in list) {
+                val isSel = (pin.langCode == selectedCode)
+                quickRow.addView(TextView(context).apply {
+                    text = "${pin.flag} ${pin.langName}"
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(if (isSel) Color.parseColor("#0A1124") else Color.WHITE)
+                    background = if (isSel) {
+                        GradientDrawable(
+                            GradientDrawable.Orientation.LEFT_RIGHT,
+                            intArrayOf(Color.parseColor("#F5D061"), Color.parseColor("#D97706"))
+                        ).apply { cornerRadius = dpf(14f) }
+                    } else {
+                        GradientDrawable().apply {
+                            setColor(Color.parseColor("#182238"))
+                            cornerRadius = dpf(14f)
+                            setStroke(dp(1), Color.parseColor("#4438BDF8"))
+                        }
+                    }
+                    setPadding(dp(12), dp(7), dp(12), dp(7))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = dp(6) }
+                    setOnClickListener {
+                        selectedCode = pin.langCode
+                        updateSelectedBanner()
+                        rebuildChips()
+                        globeView.animateToPin(pin)
+                    }
+                })
+            }
+        }
+        rebuildChips()
+
+        searchIn.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                searchQuery = s?.toString()?.trim() ?: ""
+                rebuildChips()
+                globeView.invalidate()
+            }
+        })
 
         // Confirm button
         val confirmBtn = TextView(context).apply {
@@ -522,7 +602,8 @@ object GlobeLanguageDialog {
             )
             setOnClickListener {
                 dlg.dismiss()
-                onLanguageSelected(selectedCode)
+                val normalizedCode = if (selectedCode == "en_us") "en" else selectedCode
+                onLanguageSelected(normalizedCode)
             }
         }
         root.addView(confirmBtn)

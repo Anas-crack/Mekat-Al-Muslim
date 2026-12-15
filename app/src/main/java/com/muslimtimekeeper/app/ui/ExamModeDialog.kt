@@ -3,13 +3,11 @@ package com.muslimtimekeeper.app.ui
 import android.app.DatePickerDialog
 import android.app.Dialog
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -20,22 +18,28 @@ import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.*
 import com.muslimtimekeeper.app.core.MuslimAiEngine
 import com.muslimtimekeeper.app.core.PrefsStore
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.*
 
 /**
- * Exam Mode & Study Hub (وضع الامتحان والمذاكرة)
- * - First-time setup wizard (grade, age, start date, number of days, per-day subjects with real day names).
- * - Automatic game & entertainment locking status + Facebook 60-min limit + YouTube/WhatsApp/Messenger open.
- * - Night-before smart study schedule for tomorrow's exam subjects (+ AI custom study plan).
- * - Video lesson search (YouTube & Google summaries) by subject, grade, and term.
- * - Built-in Exam AI Tutor with voice microphone input & web-verified curriculum answers.
+ * Exam Mode & Study Hub (وضع الامتحان والمذاكرة) — v4.7.0
+ * - Grade Dropdown Picker (4th Primary -> 3rd Secondary) + automatic Term detection.
+ * - Strictly honors Exam Start Date (does not lock before exams begin) & auto-disables after end date.
+ * - Clearly shows Facebook 60-minute timer alongside detected locked games & TikTok.
+ * - Searches & plays YouTube Videos & Playlists + Google Curriculum Search 100% INSIDE the app via WebView!
+ * - Curriculum-focused AI Tutor with voice mic + instant in-app Google verification button.
  */
 object ExamModeDialog {
 
@@ -45,6 +49,48 @@ object ExamModeDialog {
         val dayName: String,
         val subjects: String
     )
+
+    data class InAppMediaResult(
+        val id: String,
+        val title: String,
+        val channel: String,
+        val meta: String,
+        val isPlaylist: Boolean
+    )
+
+    val GRADE_OPTIONS_AR = arrayOf(
+        "الصف الرابع الابتدائي",
+        "الصف الخامس الابتدائي",
+        "الصف السادس الابتدائي",
+        "الصف الأول الإعدادي",
+        "الصف الثاني الإعدادي",
+        "الصف الثالث الإعدادي",
+        "الصف الأول الثانوي",
+        "الصف الثاني الثانوي",
+        "الصف الثالث الثانوي"
+    )
+
+    val GRADE_OPTIONS_EN = arrayOf(
+        "Grade 4 (Primary)",
+        "Grade 5 (Primary)",
+        "Grade 6 (Primary)",
+        "Grade 7 (Prep 1)",
+        "Grade 8 (Prep 2)",
+        "Grade 9 (Prep 3)",
+        "Grade 10 (Sec 1)",
+        "Grade 11 (Sec 2)",
+        "Grade 12 (Sec 3)"
+    )
+
+    fun detectCurrentTerm(isAr: Boolean): String {
+        val month = Calendar.getInstance().get(Calendar.MONTH) // 0=Jan .. 11=Dec
+        val isTerm1 = (month >= Calendar.SEPTEMBER || month <= Calendar.JANUARY)
+        return if (isAr) {
+            if (isTerm1) "الترم الأول" else "الترم الثاني"
+        } else {
+            if (isTerm1) "Term 1" else "Term 2"
+        }
+    }
 
     private val WEEKDAYS_AR = arrayOf("", "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت")
     private val WEEKDAYS_EN = arrayOf("", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
@@ -56,6 +102,13 @@ object ExamModeDialog {
         "dreamleague", "amongus", "ludo", "chess.com", "8ballpool", "miniclip",
         "musically", "ss.android.ugc", "tiktok", "kwai", "likee", "snapchat", "netflix", "shahid"
     )
+
+    fun isFacebookInstalled(context: Context): Boolean {
+        val pm = context.packageManager
+        return listOf("com.facebook.katana", "com.facebook.lite").any { pkg ->
+            try { pm.getApplicationInfo(pkg, 0); true } catch (_: Exception) { false }
+        }
+    }
 
     fun detectInstalledGamesAndEntertainment(context: Context): List<String> {
         val found = mutableListOf<String>()
@@ -114,6 +167,158 @@ object ExamModeDialog {
         return arr.toString()
     }
 
+    /**
+     * Fetches real YouTube Playlists & Videos directly from YouTube search HTML (`ytInitialData`)
+     * so the student can pick a playlist or video and play it right INSIDE the app!
+     */
+    private fun searchYouTubeInApp(query: String): List<InAppMediaResult> {
+        val results = mutableListOf<InAppMediaResult>()
+        var conn: HttpURLConnection? = null
+        try {
+            val enc = URLEncoder.encode(query, "UTF-8")
+            val url = URL("https://www.youtube.com/results?search_query=$enc")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 9000
+                readTimeout = 11000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+                setRequestProperty("Accept-Language", "ar-EG,ar;q=0.9,en;q=0.8")
+            }
+            if (conn.responseCode !in 200..299) return results
+            val html = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+            val marker = "var ytInitialData = "
+            val startIdx = html.indexOf(marker)
+            if (startIdx < 0) return results
+            val jsonStart = startIdx + marker.length
+            val endIdx = html.indexOf(";</script>", jsonStart)
+            if (endIdx < 0) return results
+            val rootObj = JSONObject(html.substring(jsonStart, endIdx))
+            val sections = rootObj
+                .optJSONObject("contents")
+                ?.optJSONObject("twoColumnSearchResultsRenderer")
+                ?.optJSONObject("primaryContents")
+                ?.optJSONObject("sectionListRenderer")
+                ?.optJSONArray("contents") ?: return results
+
+            for (s in 0 until sections.length()) {
+                val items = sections.optJSONObject(s)
+                    ?.optJSONObject("itemSectionRenderer")
+                    ?.optJSONArray("contents") ?: continue
+                for (i in 0 until items.length()) {
+                    val item = items.optJSONObject(i) ?: continue
+                    val pl = item.optJSONObject("playlistRenderer")
+                    if (pl != null) {
+                        val pid = pl.optString("playlistId", "")
+                        val title = pl.optJSONObject("title")?.optString("simpleText", "") ?: ""
+                        val ch = pl.optJSONObject("shortBylineText")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text", "") ?: ""
+                        val cnt = pl.optString("videoCount", "")
+                        if (pid.isNotBlank() && title.isNotBlank()) {
+                            results.add(InAppMediaResult(pid, title, ch, if (cnt.isNotBlank()) "$cnt فيديو" else "قائمة تشغيل", true))
+                        }
+                    }
+                    val vid = item.optJSONObject("videoRenderer")
+                    if (vid != null) {
+                        val vidId = vid.optString("videoId", "")
+                        val title = vid.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text", "") ?: ""
+                        val ch = vid.optJSONObject("ownerText")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text", "") ?: ""
+                        val dur = vid.optJSONObject("lengthText")?.optString("simpleText", "") ?: ""
+                        if (vidId.isNotBlank() && title.isNotBlank()) {
+                            results.add(InAppMediaResult(vidId, title, ch, dur, false))
+                        }
+                    }
+                    if (results.size >= 16) break
+                }
+                if (results.size >= 16) break
+            }
+        } catch (_: Exception) {
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+        // Put playlists first so student sees full course playlists at the top!
+        return results.sortedByDescending { it.isPlaylist }
+    }
+
+    /**
+     * Built-in Fullscreen In-App WebView Player / Browser (plays YouTube videos, playlists & Google search inside the app!).
+     */
+    fun openInAppBrowserOrPlayer(context: Context, title: String, url: String, isAr: Boolean) {
+        val dlg = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#050914")))
+        dlg.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+
+        val d = context.resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * d).toInt()
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#050914"))
+        }
+
+        val webView = WebView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.loadsImagesAutomatically = true
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                    val u = request?.url?.toString() ?: return false
+                    if (u.startsWith("http://") || u.startsWith("https://")) {
+                        view?.loadUrl(u)
+                        return true
+                    }
+                    return true
+                }
+            }
+        }
+
+        val topBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#0F172A"))
+            setPadding(dp(12), dp(12), dp(12), dp(10))
+        }
+        val backBtn = TextView(context).apply {
+            text = if (isAr) "◀ رجوع" else "◀ Back"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+            setPadding(dp(8), dp(6), dp(10), dp(6))
+            setOnClickListener {
+                if (webView.canGoBack()) webView.goBack() else dlg.dismiss()
+            }
+        }
+        val titleTv = TextView(context).apply {
+            text = title
+            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(6); marginEnd = dp(6)
+            }
+        }
+        val closeBtn = TextView(context).apply {
+            text = "✕"
+            textSize = 17f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F87171"))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setOnClickListener {
+                try { webView.destroy() } catch (_: Exception) { }
+                dlg.dismiss()
+            }
+        }
+        topBar.addView(backBtn); topBar.addView(titleTv); topBar.addView(closeBtn)
+        root.addView(topBar)
+        root.addView(webView)
+
+        dlg.setOnDismissListener {
+            try { webView.destroy() } catch (_: Exception) { }
+        }
+        dlg.setContentView(root)
+        dlg.show()
+        webView.loadUrl(url)
+    }
+
     fun show(
         context: Context,
         store: PrefsStore,
@@ -163,101 +368,89 @@ object ExamModeDialog {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(10) }
         }
-        val titleTv = TextView(context).apply {
+        topBar.addView(TextView(context).apply {
             text = if (ar) "📚 وضع الامتحان والمذاكرة الذكية" else "📚 Exam Mode & Smart Study"
-            textSize = 17f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#FDE68A"))
+            textSize = 17f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val closeBtn = TextView(context).apply {
-            text = "✕"
-            textSize = 18f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#CBD5E1"))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#26FFFFFF"))
-                cornerRadius = dpf(12f)
-            }
+        })
+        topBar.addView(TextView(context).apply {
+            text = "✕"; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#CBD5E1"))
+            background = GradientDrawable().apply { setColor(Color.parseColor("#26FFFFFF")); cornerRadius = dpf(12f) }
             setPadding(dp(12), dp(4), dp(12), dp(4))
             setOnClickListener { dlg.dismiss() }
-        }
-        topBar.addView(titleTv)
-        topBar.addView(closeBtn)
+        })
         root.addView(topBar)
 
         val bodyHost = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         root.addView(bodyHost)
 
-        val examAiHistory = mutableListOf<Pair<Boolean, String>>()
-        var activeHubTab = 0 // 0=Status, 1=Study Schedule, 2=Video Search, 3=Exam AI Tutor
+        val examAiHistory = mutableListOf<Triple<Boolean, String, String>>() // isUser, text, optional googleQuery
+        var activeHubTab = 0
 
         lateinit var renderSetupWizard: () -> Unit
         lateinit var renderExamHub: () -> Unit
 
         // =================================================================
-        // 1. FIRST-TIME SETUP WIZARD (Grade, Age, Start Date, Days, Subjects)
+        // 1. FIRST-TIME SETUP WIZARD (Grade Dropdown, Age, Dates, Subjects)
         // =================================================================
         renderSetupWizard = {
             bodyHost.removeAllViews()
             val sc = ScrollView(context).apply { isFillViewport = true }
-            val col = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(2), dp(4), dp(2), dp(24))
-            }
+            val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(4), dp(2), dp(24)) }
 
             val introCard = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                background = cardBg("#F59E0B")
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(12) }
+                orientation = LinearLayout.VERTICAL; background = cardBg("#F59E0B"); setPadding(dp(14), dp(14), dp(14), dp(14))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
             }
             introCard.addView(TextView(context).apply {
-                text = if (ar) "🎯 إعداد جدول امتحاناتك (مرة واحدة فقط)" else "🎯 Exam Setup (One-Time Setup)"
+                text = if (ar) "🎯 إعداد جدول امتحاناتك (مرة واحدة)" else "🎯 Exam Setup (One-Time)"
                 textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
             })
             introCard.addView(TextView(context).apply {
                 text = if (ar) {
-                    "حدّد صفّك وعمرك وتاريخ وعدد أيام الامتحانات ومواد كل يوم، وهيقفل الألعاب والترفيه تلقائياً ويجهزلك جدول المذاكرة ليلة كل امتحان!"
+                    "اختر صفّك الدراسي وتاريخ بداية الامتحانات وعدد الأيام. لن يتم قفل الألعاب إلا عند بداية تاريخ الامتحانات بالضبط، ويُغلق الوضع تلقائياً بعد آخر يوم!"
                 } else {
-                    "Set your grade, age, exam dates, and daily subjects. Games & entertainment will auto-lock while YouTube/WhatsApp/Messenger stay open."
+                    "Pick your grade, exam start date, and days. Games will only lock once your exam start date arrives and auto-unlock when exams end!"
                 }
                 textSize = 12.5f; setTextColor(Color.parseColor("#CBD5E1")); setPadding(0, dp(4), 0, 0)
             })
             col.addView(introCard)
 
-            // Grade & Age inputs
             val infoCard = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                background = cardBg("#38BDF8")
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(12) }
+                orientation = LinearLayout.VERTICAL; background = cardBg("#38BDF8"); setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
             }
 
+            // Grade Dropdown Picker (4th Primary -> 3rd Secondary)
             infoCard.addView(TextView(context).apply {
-                text = if (ar) "🎓 الصف الدراسي:" else "🎓 Grade / Year:"
+                text = if (ar) "🎓 اختر الصف الدراسي:" else "🎓 Select Your Grade:"
                 textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(0, 0, 0, dp(4))
             })
-            val gradeIn = EditText(context).apply {
-                hint = if (ar) "مثال: الصف الثالث الإعدادي / الثاني الثانوي" else "e.g., Grade 9 / High School"
-                setText(store.examGrade)
-                setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#64748B"))
-                background = inputBg(); setPadding(dp(12), dp(10), dp(12), dp(10))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            val gradeOptions = if (ar) GRADE_OPTIONS_AR else GRADE_OPTIONS_EN
+            val gradeSpinner = Spinner(context).apply {
+                background = inputBg()
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(10) }
             }
-            infoCard.addView(gradeIn)
+            val spinnerAdapter = object : ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, gradeOptions) {
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                    val v = super.getView(position, convertView, parent) as TextView
+                    v.setTextColor(Color.WHITE); v.textSize = 14f; v.setTypeface(null, Typeface.BOLD)
+                    return v
+                }
+                override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                    val v = super.getDropDownView(position, convertView, parent) as TextView
+                    v.setTextColor(Color.WHITE); v.setBackgroundColor(Color.parseColor("#111B2E"))
+                    v.setPadding(dp(14), dp(12), dp(14), dp(12)); v.textSize = 14f
+                    return v
+                }
+            }
+            gradeSpinner.adapter = spinnerAdapter
+            val prevIdx = gradeOptions.indexOfFirst { it == store.examGrade }.takeIf { it >= 0 } ?: 5 // default Prep 3
+            gradeSpinner.setSelection(prevIdx)
+            infoCard.addView(gradeSpinner)
 
             infoCard.addView(TextView(context).apply {
                 text = if (ar) "🎂 العمر (بالسنوات):" else "🎂 Age:"
@@ -273,69 +466,50 @@ object ExamModeDialog {
             }
             infoCard.addView(ageIn)
 
-            // Start Date + Number of Days
             val startCal = Calendar.getInstance().apply {
-                if (store.examStartMs > 0L) {
-                    timeInMillis = store.examStartMs
-                } else {
-                    add(Calendar.DAY_OF_YEAR, 1) // default tomorrow
-                }
+                if (store.examStartMs > 0L) timeInMillis = store.examStartMs else add(Calendar.DAY_OF_YEAR, 1)
                 set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }
             var daysCount = store.examDaysCount.coerceIn(1, 30)
             val existingMap = parseSchedule(store.examScheduleJson).associateBy { it.dateLabel }
-
             val dateFmt = SimpleDateFormat("dd/MM/yyyy", Locale.US)
 
             val dateRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
             }
             val startDateBtn = TextView(context).apply {
                 textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                background = btnBg("#0284C7", "#0EA5E9", 12)
-                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = btnBg("#0284C7", "#0EA5E9", 12); setPadding(dp(10), dp(10), dp(10), dp(10))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply { marginEnd = dp(8) }
             }
             val daysIn = EditText(context).apply {
-                hint = if (ar) "عدد الأيام" else "Days"
-                setText(daysCount.toString())
-                inputType = InputType.TYPE_CLASS_NUMBER
-                gravity = Gravity.CENTER
+                hint = if (ar) "الأيام" else "Days"; setText(daysCount.toString())
+                inputType = InputType.TYPE_CLASS_NUMBER; gravity = Gravity.CENTER
                 setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#64748B"))
                 background = inputBg(); setPadding(dp(10), dp(10), dp(10), dp(10))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f)
             }
-            dateRow.addView(startDateBtn)
-            dateRow.addView(daysIn)
+            dateRow.addView(startDateBtn); dateRow.addView(daysIn)
             infoCard.addView(TextView(context).apply {
-                text = if (ar) "📅 تاريخ البداية وعدد أيام الامتحانات:" else "📅 Start Date & Number of Exam Days:"
+                text = if (ar) "📅 تاريخ بداية الامتحان وعدد الأيام:" else "📅 Exam Start Date & Days:"
                 textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(0, 0, 0, dp(4))
             })
             infoCard.addView(dateRow)
 
             val endSummaryTv = TextView(context).apply {
-                textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399"))
-                gravity = Gravity.CENTER
+                textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399")); gravity = Gravity.CENTER
             }
             infoCard.addView(endSummaryTv)
             col.addView(infoCard)
 
-            // Dynamic per-day subjects list
             val daysCard = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                background = cardBg("#10B981")
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(12) }
+                orientation = LinearLayout.VERTICAL; background = cardBg("#10B981"); setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
             }
             daysCard.addView(TextView(context).apply {
                 text = if (ar) "📝 مواد كل يوم من أيام الامتحانات:" else "📝 Subjects for Each Exam Day:"
-                textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399"))
-                setPadding(0, 0, 0, dp(8))
+                textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399")); setPadding(0, 0, 0, dp(8))
             })
             val daysContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             daysCard.addView(daysContainer)
@@ -348,14 +522,9 @@ object ExamModeDialog {
                 dayInputs.clear()
                 val startStr = dateFmt.format(startCal.time)
                 startDateBtn.text = if (ar) "📅 البداية: $startStr" else "📅 Start: $startStr"
-
                 val endCal = (startCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, (daysCount - 1).coerceAtLeast(0)) }
                 val endStr = dateFmt.format(endCal.time)
-                endSummaryTv.text = if (ar) {
-                    "فترة الامتحانات: من $startStr حتى $endStr ($daysCount أيام)"
-                } else {
-                    "Exam Period: $startStr to $endStr ($daysCount days)"
-                }
+                endSummaryTv.text = if (ar) "فترة الامتحانات: من $startStr حتى $endStr ($daysCount أيام)" else "Period: $startStr to $endStr ($daysCount days)"
 
                 for (i in 0 until daysCount) {
                     val c = (startCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, i) }
@@ -365,19 +534,14 @@ object ExamModeDialog {
 
                     daysContainer.addView(TextView(context).apply {
                         text = if (ar) "اليوم ${i + 1} — يوم $dName ($dStr):" else "Day ${i + 1} — $dName ($dStr):"
-                        textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
-                        setPadding(0, dp(4), 0, dp(3))
+                        textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A")); setPadding(0, dp(4), 0, dp(3))
                     })
                     val subEt = EditText(context).apply {
-                        hint = if (ar) "اكتب المواد (مثال: لغة عربية، تربية دينية)" else "Subjects (e.g., Math, English)"
+                        hint = if (ar) "مثال: علوم، لغة عربية" else "e.g., Science, English"
                         setText(existingMap[dStr]?.subjects ?: "")
                         setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#64748B"))
-                        background = inputBg(); setPadding(dp(11), dp(8), dp(11), dp(8))
-                        textSize = 13f
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT
-                        ).apply { bottomMargin = dp(6) }
+                        background = inputBg(); setPadding(dp(11), dp(8), dp(11), dp(8)); textSize = 13f
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
                     }
                     daysContainer.addView(subEt)
                     dayInputs.add(Triple(c.timeInMillis, dStr to dName, subEt))
@@ -388,14 +552,10 @@ object ExamModeDialog {
                 DatePickerDialog(
                     context,
                     { _, y, m, day ->
-                        startCal.set(Calendar.YEAR, y)
-                        startCal.set(Calendar.MONTH, m)
-                        startCal.set(Calendar.DAY_OF_MONTH, day)
+                        startCal.set(Calendar.YEAR, y); startCal.set(Calendar.MONTH, m); startCal.set(Calendar.DAY_OF_MONTH, day)
                         rebuildDayRows()
                     },
-                    startCal.get(Calendar.YEAR),
-                    startCal.get(Calendar.MONTH),
-                    startCal.get(Calendar.DAY_OF_MONTH)
+                    startCal.get(Calendar.YEAR), startCal.get(Calendar.MONTH), startCal.get(Calendar.DAY_OF_MONTH)
                 ).show()
             }
 
@@ -404,193 +564,182 @@ object ExamModeDialog {
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
                     val v = s?.toString()?.trim()?.toIntOrNull()
-                    if (v != null && v in 1..30 && v != daysCount) {
-                        daysCount = v
-                        rebuildDayRows()
-                    }
+                    if (v != null && v in 1..30 && v != daysCount) { daysCount = v; rebuildDayRows() }
                 }
             })
-
             rebuildDayRows()
 
-            val saveBtn = TextView(context).apply {
-                text = if (ar) "🚀 حفظ الجدول وتفعيل وضع الامتحان الآن" else "🚀 Save & Activate Exam Mode"
+            col.addView(TextView(context).apply {
+                text = if (ar) "🚀 حفظ الجدول وجدولة وضع الامتحان" else "🚀 Save Schedule & Enable Exam Mode"
                 textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                background = btnBg("#059669", "#10B981", 16)
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                background = btnBg("#059669", "#10B981", 16); setPadding(dp(16), dp(14), dp(16), dp(14))
                 setOnClickListener {
-                    val g = gradeIn.text.toString().trim()
-                    if (g.isBlank()) {
-                        Toast.makeText(context, if (ar) "⚠️ اكتب الصف الدراسي أولاً" else "⚠️ Please enter your grade", Toast.LENGTH_SHORT).show()
-                        return@setOnClickListener
-                    }
+                    val selectedGrade = gradeOptions[gradeSpinner.selectedItemPosition.coerceIn(0, gradeOptions.size - 1)]
                     val ageVal = ageIn.text.toString().trim().toIntOrNull()
-                    if (ageVal != null && ageVal in 5..99) {
-                        store.userAge = ageVal
-                    }
-                    val entries = dayInputs.map { (ms, pair, et) ->
-                        ExamDayEntry(ms, pair.first, pair.second, et.text.toString().trim())
-                    }
+                    if (ageVal != null && ageVal in 5..99) store.userAge = ageVal
+                    val entries = dayInputs.map { (ms, pair, et) -> ExamDayEntry(ms, pair.first, pair.second, et.text.toString().trim()) }
                     val endCal = (startCal.clone() as Calendar).apply {
                         add(Calendar.DAY_OF_YEAR, (daysCount - 1).coerceAtLeast(0))
                         set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
                     }
-                    store.examGrade = g
+                    store.examGrade = selectedGrade
                     store.examStartMs = startCal.timeInMillis
                     store.examDaysCount = daysCount
                     store.examEndMs = endCal.timeInMillis
                     store.examScheduleJson = serializeSchedule(entries)
                     store.examSetupDone = true
                     store.examModeActive = true
-                    Toast.makeText(
-                        context,
-                        if (ar) "✅ تم تفعيل وضع الامتحان وقفل الألعاب والترفيه تلقائياً!" else "✅ Exam Mode activated!",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    val startMsg = if (System.currentTimeMillis() < startCal.timeInMillis) {
+                        if (ar) "✅ تم حفظ الجدول! سيبدأ القفل التلقائي يوم ${dateFmt.format(startCal.time)}." else "✅ Saved! Auto-lock starts on ${dateFmt.format(startCal.time)}."
+                    } else {
+                        if (ar) "✅ تم تفعيل وضع الامتحان وقفل الألعاب تلقائياً!" else "✅ Exam Mode activated!"
+                    }
+                    Toast.makeText(context, startMsg, Toast.LENGTH_LONG).show()
                     activeHubTab = 0
                     renderExamHub()
                 }
-            }
-            col.addView(saveBtn)
+            })
+
             sc.addView(col)
             bodyHost.addView(sc)
         }
 
         // =================================================================
-        // 2. EXAM MODE HUB (4 Tabs: Status, Study Schedule, Videos, AI Tutor)
+        // 2. EXAM MODE HUB (4 Tabs)
         // =================================================================
         renderExamHub = {
             bodyHost.removeAllViews()
             val hubCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
-            // 4-tab switcher strip
             val tabRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(10)
-                }
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
             }
-            val tabs = if (ar) {
-                listOf("🛡️ الحالة", "📅 المذاكرة", "🎬 فيديوهات", "🤖 مدرّس AI")
-            } else {
-                listOf("🛡️ Status", "📅 Study", "🎬 Videos", "🤖 AI Tutor")
-            }
+            val tabs = if (ar) listOf("🛡️ الحالة", "📅 المذاكرة", "🎬 فيديوهات", "🤖 مدرّس AI")
+            else listOf("🛡️ Status", "📅 Study", "🎬 Videos", "🤖 AI Tutor")
             for (idx in tabs.indices) {
                 val isSel = (activeHubTab == idx)
                 tabRow.addView(TextView(context).apply {
-                    text = tabs[idx]
-                    textSize = 11.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+                    text = tabs[idx]; textSize = 11.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
                     setTextColor(if (isSel) Color.parseColor("#0A1124") else Color.parseColor("#CBD5E1"))
                     background = if (isSel) btnBg("#F5D061", "#D97706", 12) else inputBg()
                     setPadding(dp(4), dp(9), dp(4), dp(9))
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginStart = dp(2); marginEnd = dp(2)
-                    }
-                    setOnClickListener {
-                        activeHubTab = idx
-                        renderExamHub()
-                    }
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+                    setOnClickListener { activeHubTab = idx; renderExamHub() }
                 })
             }
             hubCol.addView(tabRow)
 
             val scheduleList = parseSchedule(store.examScheduleJson)
+            val currentTerm = detectCurrentTerm(ar)
+            val dateFmt = SimpleDateFormat("dd/MM/yyyy", Locale.US)
 
             if (activeHubTab == 0) {
-                // --- TAB 0: EXAM MODE STATUS & AUTO-LOCKED GAMES ---
+                // --- TAB 0: STATUS + FACEBOOK TIMER + DETECTED GAMES ---
                 val sc = ScrollView(context)
                 val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(20)) }
 
                 val isActiveNow = store.isExamModeCurrentlyActive()
-                val remDays = maxOf(0L, (store.examEndMs - System.currentTimeMillis()) / 86_400_000L)
+                val isUpcoming = store.isExamModeScheduledUpcoming()
+                val nowMs = System.currentTimeMillis()
+                val statusBorder = when {
+                    isActiveNow -> "#10B981"
+                    isUpcoming -> "#F59E0B"
+                    else -> "#64748B"
+                }
+
                 val statusCard = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = cardBg(if (isActiveNow) "#10B981" else "#64748B")
-                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    orientation = LinearLayout.VERTICAL; background = cardBg(statusBorder); setPadding(dp(14), dp(14), dp(14), dp(14))
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                 }
                 statusCard.addView(TextView(context).apply {
-                    text = if (isActiveNow) {
-                        if (ar) "🟢 وضع الامتحان مفعّل الآن" else "🟢 Exam Mode is ACTIVE"
-                    } else {
-                        if (ar) "⚪ وضع الامتحان متوقف حالياً" else "⚪ Exam Mode is OFF"
+                    text = when {
+                        isActiveNow -> if (ar) "🟢 وضع الامتحان نشط الآن" else "🟢 Exam Mode is ACTIVE"
+                        isUpcoming -> if (ar) "⏳ وضع الامتحان مجدول (لم تبدأ الامتحانات بعد)" else "⏳ Exam Mode Scheduled (Upcoming)"
+                        else -> if (ar) "⚪ وضع الامتحان متوقف / منتهي" else "⚪ Exam Mode is OFF / Finished"
                     }
-                    textSize = 16f; setTypeface(null, Typeface.BOLD)
-                    setTextColor(if (isActiveNow) Color.parseColor("#34D399") else Color.parseColor("#94A3B8"))
+                    textSize = 15.5f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(when {
+                        isActiveNow -> Color.parseColor("#34D399")
+                        isUpcoming -> Color.parseColor("#FDE68A")
+                        else -> Color.parseColor("#94A3B8")
+                    })
                 })
-                statusCard.addView(TextView(context).apply {
-                    text = if (ar) {
-                        "🎓 الصف: ${store.examGrade.ifBlank { "غير محدد" }}  •  متبقي على انتهاء الامتحانات: ${remDays + 1} يوم"
-                    } else {
-                        "🎓 Grade: ${store.examGrade} • Days left: ${remDays + 1}"
+
+                val timingDetail = when {
+                    isUpcoming -> {
+                        val daysToStart = maxOf(1L, ((store.examStartMs - nowMs) / 86_400_000L) + 1L)
+                        val startStr = dateFmt.format(Date(store.examStartMs))
+                        if (ar) "📅 تبدأ الامتحانات يوم $startStr (بعد $daysToStart يوم) — الألعاب مفتوحة الآن ولن تُقفل إلا عند بداية الامتحانات!"
+                        else "📅 Starts on $startStr (in $daysToStart day(s)) — Games remain unlocked until exam start date!"
                     }
-                    textSize = 12.5f; setTextColor(Color.parseColor("#FDE68A")); setPadding(0, dp(4), 0, dp(10))
+                    isActiveNow -> {
+                        val remDays = maxOf(0L, (store.examEndMs - nowMs) / 86_400_000L)
+                        if (ar) "🎓 ${store.examGrade} ($currentTerm)  •  متبقي على نهاية الامتحانات: ${remDays + 1} يوم (يُغلق تلقائياً بعد الانتهاء)"
+                        else "🎓 ${store.examGrade} ($currentTerm) • ${remDays + 1} day(s) left (auto-disables when done)"
+                    }
+                    else -> if (ar) "🎓 ${store.examGrade.ifBlank { "غير محدد" }} ($currentTerm)" else "🎓 ${store.examGrade}"
+                }
+                statusCard.addView(TextView(context).apply {
+                    text = timingDetail; textSize = 12.5f; setTextColor(Color.parseColor("#E2E8F0")); setPadding(0, dp(5), 0, dp(10))
                 })
 
                 val btnRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                 btnRow.addView(TextView(context).apply {
-                    text = if (isActiveNow) (if (ar) "⏹️ إيقاف مؤقت" else "⏹️ Pause") else (if (ar) "▶️ تفعيل الآن" else "▶️ Activate")
+                    text = if (store.examModeActive) (if (ar) "⏹️ إيقاف الوضع" else "⏹️ Turn Off") else (if (ar) "▶️ تفعيل الوضع" else "▶️ Turn On")
                     textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                    background = if (isActiveNow) btnBg("#B91C1C", "#DC2626", 12) else btnBg("#059669", "#10B981", 12)
+                    background = if (store.examModeActive) btnBg("#B91C1C", "#DC2626", 12) else btnBg("#059669", "#10B981", 12)
                     setPadding(dp(10), dp(10), dp(10), dp(10))
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
                     setOnClickListener {
-                        store.examModeActive = !isActiveNow
+                        store.examModeActive = !store.examModeActive
                         renderExamHub()
                     }
                 })
                 btnRow.addView(TextView(context).apply {
-                    text = if (ar) "✏️ تعديل الجدول" else "✏️ Edit Schedule"
+                    text = if (ar) "✏️ تعديل الجدول والصف" else "✏️ Edit Schedule"
                     textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                    background = btnBg("#0284C7", "#0EA5E9", 12)
-                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = btnBg("#0284C7", "#0EA5E9", 12); setPadding(dp(10), dp(10), dp(10), dp(10))
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     setOnClickListener { renderSetupWizard() }
                 })
                 statusCard.addView(btnRow)
                 col.addView(statusCard)
 
-                // Protection Rules Card
-                val rulesCard = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = cardBg("#38BDF8")
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                // Facebook 60-Min Timer Card (explicitly visible!)
+                val fbInstalled = isFacebookInstalled(context)
+                val fbUsedMin = if (store.examFbDateStr == store.todayStr()) store.examFbSecondsToday / 60 else 0
+                val fbCard = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL; background = cardBg("#38BDF8"); setPadding(dp(14), dp(12), dp(14), dp(12))
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                 }
-                rulesCard.addView(TextView(context).apply {
-                    text = if (ar) "🔒 قواعد الحماية التلقائية أثناء الامتحانات:" else "🔒 Automatic Exam Protection Rules:"
-                    textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8")); setPadding(0, 0, 0, dp(6))
+                fbCard.addView(TextView(context).apply {
+                    text = if (ar) "📘 فيسبوك (Facebook) — ⏱️ مؤقت ساعة يومياً" else "📘 Facebook — ⏱️ 60-Minute Daily Timer"
+                    textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
                 })
-                val fbUsedMin = if (store.examFbDateStr == store.todayStr()) store.examFbSecondsToday / 60 else 0
-                rulesCard.addView(TextView(context).apply {
+                fbCard.addView(TextView(context).apply {
                     text = if (ar) {
-                        "• 🎮 جميع الألعاب وتطبيقات الترفيه (تيك توك وغيرها): مقفولة 100% تلقائياً طوال أيام الامتحان.\n" +
-                        "• 📘 فيسبوك: حد أقصى ساعة واحدة يومياً (استخدمت اليوم $fbUsedMin / 60 دقيقة).\n" +
-                        "• ✅ يوتيوب، واتساب، ماسنجر: مفتوحة لمتابعة دروس الشرح والتواصل مع المدرسين والأهل."
+                        val instTxt = if (fbInstalled) "مُثبّت على جهازك" else "غير مثبّت حالياً (سيُراقب تلقائياً عند تثبيته)"
+                        "• الحالة: $instTxt\n• الاستخدام اليوم: $fbUsedMin / 60 دقيقة (المتبقي ${(60 - fbUsedMin).coerceAtLeast(0)} دقيقة)\n• ✅ يوتيوب، واتساب، ماسنجر: مفتوحة دائماً للدروس والتواصل."
                     } else {
-                        "• 🎮 All Games & Entertainment (TikTok, etc.): 100% auto-locked during exam days.\n" +
-                        "• 📘 Facebook: 60 minutes daily cap (used $fbUsedMin / 60m today).\n" +
-                        "• ✅ YouTube, WhatsApp, Messenger: Open for lessons & communication."
+                        "• Today: $fbUsedMin / 60 min used (${(60 - fbUsedMin).coerceAtLeast(0)}m remaining)\n• ✅ YouTube, WhatsApp, Messenger: Always open."
                     }
-                    textSize = 12.5f; setTextColor(Color.parseColor("#E2E8F0")); setLineSpacing(dpf(3f), 1.12f)
+                    textSize = 12f; setTextColor(Color.parseColor("#E2E8F0")); setPadding(0, dp(4), 0, 0); setLineSpacing(dpf(2f), 1.15f)
                 })
-                col.addView(rulesCard)
+                col.addView(fbCard)
 
-                // Detected Games Scan Card
+                // Detected Games & TikTok Card
                 val detected = detectInstalledGamesAndEntertainment(context)
                 val scanCard = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = cardBg("#EF4444")
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    orientation = LinearLayout.VERTICAL; background = cardBg("#EF4444"); setPadding(dp(14), dp(12), dp(14), dp(12))
                 }
                 scanCard.addView(TextView(context).apply {
-                    text = if (ar) "🎮 الألعاب وتطبيقات الترفيه المكتشفة والمقفولة (${detected.size}):" else "🎮 Detected & Locked Games/Entertainment (${detected.size}):"
+                    text = if (ar) "🎮 الألعاب والترفيه المكتشفة (تُقفل أيام الامتحان — ${detected.size}):" else "🎮 Detected Games & Entertainment (${detected.size}):"
                     textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5")); setPadding(0, 0, 0, dp(6))
                 })
                 scanCard.addView(TextView(context).apply {
                     text = if (detected.isEmpty()) {
-                        if (ar) "ممتاز! لم يتم العثور على ألعاب مثبتة حالياً، وأي لعبة يتم فتحها ستُقفل فوراً." else "No games detected right now; any game opened will be locked immediately."
+                        if (ar) "ممتاز! لم يتم العثور على ألعاب مثبتة حالياً." else "No games detected right now."
                     } else {
                         detected.joinToString("  •  ") { "🔒 $it" }
                     }
@@ -602,11 +751,10 @@ object ExamModeDialog {
                 hubCol.addView(sc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
             } else if (activeHubTab == 1) {
-                // --- TAB 1: NIGHT-BEFORE SMART STUDY SCHEDULE + FULL EXAM TIMETABLE ---
+                // --- TAB 1: NIGHT-BEFORE SMART STUDY SCHEDULE ---
                 val sc = ScrollView(context)
                 val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(20)) }
 
-                // Find tomorrow's or next upcoming exam entry
                 val tomorrowCal = Calendar.getInstance().apply {
                     add(Calendar.DAY_OF_YEAR, 1)
                     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
@@ -615,27 +763,21 @@ object ExamModeDialog {
                     ?: scheduleList.firstOrNull { it.subjects.isNotBlank() }
 
                 val planCard = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = cardBg("#F59E0B")
-                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    orientation = LinearLayout.VERTICAL; background = cardBg("#F59E0B"); setPadding(dp(14), dp(14), dp(14), dp(14))
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
                 }
                 planCard.addView(TextView(context).apply {
                     text = if (ar) "🌙 جدول مذاكرة ليلة الامتحان القادم" else "🌙 Night-Before Smart Study Plan"
                     textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
                 })
-
                 val planBodyTv = TextView(context).apply {
-                    textSize = 12.5f; setTextColor(Color.parseColor("#E2E8F0")); setLineSpacing(dpf(3f), 1.15f)
-                    setPadding(0, dp(6), 0, dp(10))
+                    textSize = 12.5f; setTextColor(Color.parseColor("#E2E8F0")); setLineSpacing(dpf(3f), 1.15f); setPadding(0, dp(6), 0, dp(10))
                 }
-
                 if (nextExam != null) {
-                    val subs = nextExam.subjects.split("،", ",", "+", "و", "/").map { it.trim() }.filter { it.isNotBlank() }
+                    val subs = nextExam.subjects.split("،", ",", "+", "/").map { it.trim() }.filter { it.isNotBlank() }
                     val sb = StringBuilder()
                     if (ar) {
-                        sb.append("📌 الامتحان القادم: يوم ${nextExam.dayName} (${nextExam.dateLabel})\n")
-                        sb.append("📚 المواد: ${nextExam.subjects}\n\n")
+                        sb.append("📌 الامتحان القادم: يوم ${nextExam.dayName} (${nextExam.dateLabel})\n📚 المواد: ${nextExam.subjects}\n\n")
                         if (subs.size <= 1) {
                             val s1 = subs.firstOrNull() ?: nextExam.subjects
                             sb.append("⏰ 05:00 م – 06:30 م: مراجعة النقاط الأساسية والتعريفات في ($s1)\n")
@@ -643,119 +785,96 @@ object ExamModeDialog {
                             sb.append("⏰ 07:00 م – 08:30 م: مراجعة الأسئلة المهمة والتطبيقات في ($s1)\n")
                             sb.append("🕌 08:30 م – 08:50 م: صلاة العشاء + استراحة قصيرة\n")
                             sb.append("⏰ 08:50 م – 10:15 م: حل امتحانين سابقين لتثبيت المعلومة\n")
-                            sb.append("😴 10:30 م: مراجعة سريعة للأخطاء ثم النوم مبكراً (7 ساعات نوم)")
+                            sb.append("😴 10:30 م: مراجعة الأخطاء والنوم مبكراً")
                         } else {
                             val s1 = subs[0]; val s2 = subs.drop(1).joinToString(" و ")
                             sb.append("⏰ 04:30 م – 06:15 م: لمّ ومراجعة شاملة لمادة ($s1)\n")
-                            sb.append("☕ 06:15 م – 06:45 م: صلاة المغرب + راحة وتجديد نشاط\n")
+                            sb.append("☕ 06:15 م – 06:45 م: صلاة المغرب + راحة\n")
                             sb.append("⏰ 06:45 م – 08:30 م: لمّ ومراجعة شاملة لمادة ($s2)\n")
-                            sb.append("🕌 08:30 م – 08:50 م: صلاة العشاء + استراحة 15 دقيقة\n")
-                            sb.append("⏰ 08:50 م – 09:40 م: حل نموذج امتحان سريع لمادة ($s1)\n")
-                            sb.append("⏰ 09:40 م – 10:30 م: حل نموذج امتحان سريع لمادة ($s2)\n")
-                            sb.append("😴 10:45 م: دعاء المذاكرة والنوم مبكراً للتركيز غداً")
+                            sb.append("🕌 08:30 م – 08:50 م: صلاة العشاء + استراحة\n")
+                            sb.append("⏰ 08:50 م – 09:40 م: حل نموذج امتحان لمادة ($s1)\n")
+                            sb.append("⏰ 09:40 م – 10:30 م: حل نموذج امتحان لمادة ($s2)\n")
+                            sb.append("😴 10:45 م: النوم مبكراً للتركيز غداً")
                         }
                     } else {
                         sb.append("Next Exam: ${nextExam.dayName} (${nextExam.dateLabel}) — ${nextExam.subjects}\n")
-                        sb.append("• 5:00 PM - 6:30 PM: Core concepts review\n• 6:30 PM - 7:00 PM: Break & Prayer\n• 7:00 PM - 8:30 PM: Practice problems\n• 8:45 PM - 10:15 PM: Past exam paper\n• 10:30 PM: Sleep well!")
+                        sb.append("• 5:00-6:30 PM: Core review\n• 6:30-7:00 PM: Break\n• 7:00-8:30 PM: Practice\n• 8:45-10:15 PM: Past paper")
                     }
                     planBodyTv.text = sb.toString()
                     planCard.addView(planBodyTv)
-
-                    val aiPlanBtn = TextView(context).apply {
-                        text = if (ar) "✨ تخصيص خطة لمّ المنهج بالذكاء الاصطناعي" else "✨ Generate AI Custom Study Plan"
+                    planCard.addView(TextView(context).apply {
+                        text = if (ar) "✨ تخصيص خطة لمّ المنهج بالذكاء الاصطناعي" else "✨ AI Custom Study Plan"
                         textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                         background = btnBg("#7C3AED", "#8B5CF6", 12); setPadding(dp(12), dp(10), dp(12), dp(10))
                         setOnClickListener {
                             isEnabled = false; alpha = 0.6f
-                            planBodyTv.text = if (ar) "⏳ جاري تجهيز خطة مذاكرة ذكية لمواد (${nextExam.subjects})..." else "⏳ Generating AI study plan..."
+                            planBodyTv.text = if (ar) "⏳ جاري تجهيز خطة مذاكرة ذكية..." else "⏳ Generating plan..."
                             Thread {
-                                val res = MuslimAiEngine.generateStudyPlan(store.examGrade, nextExam.subjects, ar)
-                                uiHandler.post {
-                                    planBodyTv.text = res
-                                    isEnabled = true; alpha = 1f
-                                }
+                                val res = MuslimAiEngine.generateStudyPlan("${store.examGrade} ($currentTerm)", nextExam.subjects, ar)
+                                uiHandler.post { planBodyTv.text = res; isEnabled = true; alpha = 1f }
                             }.start()
                         }
-                    }
-                    planCard.addView(aiPlanBtn)
+                    })
                 } else {
-                    planBodyTv.text = if (ar) "أضف مواد أيام الامتحانات من «تعديل الجدول» لتجهيز خطة المذاكرة تلقائياً." else "Add exam subjects in Edit Schedule to generate your study plan."
+                    planBodyTv.text = if (ar) "أضف مواد أيام الامتحانات من «تعديل الجدول» لتجهيز خطة المذاكرة." else "Add subjects in Edit Schedule."
                     planCard.addView(planBodyTv)
                 }
                 col.addView(planCard)
 
-                // Full Exam Timetable Card
-                val ttCard = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = cardBg("#10B981")
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
-                }
+                val ttCard = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; background = cardBg("#10B981"); setPadding(dp(14), dp(12), dp(14), dp(12)) }
                 ttCard.addView(TextView(context).apply {
                     text = if (ar) "📆 جدول الامتحانات الكامل:" else "📆 Full Exam Timetable:"
                     textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399")); setPadding(0, 0, 0, dp(8))
                 })
                 for ((i, e) in scheduleList.withIndex()) {
                     ttCard.addView(TextView(context).apply {
-                        text = if (ar) "يوم ${i + 1} • ${e.dayName} (${e.dateLabel}):  ${e.subjects.ifBlank { "إجازة / مراجعة" }}" else "Day ${i + 1} • ${e.dayName} (${e.dateLabel}): ${e.subjects.ifBlank { "Rest/Review" }}"
-                        textSize = 12.5f; setTextColor(Color.WHITE)
-                        background = inputBg(); setPadding(dp(10), dp(8), dp(10), dp(8))
+                        text = if (ar) "يوم ${i + 1} • ${e.dayName} (${e.dateLabel}):  ${e.subjects.ifBlank { "إجازة / مراجعة" }}" else "Day ${i + 1} • ${e.dayName} (${e.dateLabel}): ${e.subjects}"
+                        textSize = 12.5f; setTextColor(Color.WHITE); background = inputBg(); setPadding(dp(10), dp(8), dp(10), dp(8))
                         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
                     })
                 }
                 col.addView(ttCard)
-
                 sc.addView(col)
                 hubCol.addView(sc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
             } else if (activeHubTab == 2) {
-                // --- TAB 2: VIDEO LESSONS SEARCH (YouTube + Google Summaries) ---
+                // --- TAB 2: IN-APP YOUTUBE VIDEOS & PLAYLISTS + IN-APP GOOGLE SEARCH ---
                 val sc = ScrollView(context)
                 val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(20)) }
 
                 val vidCard = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = cardBg("#EF4444")
-                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    orientation = LinearLayout.VERTICAL; background = cardBg("#EF4444"); setPadding(dp(14), dp(14), dp(14), dp(14))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                 }
                 vidCard.addView(TextView(context).apply {
-                    text = if (ar) "🎬 البحث عن فيديوهات شرح ومراجعات" else "🎬 Search Video Lessons & Reviews"
-                    textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5")); setPadding(0, 0, 0, dp(8))
+                    text = if (ar) "🎬 فيديوهات وقوائم تشغيل الشرح (داخل التطبيق)" else "🎬 In-App Video Lessons & Playlists"
+                    textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5")); setPadding(0, 0, 0, dp(8))
                 })
 
                 val subjIn = EditText(context).apply {
-                    hint = if (ar) "اسم المادة (مثال: لغة عربية، رياضيات، علوم)" else "Subject (e.g., Math, Science)"
+                    hint = if (ar) "اسم المادة (مثال: علوم، رياضيات، لغة عربية)" else "Subject (e.g., Science, Math)"
                     setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#64748B"))
-                    background = inputBg(); setPadding(dp(12), dp(10), dp(12), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
-                }
-                val gradeSearchIn = EditText(context).apply {
-                    hint = if (ar) "الصف الدراسي" else "Grade"
-                    setText(store.examGrade)
-                    setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#64748B"))
-                    background = inputBg(); setPadding(dp(12), dp(10), dp(12), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                    background = inputBg(); setPadding(dp(12), dp(9), dp(12), dp(9))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
                 }
                 val lessonIn = EditText(context).apply {
-                    hint = if (ar) "اسم الدرس أو مراجعة ليلة الامتحان (اختياري)" else "Topic or Lesson (optional)"
+                    hint = if (ar) "اسم الدرس أو مراجعة ليلة الامتحان (اختياري)" else "Lesson / Topic (optional)"
                     setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#64748B"))
-                    background = inputBg(); setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = inputBg(); setPadding(dp(12), dp(9), dp(12), dp(9))
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                 }
 
-                // Term selector (الترم الأول / الترم الثاني)
-                var selectedTerm = if (ar) "الترم الأول" else "Term 1"
+                var selectedTerm = currentTerm
                 val termRow = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                 }
                 val t1Btn = TextView(context).apply {
-                    text = if (ar) "📘 الترم الأول" else "📘 Term 1"; textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
-                    setPadding(dp(10), dp(9), dp(10), dp(9))
+                    text = if (ar) "📘 الترم الأول" else "📘 Term 1"; textSize = 12f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8))
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
                 }
                 val t2Btn = TextView(context).apply {
-                    text = if (ar) "📗 الترم الثاني" else "📗 Term 2"; textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
-                    setPadding(dp(10), dp(9), dp(10), dp(9))
+                    text = if (ar) "📗 الترم الثاني" else "📗 Term 2"; textSize = 12f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8))
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 fun styleTerms() {
@@ -770,18 +889,20 @@ object ExamModeDialog {
                 styleTerms()
                 termRow.addView(t1Btn); termRow.addView(t2Btn)
 
+                vidCard.addView(TextView(context).apply {
+                    text = if (ar) "🎓 الصف: ${store.examGrade.ifBlank { "غير محدد" }}" else "🎓 Grade: ${store.examGrade}"
+                    textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A")); setPadding(0, 0, 0, dp(6))
+                })
                 vidCard.addView(subjIn)
-                vidCard.addView(gradeSearchIn)
-                vidCard.addView(termRow)
                 vidCard.addView(lessonIn)
+                vidCard.addView(termRow)
 
-                // Quick chips for student's scheduled exam subjects
-                val allSubs = scheduleList.flatMap { it.subjects.split("،", ",", "+", "/") }
-                    .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                // Quick subject chips from schedule
+                val allSubs = scheduleList.flatMap { it.subjects.split("،", ",", "+", "/") }.map { it.trim() }.filter { it.isNotBlank() }.distinct()
                 if (allSubs.isNotEmpty()) {
                     val chipScroll = HorizontalScrollView(context).apply {
                         isHorizontalScrollBarEnabled = false
-                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                     }
                     val chipRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                     for (sub in allSubs) {
@@ -796,64 +917,141 @@ object ExamModeDialog {
                     vidCard.addView(chipScroll)
                 }
 
-                fun openSearchUrl(base: String) {
+                val resultsCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+                fun buildQuery(): String {
                     val sub = subjIn.text.toString().trim()
-                    if (sub.isBlank()) {
-                        Toast.makeText(context, if (ar) "⚠️ اكتب اسم المادة أولاً" else "⚠️ Enter subject first", Toast.LENGTH_SHORT).show()
-                        return
-                    }
-                    val gr = gradeSearchIn.text.toString().trim()
                     val les = lessonIn.text.toString().trim()
-                    val q = listOf("شرح", sub, gr, selectedTerm, les).filter { it.isNotBlank() }.joinToString(" ")
-                    val url = base + URLEncoder.encode(q, "UTF-8")
-                    try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    } catch (_: Exception) {
-                        Toast.makeText(context, if (ar) "⚠️ تعذر فتح الرابط" else "⚠️ Could not open link", Toast.LENGTH_SHORT).show()
-                    }
+                    return listOf("شرح", sub, store.examGrade, selectedTerm, les).filter { it.isNotBlank() }.joinToString(" ")
                 }
 
-                vidCard.addView(TextView(context).apply {
-                    text = if (ar) "▶️ فتح فيديوهات الشرح على يوتيوب" else "▶️ Search Lessons on YouTube"
-                    textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                    background = btnBg("#DC2626", "#EF4444", 14); setPadding(dp(14), dp(12), dp(14), dp(12))
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
-                    setOnClickListener { openSearchUrl("https://www.youtube.com/results?search_query=") }
+                val searchRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+                searchRow.addView(TextView(context).apply {
+                    text = if (ar) "🔍 بحث فيديوهات وقوائم" else "🔍 Search Videos"
+                    textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                    background = btnBg("#DC2626", "#EF4444", 12); setPadding(dp(10), dp(11), dp(10), dp(11))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f).apply { marginEnd = dp(6) }
+                    setOnClickListener {
+                        if (subjIn.text.toString().trim().isBlank()) {
+                            Toast.makeText(context, if (ar) "⚠️ اكتب اسم المادة أولاً" else "⚠️ Enter subject first", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        val q = buildQuery()
+                        resultsCol.removeAllViews()
+                        resultsCol.addView(TextView(context).apply {
+                            text = if (ar) "⏳ جاري البحث عن قوائم التشغيل وفيديوهات الشرح داخل التطبيق..." else "⏳ Searching playlists & videos in-app..."
+                            textSize = 12.5f; setTextColor(Color.parseColor("#FDE68A")); gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(16))
+                        })
+                        Thread {
+                            val list = searchYouTubeInApp(q)
+                            uiHandler.post {
+                                resultsCol.removeAllViews()
+                                if (list.isEmpty()) {
+                                    resultsCol.addView(TextView(context).apply {
+                                        text = if (ar) "لم تظهر نتائج مباشرة — اضغط الزر بالأسفل لفتح يوتيوب المدمج داخل التطبيق:" else "Tap below to open embedded YouTube search inside the app:"
+                                        textSize = 12f; setTextColor(Color.parseColor("#CBD5E1")); gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8))
+                                    })
+                                    resultsCol.addView(TextView(context).apply {
+                                        text = if (ar) "▶️ فتح نتائج البحث داخل التطبيق" else "▶️ Open In-App Video Search"
+                                        textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                        background = btnBg("#059669", "#10B981", 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+                                        setOnClickListener {
+                                            val u = "https://m.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8")
+                                            openInAppBrowserOrPlayer(context, q, u, ar)
+                                        }
+                                    })
+                                    return@post
+                                }
+                                for (item in list) {
+                                    val rCard = LinearLayout(context).apply {
+                                        orientation = LinearLayout.VERTICAL
+                                        background = cardBg(if (item.isPlaylist) "#F59E0B" else "#38BDF8")
+                                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                                        setOnClickListener {
+                                            val playUrl = if (item.isPlaylist) {
+                                                "https://m.youtube.com/playlist?list=${item.id}"
+                                            } else {
+                                                "https://m.youtube.com/watch?v=${item.id}"
+                                            }
+                                            openInAppBrowserOrPlayer(context, item.title, playUrl, ar)
+                                        }
+                                    }
+                                    val badge = if (item.isPlaylist) (if (ar) "📋 قائمة تشغيل كاملة" else "📋 Playlist") else (if (ar) "▶️ فيديو شرح" else "▶️ Video")
+                                    rCard.addView(TextView(context).apply {
+                                        text = "$badge  ${if (item.meta.isNotBlank()) "• ${item.meta}" else ""}"
+                                        textSize = 11f; setTypeface(null, Typeface.BOLD)
+                                        setTextColor(if (item.isPlaylist) Color.parseColor("#FDE68A") else Color.parseColor("#38BDF8"))
+                                    })
+                                    rCard.addView(TextView(context).apply {
+                                        text = item.title; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(0, dp(3), 0, dp(2))
+                                    })
+                                    if (item.channel.isNotBlank()) {
+                                        rCard.addView(TextView(context).apply {
+                                            text = "👤 ${item.channel}"; textSize = 11.5f; setTextColor(Color.parseColor("#94A3B8"))
+                                        })
+                                    }
+                                    resultsCol.addView(rCard)
+                                }
+                            }
+                        }.start()
+                    }
                 })
-                vidCard.addView(TextView(context).apply {
-                    text = if (ar) "🌐 بحث ملخصات ومذكرات على الإنترنت" else "🌐 Search Notes & Summaries on Google"
-                    textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                    background = btnBg("#0284C7", "#0EA5E9", 14); setPadding(dp(14), dp(11), dp(14), dp(11))
-                    setOnClickListener { openSearchUrl("https://www.google.com/search?q=") }
+                searchRow.addView(TextView(context).apply {
+                    text = if (ar) "🌐 جوجل جوه التطبيق" else "🌐 In-App Google"
+                    textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                    background = btnBg("#0284C7", "#0EA5E9", 12); setPadding(dp(10), dp(11), dp(10), dp(11))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f)
+                    setOnClickListener {
+                        if (subjIn.text.toString().trim().isBlank()) {
+                            Toast.makeText(context, if (ar) "⚠️ اكتب اسم المادة أولاً" else "⚠️ Enter subject first", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        val q = buildQuery()
+                        val u = "https://www.google.com/search?q=" + URLEncoder.encode(q, "UTF-8")
+                        openInAppBrowserOrPlayer(context, q, u, ar)
+                    }
                 })
+                vidCard.addView(searchRow)
 
                 col.addView(vidCard)
+                col.addView(resultsCol)
                 sc.addView(col)
                 hubCol.addView(sc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
             } else {
-                // --- TAB 3: EXAM AI TUTOR (Voice Mic + Web-Verified Curriculum Answers + Casual Chat) ---
+                // --- TAB 3: SMART CURRICULUM-FOCUSED EXAM AI TUTOR ---
                 val chatScroll = ScrollView(context).apply {
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = dp(8) }
                 }
                 val chatCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(4), dp(2), dp(8)) }
                 chatScroll.addView(chatCol)
 
-                fun addBubble(isUser: Boolean, msg: String) {
-                    val row = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
+                fun addBubble(isUser: Boolean, msg: String, googleQuery: String = "") {
+                    val wrap = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
                         gravity = if (isUser) Gravity.END else Gravity.START
                         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                     }
-                    row.addView(TextView(context).apply {
-                        text = msg
-                        textSize = 13.5f; setTextColor(Color.WHITE); setLineSpacing(dpf(2f), 1.15f)
+                    wrap.addView(TextView(context).apply {
+                        text = msg; textSize = 13.5f; setTextColor(Color.WHITE); setLineSpacing(dpf(2f), 1.15f)
                         background = if (isUser) btnBg("#0284C7", "#0EA5E9", 16) else cardBg("#10B981")
                         setPadding(dp(13), dp(10), dp(13), dp(10))
                         setTextIsSelectable(true)
-                        maxWidth = (context.resources.displayMetrics.widthPixels * 0.84f).toInt()
+                        maxWidth = (context.resources.displayMetrics.widthPixels * 0.86f).toInt()
                     })
-                    chatCol.addView(row)
+                    if (!isUser && googleQuery.isNotBlank()) {
+                        wrap.addView(TextView(context).apply {
+                            text = if (ar) "🔎 عرض الشرح الكامل من جوجل داخل التطبيق" else "🔎 View Full Google Curriculum Results In-App"
+                            textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+                            setPadding(dp(6), dp(5), dp(6), dp(2))
+                            setOnClickListener {
+                                val u = "https://www.google.com/search?q=" + URLEncoder.encode(googleQuery, "UTF-8")
+                                openInAppBrowserOrPlayer(context, googleQuery, u, ar)
+                            }
+                        })
+                    }
+                    chatCol.addView(wrap)
                     chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 }
 
@@ -861,13 +1059,13 @@ object ExamModeDialog {
                     addBubble(
                         false,
                         if (ar) {
-                            "أهلاً بيك يا بطل في مدرّس المذاكرة الذكي! 🎓\nاسألني أي سؤال في منهج (${store.examGrade.ifBlank { "صفّك" }}) وهبحثلك بدقة على الإنترنت وأشرحهولك ببساطة، أو اضغط على 🎤 المايك واسألني بصوتك!"
+                            "أهلاً بيك يا بطل! 🎓\nأنا مدرّسك الذكي لمنهج (${store.examGrade.ifBlank { "صفّك" }} — $currentTerm).\nاسألني أي سؤال في المنهج وهبحثلك في إطار صفّك والترم بدقة (أو اضغط 🎤 المايك واسألني بصوتك)!"
                         } else {
-                            "Welcome to your Exam AI Tutor! 🎓 Ask any curriculum question or tap the 🎤 mic to speak!"
+                            "Welcome! 🎓 I'm your curriculum tutor for (${store.examGrade} — $currentTerm). Ask any study question or tap 🎤!"
                         }
                     )
                 } else {
-                    for ((u, m) in examAiHistory) addBubble(u, m)
+                    for ((u, m, gq) in examAiHistory) addBubble(u, m, gq)
                 }
                 hubCol.addView(chatScroll)
 
@@ -876,13 +1074,12 @@ object ExamModeDialog {
                     background = cardBg("#10B981"); setPadding(dp(8), dp(6), dp(8), dp(6))
                 }
                 val micBtn = TextView(context).apply {
-                    text = "🎤"; textSize = 18f; gravity = Gravity.CENTER
-                    background = btnBg("#7C3AED", "#8B5CF6", 14)
+                    text = "🎤"; textSize = 18f; gravity = Gravity.CENTER; background = btnBg("#7C3AED", "#8B5CF6", 14)
                     setPadding(dp(10), dp(8), dp(10), dp(8))
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
                 }
                 val qEt = EditText(context).apply {
-                    hint = if (ar) "اسأل في المنهج أو دردش معي..." else "Ask a study question..."
+                    hint = if (ar) "اسأل في منهج ${store.examGrade.ifBlank { "صفّك" }}..." else "Ask a curriculum question..."
                     setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#64748B"))
                     background = null; textSize = 13.5f
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
@@ -898,14 +1095,16 @@ object ExamModeDialog {
                     val q = raw.trim()
                     if (q.length < 2) return
                     qEt.setText("")
-                    examAiHistory.add(true to q)
+                    examAiHistory.add(Triple(true, q, ""))
                     addBubble(true, q)
                     sendBtn.isEnabled = false; sendBtn.alpha = 0.6f
+                    val fullGradeCtx = "${store.examGrade} $currentTerm".trim()
+                    val googleQ = "$q $fullGradeCtx المنهج المصري".trim()
                     Thread {
-                        val ans = MuslimAiEngine.answerExamQuestion(q, store.examGrade, subjHint, ar)
+                        val ans = MuslimAiEngine.answerExamQuestion(q, fullGradeCtx, subjHint, ar)
                         uiHandler.post {
-                            examAiHistory.add(false to ans)
-                            addBubble(false, ans)
+                            examAiHistory.add(Triple(false, ans, googleQ))
+                            addBubble(false, ans, googleQ)
                             sendBtn.isEnabled = true; sendBtn.alpha = 1f
                         }
                     }.start()
@@ -914,10 +1113,7 @@ object ExamModeDialog {
                 sendBtn.setOnClickListener { sendExamQ(qEt.text.toString()) }
                 micBtn.setOnClickListener {
                     onLaunchVoice { spoken ->
-                        if (spoken.isNotBlank()) {
-                            qEt.setText(spoken)
-                            sendExamQ(spoken)
-                        }
+                        if (spoken.isNotBlank()) { qEt.setText(spoken); sendExamQ(spoken) }
                     }
                 }
                 inputBar.addView(micBtn); inputBar.addView(qEt); inputBar.addView(sendBtn)
@@ -927,12 +1123,7 @@ object ExamModeDialog {
             bodyHost.addView(hubCol)
         }
 
-        if (!store.examSetupDone) {
-            renderSetupWizard()
-        } else {
-            renderExamHub()
-        }
-
+        if (!store.examSetupDone) renderSetupWizard() else renderExamHub()
         dlg.setContentView(root)
         dlg.show()
     }

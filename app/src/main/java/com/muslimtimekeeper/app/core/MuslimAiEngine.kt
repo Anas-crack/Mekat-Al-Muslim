@@ -418,53 +418,65 @@ object MuslimAiEngine {
         }
     }
 
-    private fun fetchWebSummaryForStudy(query: String, isAr: Boolean): String {
-        val enc = java.net.URLEncoder.encode(query.take(120), "UTF-8")
-        // 1. Try Wikipedia Search + Extract (Arabic or English)
-        val lang = if (isAr) "ar" else "en"
+    private fun fetchCurriculumWebSnippets(question: String, gradeCtx: String, isAr: Boolean): String {
+        val sb = StringBuilder()
+        val focusedQuery = if (isAr) "$question $gradeCtx المنهج المصري".trim() else "$question $gradeCtx curriculum".trim()
+        val encFocused = java.net.URLEncoder.encode(focusedQuery.take(150), "UTF-8")
+
+        // 1. DuckDuckGo HTML search (real curriculum snippets from educational websites!)
         try {
-            val sUrl = "https://$lang.wikipedia.org/w/api.php?action=query&list=search&srsearch=$enc&srlimit=2&utf8=&format=json"
-            val sRaw = httpGet(sUrl, 7000)
-            if (!sRaw.isNullOrBlank()) {
-                val arr = JSONObject(sRaw).optJSONObject("query")?.optJSONArray("search")
-                if (arr != null && arr.length() > 0) {
-                    val title = arr.optJSONObject(0)?.optString("title", "") ?: ""
-                    if (title.isNotBlank()) {
-                        val tEnc = java.net.URLEncoder.encode(title, "UTF-8")
-                        val eUrl = "https://$lang.wikipedia.org/w/api.php?action=query&prop=extracts&exintro&explaintext&exchars=750&titles=$tEnc&format=json"
-                        val eRaw = httpGet(eUrl, 7000)
-                        if (!eRaw.isNullOrBlank()) {
-                            val pages = JSONObject(eRaw).optJSONObject("query")?.optJSONObject("pages")
-                            if (pages != null) {
-                                val keys = pages.keys()
-                                if (keys.hasNext()) {
+            val ddgHtml = httpGet("https://html.duckduckgo.com/html/?q=$encFocused", 8000)
+            if (!ddgHtml.isNullOrBlank()) {
+                val snipRegex = Regex("""class="result__snippet"[^>]*>(.*?)</a>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                val matches = snipRegex.findAll(ddgHtml).map { stripHtml(it.groupValues[1]) }.filter { it.length >= 25 }.take(3).toList()
+                if (matches.isNotEmpty()) {
+                    sb.append(matches.joinToString("\n• ", prefix = "• "))
+                }
+            }
+        } catch (_: Exception) { }
+
+        // 2. Relevance-checked Wikipedia extract (strictly verifies key topic words match!)
+        if (sb.length < 80) {
+            val lang = if (isAr) "ar" else "en"
+            val qWords = normalize(question).split(" ").filter { it.length >= 3 && it !in setOf("ماهو", "تعريف", "معني", "يعني", "ايه", "عندنا", "منهج", "علوم", "تالته", "اعدادي", "ترم", "اول", "تاني", "what", "define") }
+            val wikiQ = if (qWords.isNotEmpty()) qWords.take(4).joinToString(" ") else question
+            try {
+                val encW = java.net.URLEncoder.encode(wikiQ, "UTF-8")
+                val sRaw = httpGet("https://$lang.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encW&srlimit=3&utf8=&format=json", 7000)
+                if (!sRaw.isNullOrBlank()) {
+                    val arr = JSONObject(sRaw).optJSONObject("query")?.optJSONArray("search")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val title = arr.optJSONObject(i)?.optString("title", "") ?: continue
+                            val normTitle = normalize(title)
+                            // Strict relevance: title must share at least one meaningful keyword!
+                            if (qWords.isEmpty() || qWords.any { normTitle.contains(it) }) {
+                                val tEnc = java.net.URLEncoder.encode(title, "UTF-8")
+                                val eRaw = httpGet("https://$lang.wikipedia.org/w/api.php?action=query&prop=extracts&exintro&explaintext&exchars=650&titles=$tEnc&format=json", 7000)
+                                val pages = if (!eRaw.isNullOrBlank()) JSONObject(eRaw).optJSONObject("query")?.optJSONObject("pages") else null
+                                val keys = pages?.keys()
+                                if (keys != null && keys.hasNext()) {
                                     val extract = pages.optJSONObject(keys.next())?.optString("extract", "")?.trim() ?: ""
-                                    if (extract.length >= 40) return "$title:\n$extract"
+                                    if (extract.length >= 40) {
+                                        if (sb.isNotEmpty()) sb.append("\n\n")
+                                        sb.append("$title:\n$extract")
+                                        break
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        } catch (_: Exception) { }
-
-        // 2. Try DuckDuckGo Instant Answer API
-        try {
-            val ddgRaw = httpGet("https://api.duckduckgo.com/?q=$enc&format=json&no_html=1&skip_disambig=1", 6000)
-            if (!ddgRaw.isNullOrBlank()) {
-                val obj = JSONObject(ddgRaw)
-                val abs = obj.optString("AbstractText", "").trim()
-                if (abs.length >= 30) return abs
-            }
-        } catch (_: Exception) { }
-        return ""
+            } catch (_: Exception) { }
+        }
+        return sb.toString().trim()
     }
 
-    fun answerExamQuestion(question: String, grade: String, subjectsHint: String, isAr: Boolean): String {
+    fun answerExamQuestion(question: String, gradeCtx: String, subjectsHint: String, isAr: Boolean): String {
         val q = question.trim()
-        if (q.isEmpty()) return if (isAr) "اسألني أي سؤال في المنهج أو دردش معايا 🎓" else "Ask any study question 🎓"
+        if (q.isEmpty()) return if (isAr) "اسألني أي سؤال في منهج ($gradeCtx) 🎓" else "Ask any curriculum question 🎓"
 
-        val webFact = fetchWebSummaryForStudy(q, isAr)
+        val webSnippets = fetchCurriculumWebSnippets(q, gradeCtx, isAr)
         try {
             val url = URL("https://text.pollinations.ai/openai")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -473,20 +485,22 @@ object MuslimAiEngine {
                 readTimeout = 20000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("User-Agent", "MuslimTimeKeeper/4.6.0")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper/4.7.0")
             }
             val sysPrompt = if (isAr) {
-                "أنت مدرّس خصوصي ذكي وودود داخل وضع الامتحان في تطبيق ميقات المسلم لطالب في ($grade). " +
+                "أنت مدرّس خصوصي محترف متخصص حصرياً في المناهج الدراسية المصرية لطالب في ($gradeCtx). " +
                 "مواد الطالب: ($subjectsHint). " +
-                "أجب عن أسئلة المنهج بدقة علمية عالية وبخطوات سهلة الفهم، واستفد من معلومات الإنترنت المرفقة إن كانت مرتبطة بالسؤال للتحقق من الدقة. " +
-                "وإذا تحدث معك الطالب دردشة عادية أو بالعامية المصرية فردّ عليه بلطف وخفة دم وبالعامية المصرية وشجّعه على المذاكرة."
+                "قاعدة صارمة: أجب بدقة علمية مباشرة حسب منهج ($gradeCtx) فقط (علوم، رياضيات، دراسات، لغة عربية، إنجليزي...) ولا تذكر أي مواضيع دينية أو أحاديث إلا إذا كان السؤال نفسه في مادة التربية الدينية. " +
+                "اعتمد على نتائج البحث المرفقة من المنهج للتحقق من التعريفات العلمية بدقة. وإذا دردش معك الطالب بشكل عادي رد بلطف بالعامية المصرية."
             } else {
-                "You are a friendly, accurate Exam Mode tutor for a student in ($grade). Verify curriculum facts carefully using the attached web reference when relevant, explain step by step, and respond warmly to casual chat."
+                "You are a dedicated academic tutor strictly focused on the student's school curriculum for ($gradeCtx). Answer curriculum questions accurately using the attached web snippets. Never go off-topic into unrelated subjects."
             }
-            val userMsg = if (webFact.isNotBlank()) {
-                if (isAr) "سؤال الطالب: $q\n\n[معلومة مرجعية من الإنترنت للتحقق]:\n$webFact"
-                else "Student question: $q\n\n[Web reference for verification]:\n$webFact"
-            } else q
+            val userMsg = if (webSnippets.isNotBlank()) {
+                if (isAr) "الصف والترم: $gradeCtx\nسؤال الطالب: $q\n\n[معلومات من نتائج بحث المنهج على الإنترنت]:\n$webSnippets"
+                else "Grade & Term: $gradeCtx\nQuestion: $q\n\n[Curriculum Web Snippets]:\n$webSnippets"
+            } else {
+                if (isAr) "الصف والترم: $gradeCtx\nسؤال الطالب: $q" else "Grade & Term: $gradeCtx\nQuestion: $q"
+            }
 
             val msgs = JSONArray()
                 .put(JSONObject().put("role", "system").put("content", sysPrompt))
@@ -501,13 +515,13 @@ object MuslimAiEngine {
             }
         } catch (_: Exception) { }
 
-        if (webFact.isNotBlank()) {
-            return if (isAr) "🌐 نتيجة البحث الموثّقة من الإنترنت:\n\n$webFact" else "🌐 Verified Web Result:\n\n$webFact"
+        if (webSnippets.isNotBlank()) {
+            return if (isAr) "📚 من نتائج بحث منهج ($gradeCtx):\n\n$webSnippets" else "📚 Curriculum Search Results ($gradeCtx):\n\n$webSnippets"
         }
         return if (isAr) {
-            "يا بطل، تأكد من اتصال الإنترنت وحاول تاني، أو جرّب البحث في تبويب «🎬 فيديوهات شرح» عشان تلاقي شرح الدرس كامل!"
+            "اضغط على زر «🔎 عرض الشرح الكامل من جوجل داخل التطبيق» بالأسفل لعرض الإجابة الكاملة من منهج ($gradeCtx) فوراً!"
         } else {
-            "Please check your internet connection and try again, or check the Video Lessons tab!"
+            "Tap the button below to view full Google curriculum results inside the app!"
         }
     }
 

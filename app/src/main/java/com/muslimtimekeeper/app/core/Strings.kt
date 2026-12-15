@@ -12,7 +12,7 @@ object Strings {
         Triple("de", "Deutsch", "🇩🇪")
     )
 
-    fun isRtl(lang: String): Boolean = (lang == "ar" || lang == "ur")
+    fun isRtl(lang: String): Boolean = (lang == "ar" || lang == "ur" || lang == "fa")
 
     fun get(ar: Boolean, key: String): String {
         return get(if (ar) "ar" else "en", key)

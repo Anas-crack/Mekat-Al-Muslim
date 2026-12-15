@@ -7260,6 +7260,20 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, if (store.isArabic) "✅ تم تغيير كلمة مرور المطور رقم $curDevSlot بنجاح!" else "✅ Developer #$curDevSlot password updated!", Toast.LENGTH_LONG).show()
                 }
             })
+            val exOn = store.examModeActive
+            devCard.addView(makeBtn(
+                if (exOn) "📚 وضع الامتحان: مفعّل ✅ (اضغط لإغلاقه فوراً بصلاحية المطور)" else "📚 وضع الامتحان: مغلق ⚪ (اضغط لتفعيله)",
+                if (exOn) "#DC2626" else "#059669",
+                if (exOn) "#B91C1C" else "#10B981"
+            ) {
+                store.examModeActive = !exOn
+                Toast.makeText(
+                    this,
+                    if (store.examModeActive) "✅ تم تفعيل وضع الامتحان بصلاحية المطور" else "🔓 تم إغلاق وضع الامتحان وفتح جميع الألعاب بصلاحية المطور",
+                    Toast.LENGTH_LONG
+                ).show()
+                renderTab(currentTab)
+            })
             devCard.addView(makeBtn("🔒 إغلاق وضع المطور (العودة كمستخدم عادي)", "#475569", "#334155") {
                 store.isDeveloperMode = false
                 devPreviewLevel = 0
