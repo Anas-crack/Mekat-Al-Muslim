@@ -811,19 +811,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         uiHandler.post(liveClockRunnable)
-        // Sync global seasonal theme (Ramadan / Eid / Normal) controlled by Developer Mode via Firebase
-        Thread {
-            val remoteSeason = com.muslimtimekeeper.app.core.FamilyCloudSync.fetchGlobalSeason()
-            if (remoteSeason != null && remoteSeason != store.seasonThemeOverride) {
-                store.seasonThemeOverride = remoteSeason
-                uiHandler.post {
-                    if (!isFinishing && !isDestroyed) {
-                        buildShell()
-                        renderTab(currentTab)
-                    }
-                }
-            }
-        }.start()
+        // Sync ALL global Developer Control Panel flags (Season, Khatmah, Grand Master, Exam Visibility) via Firebase
+        syncGlobalDevConfigFromCloud(throttled = false)
         when {
             !store.termsAccepted -> uiHandler.postDelayed({ showPrivacyTermsDialog() }, 250L)
             !store.onboardingDemoDone -> uiHandler.postDelayed({ showAppDemoDialog(afterDemoContinueSetup = true) }, 250L)
@@ -2194,12 +2183,14 @@ class MainActivity : AppCompatActivity() {
             ),
             RadialActionItem(
                 id = "sec_quran", icon = "📖", labelAr = "المصحف", labelEn = s("tab_quran"), accentHex = "#F5D061",
-                children = listOf(
-                    RadialActionItem("tab_quran", "📖", "المصحف", s("tab_quran"), "#F5D061"),
-                    RadialActionItem("quran_khatmah", "📅", "الختمة", "Khatmah", "#10B981"),
-                    RadialActionItem("adhkar_8", "🎯", "المهام", "Missions", "#F59E0B"),
-                    RadialActionItem("adhkar_10", "🤲", "الدعاء", "Dua", "#38BDF8")
-                )
+                children = buildList {
+                    add(RadialActionItem("tab_quran", "📖", "المصحف", s("tab_quran"), "#F5D061"))
+                    if (store.khatmahSystemEnabled) {
+                        add(RadialActionItem("quran_khatmah", "📅", "الختمة", "Khatmah", "#10B981"))
+                    }
+                    add(RadialActionItem("adhkar_8", "🎯", "المهام", "Missions", "#F59E0B"))
+                    add(RadialActionItem("adhkar_10", "🤲", "الدعاء", "Dua", "#38BDF8"))
+                }
             ),
             RadialActionItem("tab_prayer", "🕌", "الصلاة", s("tab_prayer"), "#F59E0B"),
             RadialActionItem("tab_schedule", "📅", "الجدول", s("tab_schedule"), "#A855F7"),
@@ -2212,11 +2203,13 @@ class MainActivity : AppCompatActivity() {
             isDarkMode = store.isDarkMode,
             rootItems = rootItems,
             onLeafSelected = { item -> handleRadialAction(item.id) },
-            onCenterExamClick = {
-                ExamModeDialog.show(this, store) { onVoiceReady ->
-                    launchVoiceInput(onVoiceReady)
+            onCenterExamClick = if (store.examFeatureEnabled) {
+                {
+                    ExamModeDialog.show(this, store) { onVoiceReady ->
+                        launchVoiceInput(onVoiceReady)
+                    }
                 }
-            }
+            } else null
         )
     }
 
@@ -2482,9 +2475,47 @@ class MainActivity : AppCompatActivity() {
         return scroll
     }
 
+    private var lastGlobalConfigSyncMs: Long = 0L
+
+    private fun syncGlobalDevConfigFromCloud(throttled: Boolean) {
+        val now = System.currentTimeMillis()
+        if (throttled && (now - lastGlobalConfigSyncMs) < 60_000L) return
+        lastGlobalConfigSyncMs = now
+        Thread {
+            val cfg = com.muslimtimekeeper.app.core.FamilyCloudSync.fetchGlobalDevConfig() ?: return@Thread
+            var changed = false
+            var shellChanged = false
+            if (cfg.season != null && cfg.season != store.seasonThemeOverride) {
+                store.seasonThemeOverride = cfg.season
+                changed = true; shellChanged = true
+            }
+            if (cfg.khatmahEnabled != null && cfg.khatmahEnabled != store.khatmahSystemEnabled) {
+                store.khatmahSystemEnabled = cfg.khatmahEnabled
+                changed = true; shellChanged = true
+            }
+            if (cfg.ramadanGmEnabled != null && cfg.ramadanGmEnabled != store.ramadanGmEnabled) {
+                store.ramadanGmEnabled = cfg.ramadanGmEnabled
+                changed = true
+            }
+            if (cfg.examFeatureEnabled != null && cfg.examFeatureEnabled != store.examFeatureEnabled) {
+                store.examFeatureEnabled = cfg.examFeatureEnabled
+                changed = true; shellChanged = true
+            }
+            if (changed) {
+                uiHandler.post {
+                    if (!isFinishing && !isDestroyed && ::contentContainer.isInitialized) {
+                        if (shellChanged) buildShell()
+                        renderTab(currentTab)
+                    }
+                }
+            }
+        }.start()
+    }
+
     override fun onResume() {
         super.onResume()
         try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { }
+        syncGlobalDevConfigFromCloud(throttled = true)
         if (::contentContainer.isInitialized) {
             renderTab(currentTab)
         }
@@ -7098,24 +7129,47 @@ class MainActivity : AppCompatActivity() {
             devCard.addView(devSeasonRow)
             val khOn = store.khatmahSystemEnabled
             devCard.addView(makeBtn(
-                if (khOn) "📖 نظام الختمات: مفعّل ✅ (اضغط لإلغائه)" else "📖 نظام الختمات: مغلق 🔒 (اضغط لتفعيله)",
+                if (khOn) "📖 نظام الختمات للجميع: مفعّل ✅ (اضغط لإغلاقه عن الكل)" else "📖 نظام الختمات للجميع: مغلق 🔒 (اضغط لتفعيله للكل)",
                 if (khOn) "#059669" else "#475569",
                 if (khOn) "#10B981" else "#334155"
             ) {
-                store.khatmahSystemEnabled = !store.khatmahSystemEnabled
-                Toast.makeText(this, if (store.khatmahSystemEnabled) "✅ تم تفعيل نظام الختمات" else "🔒 تم إيقاف نظام الختمات", Toast.LENGTH_SHORT).show()
+                val newVal = !store.khatmahSystemEnabled
+                store.khatmahSystemEnabled = newVal
+                buildShell()
                 renderTab(currentTab)
+                Thread {
+                    val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishKhatmahEnabled(newVal)
+                    uiHandler.post {
+                        val baseMsg = if (newVal) "✅ تم تفعيل نظام الختمات" else "🔒 تم إيقاف نظام الختمات"
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (ok) "$baseMsg وتعميمه سحابياً على جميع الهواتف!" else "$baseMsg محلياً (تحقق من اتصال الإنترنت)",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }.start()
             })
 
             val gmOn = store.ramadanGmEnabled
             devCard.addView(makeBtn(
-                if (gmOn) "🌙 مستويات جراند ماستر الرمضانية: مفعّلة ✅ (اضغط لإغلاقها)" else "🌙 مستويات جراند ماستر الرمضانية: مغلقة 🔒 (اضغط لتفعيلها)",
+                if (gmOn) "🌙 مستويات جراند ماستر للجميع: مفعّلة ✅ (اضغط لإغلاقها عن الكل)" else "🌙 مستويات جراند ماستر للجميع: مغلقة 🔒 (اضغط لتفعيلها للكل)",
                 if (gmOn) "#D97706" else "#7C3AED",
                 if (gmOn) "#F59E0B" else "#6D28D9"
             ) {
-                store.ramadanGmEnabled = !store.ramadanGmEnabled
-                Toast.makeText(this, if (store.ramadanGmEnabled) "✅ تم تفعيل مستويات جراند ماستر الرمضانية!" else "🔒 تم إغلاق مستويات جراند ماستر", Toast.LENGTH_SHORT).show()
+                val newVal = !store.ramadanGmEnabled
+                store.ramadanGmEnabled = newVal
                 renderTab(currentTab)
+                Thread {
+                    val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishRamadanGmEnabled(newVal)
+                    uiHandler.post {
+                        val baseMsg = if (newVal) "✅ تم تفعيل مستويات جراند ماستر" else "🔒 تم إغلاق مستويات جراند ماستر"
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (ok) "$baseMsg وتعميمها سحابياً على جميع الهواتف!" else "$baseMsg محلياً (تحقق من اتصال الإنترنت)",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }.start()
             })
 
             devCard.addView(makeBtn("👁️ استعراض جميع المستويات الـ 10 + جراند ماستر (1 إلى 5)", "#D97706", "#F59E0B") {
@@ -7268,19 +7322,27 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, if (store.isArabic) "✅ تم تغيير كلمة مرور المطور رقم $curDevSlot بنجاح!" else "✅ Developer #$curDevSlot password updated!", Toast.LENGTH_LONG).show()
                 }
             })
-            val exOn = store.examModeActive
+            val exVis = store.examFeatureEnabled
             devCard.addView(makeBtn(
-                if (exOn) "📚 وضع الامتحان: مفعّل ✅ (اضغط لإغلاقه فوراً بصلاحية المطور)" else "📚 وضع الامتحان: مغلق ⚪ (اضغط لتفعيله)",
-                if (exOn) "#DC2626" else "#059669",
-                if (exOn) "#B91C1C" else "#10B981"
+                if (exVis) "📚 إظهار وضع الامتحان للمستخدمين: ظاهر ✅ (اضغط لإخفائه عن الكل)" else "📚 إظهار وضع الامتحان للمستخدمين: مخفي 🔒 (اضغط لإظهاره للكل)",
+                if (exVis) "#059669" else "#475569",
+                if (exVis) "#10B981" else "#334155"
             ) {
-                store.examModeActive = !exOn
-                Toast.makeText(
-                    this,
-                    if (store.examModeActive) "✅ تم تفعيل وضع الامتحان بصلاحية المطور" else "🔓 تم إغلاق وضع الامتحان وفتح جميع الألعاب بصلاحية المطور",
-                    Toast.LENGTH_LONG
-                ).show()
+                val newVal = !store.examFeatureEnabled
+                store.examFeatureEnabled = newVal
+                buildShell()
                 renderTab(currentTab)
+                Thread {
+                    val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishExamFeatureEnabled(newVal)
+                    uiHandler.post {
+                        val baseMsg = if (newVal) "✅ تم إظهار وضع الامتحان للمستخدمين" else "🔒 تم إخفاء وضع الامتحان عن المستخدمين"
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (ok) "$baseMsg وتعميمه سحابياً على جميع الهواتف!" else "$baseMsg محلياً (تحقق من اتصال الإنترنت)",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }.start()
             })
             devCard.addView(makeBtn("🔒 إغلاق وضع المطور (العودة كمستخدم عادي)", "#475569", "#334155") {
                 store.isDeveloperMode = false

@@ -811,6 +811,11 @@ class PrefsStore(context: Context) {
 
 
     // --- Exam Mode & Study Hub (وضع الامتحان والمذاكرة) ---
+    // Global Developer visibility switch (synced via Firebase): controls whether Exam Mode is shown/hidden for all users
+    var examFeatureEnabled: Boolean
+        get() = prefs.getBoolean("exam_feature_enabled", true)
+        set(v) = prefs.edit().putBoolean("exam_feature_enabled", v).apply()
+
     var examSetupDone: Boolean
         get() = prefs.getBoolean("exam_setup_done", false)
         set(v) = prefs.edit().putBoolean("exam_setup_done", v).apply()
@@ -848,17 +853,18 @@ class PrefsStore(context: Context) {
         set(v) = prefs.edit().putString("exam_fb_date_str", v).apply()
 
     fun isExamModeScheduledUpcoming(): Boolean {
-        if (!examModeActive) return false
+        if (!examFeatureEnabled || !examSetupDone || !examModeActive) return false
         return examStartMs > 0L && System.currentTimeMillis() < examStartMs
     }
 
     fun isExamModeCurrentlyActive(): Boolean {
-        if (!examModeActive) return false
+        if (!examFeatureEnabled || !examSetupDone || !examModeActive) return false
+        if (examStartMs <= 0L || examEndMs <= 0L) return false // Never lock until student actually sets exam dates!
         val now = System.currentTimeMillis()
-        if (examStartMs > 0L && now < examStartMs) {
+        if (now < examStartMs) {
             return false // Do NOT lock games before exam start date!
         }
-        if (examEndMs > 0L && now > examEndMs) {
+        if (now > examEndMs) {
             examModeActive = false // Auto-close Exam Mode once exams end!
             return false
         }

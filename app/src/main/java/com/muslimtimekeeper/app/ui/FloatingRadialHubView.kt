@@ -351,8 +351,18 @@ class FloatingRadialHubView(
             .setInterpolator(OvershootInterpolator(1.1f))
             .start()
 
-        centerOrbBtn.text = if (isArabic) "📚\nالامتحان" else "📚\nExam"
-        centerOrbBtn.textSize = 10.5f
+        if (onCenterExamClick != null) {
+            if (onCenterExamClick != null) {
+                centerOrbBtn.text = if (isArabic) "📚\nالامتحان" else "📚\nExam"
+                centerOrbBtn.textSize = 10.5f
+            } else {
+                centerOrbBtn.text = "✕"
+                centerOrbBtn.textSize = 22f
+            }
+        } else {
+            centerOrbBtn.text = "✕"
+            centerOrbBtn.textSize = 22f
+        }
         centerOrbBtn.setTypeface(null, Typeface.BOLD)
         centerOrbBtn.animate().rotation(0f).setDuration(260L).start()
 

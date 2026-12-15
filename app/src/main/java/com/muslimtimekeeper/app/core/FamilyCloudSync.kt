@@ -117,10 +117,42 @@ object FamilyCloudSync {
         return httpJson("$RTDB_BASE/app_config/khatmah_enabled.json", "PUT", if (enabled) "true" else "false") != null
     }
 
-        fun publishGlobalSeason(season: String): Boolean {
+    data class GlobalDevConfig(
+        val season: String?,
+        val khatmahEnabled: Boolean?,
+        val ramadanGmEnabled: Boolean?,
+        val examFeatureEnabled: Boolean?
+    )
+
+    fun fetchGlobalDevConfig(): GlobalDevConfig? {
+        val raw = httpJson("$RTDB_BASE/app_config.json", "GET") ?: return null
+        val t = raw.trim()
+        if (t.isEmpty() || t == "null") return null
+        return try {
+            val obj = JSONObject(t)
+            val seasonRaw = obj.optString("global_season", "").trim().uppercase(Locale.US)
+            val season = if (seasonRaw in listOf("AUTO", "NORMAL", "RAMADAN", "EID")) seasonRaw else null
+            val kh = if (obj.has("khatmah_enabled") && !obj.isNull("khatmah_enabled")) obj.optBoolean("khatmah_enabled") else null
+            val gm = if (obj.has("ramadan_gm_enabled") && !obj.isNull("ramadan_gm_enabled")) obj.optBoolean("ramadan_gm_enabled") else null
+            val ex = if (obj.has("exam_feature_enabled") && !obj.isNull("exam_feature_enabled")) obj.optBoolean("exam_feature_enabled") else null
+            GlobalDevConfig(season, kh, gm, ex)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun publishGlobalSeason(season: String): Boolean {
         val s = season.trim().uppercase(Locale.US)
         if (s !in listOf("AUTO", "NORMAL", "RAMADAN", "EID")) return false
         return httpJson("$RTDB_BASE/app_config/global_season.json", "PUT", "\"$s\"") != null
+    }
+
+    fun publishRamadanGmEnabled(enabled: Boolean): Boolean {
+        return httpJson("$RTDB_BASE/app_config/ramadan_gm_enabled.json", "PUT", if (enabled) "true" else "false") != null
+    }
+
+    fun publishExamFeatureEnabled(enabled: Boolean): Boolean {
+        return httpJson("$RTDB_BASE/app_config/exam_feature_enabled.json", "PUT", if (enabled) "true" else "false") != null
     }
 
     /**
