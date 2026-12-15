@@ -29,7 +29,7 @@ class SafeDnsVpnService : VpnService() {
         currentMode = action
         try {
             val builder = Builder()
-                .setSession(if (action == "BLOCK_ALL") "Muslim Miqat - Data Quota Reached" else "Muslim Miqat - Safe DNS")
+                .setSession(if (action == "BLOCK_ALL") "Miqat Al-Muslim - Data Quota Reached" else "Miqat Al-Muslim - Safe DNS")
                 .addAddress("10.111.222.1", 32)
                 .addDnsServer("1.1.1.3")
                 .addDnsServer("185.228.168.168")

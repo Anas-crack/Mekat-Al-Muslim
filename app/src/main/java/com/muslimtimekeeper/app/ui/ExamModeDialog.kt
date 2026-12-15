@@ -1,5 +1,6 @@
 package com.muslimtimekeeper.app.ui
 
+import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.app.Dialog
 import android.content.Context
@@ -704,6 +705,45 @@ object ExamModeDialog {
                     setOnClickListener { renderSetupWizard() }
                 })
                 statusCard.addView(btnRow)
+
+                // Sign Out / Full Reset button so student can completely exit Exam Mode & start fresh next time
+                statusCard.addView(TextView(context).apply {
+                    text = if (ar) "🚪 تسجيل خروج من وضع الامتحان" else "🚪 Sign Out of Exam Mode"
+                    textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5")); gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        cornerRadius = dpf(12f)
+                        setColor(Color.parseColor("#2A1215"))
+                        setStroke(dp(1), Color.parseColor("#EF4444"))
+                    }
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = dp(8)
+                    }
+                    setOnClickListener {
+                        AlertDialog.Builder(context)
+                            .setTitle(if (ar) "🚪 تسجيل الخروج من وضع الامتحان" else "🚪 Sign Out of Exam Mode")
+                            .setMessage(
+                                if (ar) "هل تريد تسجيل الخروج بالكامل من وضع الامتحان؟\nسيتم مسح الصف والجدول وفك قفل الألعاب، وعند الدخول مرة أخرى سيبدأ التسجيل من جديد."
+                                else "Sign out completely from Exam Mode?\nYour grade and schedule will be cleared, games unlocked, and next time you can register fresh."
+                            )
+                            .setPositiveButton(if (ar) "نعم، تسجيل خروج" else "Yes, Sign Out") { _, _ ->
+                                store.examSetupDone = false
+                                store.examModeActive = false
+                                store.examGrade = ""
+                                store.examStartMs = 0L
+                                store.examEndMs = 0L
+                                store.examScheduleJson = "[]"
+                                Toast.makeText(
+                                    context,
+                                    if (ar) "✅ تم تسجيل الخروج من وضع الامتحان بنجاح" else "✅ Signed out of Exam Mode",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                dialog.dismiss()
+                            }
+                            .setNegativeButton(if (ar) "إلغاء" else "Cancel", null)
+                            .show()
+                    }
+                })
                 col.addView(statusCard)
 
                 // Facebook 60-Min Timer Card (explicitly visible!)

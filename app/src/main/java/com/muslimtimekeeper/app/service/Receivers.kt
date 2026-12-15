@@ -8,7 +8,7 @@ import androidx.core.content.ContextCompat
 
 class DeviceAdminProtectionReceiver : DeviceAdminReceiver() {
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
-        return "Muslim Miqat anti-uninstall protection is active. Parent permission is required."
+        return "Miqat Al-Muslim anti-uninstall protection is active. Parent permission is required."
     }
 }
 

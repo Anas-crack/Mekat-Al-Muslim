@@ -897,7 +897,7 @@ class MainActivity : AppCompatActivity() {
             text = if (ar) {
                 "نزل إصدار جديد من ميقات المسلم بتحسينات ومميزات جديدة. هل تريد تثبيته الآن أم لاحقاً؟"
             } else {
-                "A newer version of Muslim Miqat is ready with improvements and fixes. Would you like to install it now or later?"
+                "A newer version of Miqat Al-Muslim is ready with improvements and fixes. Would you like to install it now or later?"
             }
             textSize = 13.5f
             setTextColor(textPrimary())
@@ -1021,7 +1021,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(
                 this,
                 if (ar) "يرجى تفعيل إذن (تثبيت التطبيقات غير المعروفة) لـ ميقات المسلم ثم الضغط على تحديث مرة أخرى"
-                else "Please allow 'Install unknown apps' for Muslim Miqat, then tap Update again",
+                else "Please allow 'Install unknown apps' for Miqat Al-Muslim, then tap Update again",
                 Toast.LENGTH_LONG
             ).show()
             UpdateManager.openInstallPermissionSettings(this)
@@ -2066,11 +2066,11 @@ class MainActivity : AppCompatActivity() {
 
         contentContainer = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f) }
 
-        val labels = listOf(s("tab_home"), s("tab_quran"), s("tab_tasbeeh"), s("tab_schedule"), s("tab_prayer"), s("tab_manage"), if (store.isArabic) "🤖 AI" else "🤖 AI")
+        val labels = listOf(s("tab_home"), s("tab_quran"), s("tab_tasbeeh"), s("tab_schedule"), s("tab_prayer"), s("tab_manage"), s("tab_ai"))
         val navBar = LiquidGlassNavBar(
             context = this,
             isDarkMode = store.isDarkMode,
-            isRtl = (store.appLanguage == "ar" || store.appLanguage == "ur"),
+            isRtl = Strings.isRtl(store.appLanguage),
             labels = labels,
             seasonTheme = activeSeason(),
             onTabSelected = { idx -> renderTab(idx) }
@@ -2172,38 +2172,38 @@ class MainActivity : AppCompatActivity() {
     private fun buildFloatingRadialHub(): FloatingRadialHubView {
         val rootItems = listOf(
             RadialActionItem(
-                id = "sec_adhkar", icon = "📿", labelAr = "الأذكار", labelEn = "Adhkar", accentHex = "#10B981",
+                id = "sec_adhkar", icon = "📿", labelAr = "الأذكار", labelEn = s("tab_tasbeeh"), accentHex = "#10B981",
                 children = listOf(
                     RadialActionItem("adhkar_1", "☀️", "الصباح", "Morning", "#F59E0B"),
                     RadialActionItem("adhkar_2", "🌙", "المساء", "Evening", "#FB923C"),
                     RadialActionItem("adhkar_3", "🛏️", "النوم", "Sleep", "#818CF8"),
                     RadialActionItem("adhkar_6", "🕌", "بعد الصلاة", "Post-Prayer", "#10B981"),
-                    RadialActionItem("adhkar_9", "📿", "السبحة", "Tasbeeh", "#38BDF8"),
+                    RadialActionItem("adhkar_9", "📿", "السبحة", s("tab_tasbeeh"), "#38BDF8"),
                     RadialActionItem("adhkar_12", "📜", "حدث اليوم", "OnThisDay", "#F5D061")
                 )
             ),
             RadialActionItem(
-                id = "sec_protect", icon = "🛡️", labelAr = "الحماية", labelEn = "Protect", accentHex = "#0EA5E9",
+                id = "sec_protect", icon = "🛡️", labelAr = "الحماية", labelEn = s("tab_safety"), accentHex = "#0EA5E9",
                 children = listOf(
-                    RadialActionItem("manage_web", "🌐", "الإنترنت الآمن", "Safe DNS", "#10B981"),
-                    RadialActionItem("manage_quota", "📶", "الباقة", "Quota", "#38BDF8"),
-                    RadialActionItem("manage_family", "👨‍👩‍👧‍👦", "المراقبة", "Family", "#F59E0B"),
-                    RadialActionItem("manage_apps", "📱", "التطبيقات", "Apps", "#A855F7"),
+                    RadialActionItem("manage_web", "🌐", "الإنترنت الآمن", s("web_safety"), "#10B981"),
+                    RadialActionItem("manage_quota", "📶", "الباقة", s("tab_data"), "#38BDF8"),
+                    RadialActionItem("manage_family", "👨‍👩‍👧‍👦", "المراقبة", s("tab_safety"), "#F59E0B"),
+                    RadialActionItem("manage_apps", "📱", "التطبيقات", s("tab_apps"), "#A855F7"),
                     RadialActionItem("manage_update", "🔄", "التحديث", "Update", "#0EA5E9")
                 )
             ),
             RadialActionItem(
-                id = "sec_quran", icon = "📖", labelAr = "المصحف", labelEn = "Quran", accentHex = "#F5D061",
+                id = "sec_quran", icon = "📖", labelAr = "المصحف", labelEn = s("tab_quran"), accentHex = "#F5D061",
                 children = listOf(
-                    RadialActionItem("tab_quran", "📖", "المصحف", "Mushaf", "#F5D061"),
+                    RadialActionItem("tab_quran", "📖", "المصحف", s("tab_quran"), "#F5D061"),
                     RadialActionItem("quran_khatmah", "📅", "الختمة", "Khatmah", "#10B981"),
                     RadialActionItem("adhkar_8", "🎯", "المهام", "Missions", "#F59E0B"),
                     RadialActionItem("adhkar_10", "🤲", "الدعاء", "Dua", "#38BDF8")
                 )
             ),
-            RadialActionItem("tab_prayer", "🕌", "الصلاة", "Prayer", "#F59E0B"),
-            RadialActionItem("tab_schedule", "📅", "الجدول", "Schedule", "#A855F7"),
-            RadialActionItem("tab_ai", "🤖", "مسلم AI", "Muslim AI", "#38BDF8")
+            RadialActionItem("tab_prayer", "🕌", "الصلاة", s("tab_prayer"), "#F59E0B"),
+            RadialActionItem("tab_schedule", "📅", "الجدول", s("tab_schedule"), "#A855F7"),
+            RadialActionItem("tab_ai", "🤖", "مسلم AI", s("tab_ai"), "#38BDF8")
         )
         return FloatingRadialHubView(
             context = this,
@@ -3476,6 +3476,14 @@ class MainActivity : AppCompatActivity() {
         for (k in orderedKeys) {
             val calP = dispTimes[k] ?: continue
             val locName = PrayerCalculator.localizedName(k, ar)
+            val dispPrayerName = when (k) {
+                "Fajr" -> s("fajr")
+                "Dhuhr" -> s("dhuhr")
+                "Asr" -> s("asr")
+                "Maghrib" -> s("maghrib")
+                "Isha" -> s("isha")
+                else -> locName
+            }
             val isDefaultNext = (selectedPrayerKey == null && locName == nextPInfo.first)
             val isUserSelected = (selectedPrayerKey == k)
             val highlight = isDefaultNext || isUserSelected
@@ -3498,7 +3506,7 @@ class MainActivity : AppCompatActivity() {
             }
             cell.addView(TextView(this).apply { text = iconStr; textSize = 14f; gravity = Gravity.CENTER })
             cell.addView(TextView(this).apply {
-                text = locName; textSize = 10.5f; setTypeface(null, Typeface.BOLD)
+                text = dispPrayerName; textSize = 10.5f; setTypeface(null, Typeface.BOLD)
                 setTextColor(if (highlight) Color.WHITE else textPrimary()); gravity = Gravity.CENTER
             })
             cell.addView(TextView(this).apply {
@@ -4637,15 +4645,15 @@ class MainActivity : AppCompatActivity() {
         val shareText = if (ar) {
             "✨ طريقك إلى الله والالتزام يبدأ بخطوة واحدة! 🕌🌿\n\nاكتشف تطبيق «ميقات المسلم» — رفيقك الذكي لتنظيم يومك وحفظ وقتك على طاعة الله:\n\n🕌 مواقيت الصلاة بدقة عالية مع الأذان والإقامة وبوصلة قبلة إسلامية فاخرة.\n📿 أذكار الصباح والمساء والنوم، سبحة حرة مفتوحة، و5 أوراد يومية من جوامع الدعاء.\n🏆 نظام تحفيزي من 10 مستويات وأوسمة ودروع «نقاط طاعتك» لمواصلة الالتزام.\n🛡️ حماية وقتك بحجب التطبيقات وقت الصلاة، والإنترنت الآمن، ولوحة رقابة عائلية سحابية.\n🤖 مساعد «مسلم AI» الذكي للإجابة على أسئلتك الدينية والتنظيمية.\n\n🤲 الدال على الخير كفاعله — شاركه مع من تحب وحمّله مجاناً الآن:\n🔗 https://github.com/Anas-crack/Mekat-Al-Muslim/releases"
         } else {
-            "✨ Your path to devotion and discipline starts with a single step! 🕌🌿\n\nDiscover Muslim Miqat — your smart daily companion:\n🕌 Accurate Prayer Times, Adhan/Iqama & Ornate Qibla Compass\n📿 Adhkar, Free Prophetic Tasbeeh, 5 Daily Dua Wirds & 10-Level Rank Shields\n🛡️ App Blocking during Prayer, Safe DNS & Cloud Family Control\n🤖 Muslim AI Assistant\n\n🔗 Download free:\nhttps://github.com/Anas-crack/Mekat-Al-Muslim/releases"
+            "✨ Your path to devotion and discipline starts with a single step! 🕌🌿\n\nDiscover Miqat Al-Muslim — your smart daily companion:\n🕌 Accurate Prayer Times, Adhan/Iqama & Ornate Qibla Compass\n📿 Adhkar, Free Prophetic Tasbeeh, 5 Daily Dua Wirds & 10-Level Rank Shields\n🛡️ App Blocking during Prayer, Safe DNS & Cloud Family Control\n🤖 Muslim AI Assistant\n\n🔗 Download free:\nhttps://github.com/Anas-crack/Mekat-Al-Muslim/releases"
         }
         try {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, if (ar) "تطبيق ميقات المسلم" else "Muslim Miqat")
+                putExtra(Intent.EXTRA_SUBJECT, if (ar) "تطبيق ميقات المسلم" else "Miqat Al-Muslim")
                 putExtra(Intent.EXTRA_TEXT, shareText)
             }
-            startActivity(Intent.createChooser(sendIntent, if (ar) "شارك التطبيق واكسب الأجر" else "Share Muslim Miqat"))
+            startActivity(Intent.createChooser(sendIntent, if (ar) "شارك التطبيق واكسب الأجر" else "Share Miqat Al-Muslim"))
             if (store.completeDailyMissionOnce("share_reward", 5)) {
                 Toast.makeText(this, if (ar) "🎉 جزاك الله خيراً! +5 نقاط للأجر بالنشر" else "🎉 Thank you for sharing! +5 pts", Toast.LENGTH_LONG).show()
                 renderTab(2)
@@ -5370,7 +5378,7 @@ class MainActivity : AppCompatActivity() {
                 val shareCard = makeCard(if (ar) "📢 الأجر بالنشر • شارك الخير واكسب +5 نقاط" else "📢 Share & Earn Reward (+5 pts)", "#059669")
                 shareCard.addView(TextView(this).apply {
                     text = if (ar) "الدال على الخير كفاعله! شارك تطبيق ميقات المسلم مع أصدقائك وأحبائك على واتساب أو فيسبوك واكسب +5 نقاط طاعة يومياً."
-                    else "Guide others to good! Share Muslim Miqat on WhatsApp or Facebook and earn +5 daily points."
+                    else "Guide others to good! Share Miqat Al-Muslim on WhatsApp or Facebook and earn +5 daily points."
                     textSize = 13f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(8))
                 })
                 val sharedToday = store.isDailyMissionDone("share_reward")
@@ -6635,7 +6643,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(12), dp(10), dp(12), dp(4))
         }
-        val subLabels = if (ar) listOf("🎮 التطبيقات", "📶 الإنترنت", "🛡️ الحماية والتحديث") else listOf("🎮 Apps", "📶 Data", "🛡️ Safety & OTA")
+        val subLabels = listOf("🎮 ${s("tab_apps")}", "📶 ${s("tab_data")}", "🛡️ ${s("tab_safety")}")
         subLabels.forEachIndexed { idx, lbl ->
             val sel = (manageSubTab == idx)
             val b = Button(this).apply {

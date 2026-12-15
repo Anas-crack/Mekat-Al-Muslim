@@ -555,7 +555,7 @@ class GuardianService : Service() {
         )
         val largeBmp = try { BitmapFactory.decodeResource(resources, R.drawable.app_logo) } catch (_: Exception) { null }
         val notif = NotificationCompat.Builder(this, chId)
-            .setContentTitle(if (store.isArabic) "⏰ تنبيه ميقات المسلم" else "⏰ Muslim Miqat Alert")
+            .setContentTitle(if (store.isArabic) "⏰ تنبيه ميقات المسلم" else "⏰ Miqat Al-Muslim Alert")
             .setContentText(msg)
             .setStyle(NotificationCompat.BigTextStyle().bigText(msg))
             .setSmallIcon(R.drawable.ic_stat_mosque)

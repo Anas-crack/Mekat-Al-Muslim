@@ -374,7 +374,7 @@ object TearOffCalendarDialog {
             ).apply { bottomMargin = dp(10) }
         }
         topBar.addView(TextView(context).apply {
-            text = if (ar) "🗓️ نتيجة ميقات المسلم" else "🗓️ Muslim Miqat Wall Calendar"
+            text = if (ar) "🗓️ نتيجة ميقات المسلم" else "🗓️ Miqat Al-Muslim Wall Calendar"
             textSize = 16f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FDE68A"))
