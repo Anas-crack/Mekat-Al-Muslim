@@ -852,6 +852,11 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("exam_fb_date_str", "") ?: ""
         set(v) = prefs.edit().putString("exam_fb_date_str", v).apply()
 
+    // Last calendar date seen in TearOffCalendarDialog (triggers automatic tear-off animation on new day)
+    var lastCalendarSeenDate: String
+        get() = prefs.getString("last_calendar_seen_date", "") ?: ""
+        set(v) = prefs.edit().putString("last_calendar_seen_date", v).apply()
+
     fun isExamModeScheduledUpcoming(): Boolean {
         if (!examFeatureEnabled || !examSetupDone || !examModeActive) return false
         return examStartMs > 0L && System.currentTimeMillis() < examStartMs

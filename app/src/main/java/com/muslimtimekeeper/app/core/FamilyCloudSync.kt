@@ -37,7 +37,9 @@ data class RemoteChildReport(
     val banRemainingMinutes: Int,
     val prayers: Map<String, String>,
     val apps: List<RemoteAppStat>,
-    val restrictedApps: List<RemoteRestrictedApp> = emptyList()
+    val restrictedApps: List<RemoteRestrictedApp> = emptyList(),
+    val examModeActive: Boolean = false,
+    val examGrade: String = ""
 )
 
 object FamilyCloudSync {
@@ -250,6 +252,8 @@ object FamilyCloudSync {
             put("prayers", prayersObj)
             put("apps", appsArr)
             put("restrictedApps", restrictedArr)
+            put("examModeActive", store.isExamModeCurrentlyActive())
+            put("examGrade", store.examGrade)
         }
 
         val url = "$RTDB_BASE/families/$code/children/$childId.json"
@@ -313,6 +317,25 @@ object FamilyCloudSync {
                         store.dataLimitMb = mb.coerceIn(50, 50000)
                     }
                 }
+                "ENABLE_EXAM_MODE" -> {
+                    val days = obj.optInt("minutes", 7).coerceIn(1, 30)
+                    val grade = obj.optString("appName", "").trim()
+                    val calStart = Calendar.getInstance().apply {
+                        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                    }
+                    val startMs = calStart.timeInMillis
+                    store.examFeatureEnabled = true
+                    store.examSetupDone = true
+                    store.examModeActive = true
+                    store.examDaysCount = days
+                    store.examStartMs = startMs
+                    store.examEndMs = startMs + days * 86_400_000L
+                    if (grade.isNotEmpty()) store.examGrade = grade
+                }
+                "DISABLE_EXAM_MODE" -> {
+                    store.examModeActive = false
+                }
             }
             store.lastRemoteCmdTs = ts
             httpJson(url, "DELETE")
@@ -329,6 +352,14 @@ object FamilyCloudSync {
         val code = sanitizeCode(familyCode) ?: return emptyList()
         val raw = httpJson("$RTDB_BASE/families/$code/children.json", "GET") ?: return emptyList()
         if (raw == "null" || raw.length < 5) return emptyList()
+        val parentRestRoot = try {
+            val pr = httpJson("$RTDB_BASE/families/$code/parent_restrictions.json", "GET")
+            if (pr != null && pr != "null" && pr.length >= 2) JSONObject(pr) else null
+        } catch (_: Exception) { null }
+        val parentExamRoot = try {
+            val pe = httpJson("$RTDB_BASE/families/$code/parent_exam.json", "GET")
+            if (pe != null && pe != "null" && pe.length >= 2) JSONObject(pe) else null
+        } catch (_: Exception) { null }
         val out = mutableListOf<RemoteChildReport>()
         try {
             val root = JSONObject(raw)
@@ -371,6 +402,33 @@ object FamilyCloudSync {
                         }
                     }
                 }
+                // Merge persistent parent_restrictions so locked apps NEVER vanish when Parent re-opens the panel
+                val mergedRest = LinkedHashMap<String, RemoteRestrictedApp>()
+                for (r in restricted) mergedRest[r.packageName.lowercase(Locale.US)] = r
+                parentRestRoot?.optJSONObject(cid)?.let { prChild ->
+                    val pkKeys = prChild.keys()
+                    while (pkKeys.hasNext()) {
+                        val k = pkKeys.next()
+                        val ro = prChild.optJSONObject(k) ?: continue
+                        val pkg = ro.optString("pkg", "")
+                        if (pkg.isNotEmpty()) {
+                            mergedRest[pkg.lowercase(Locale.US)] = RemoteRestrictedApp(
+                                appName = ro.optString("appName", pkg.substringAfterLast('.')),
+                                packageName = pkg,
+                                limitMinutes = ro.optInt("limitMin", 1),
+                                isFullyBlocked = ro.optBoolean("blocked", true)
+                            )
+                        }
+                    }
+                }
+                val pExamObj = parentExamRoot?.optJSONObject(cid)
+                val examActiveMerged = if (pExamObj != null && pExamObj.has("active")) {
+                    pExamObj.optBoolean("active", false) || c.optBoolean("examModeActive", false)
+                } else {
+                    c.optBoolean("examModeActive", false)
+                }
+                val examGradeMerged = c.optString("examGrade", "").ifBlank { pExamObj?.optString("grade", "") ?: "" }
+
                 out.add(RemoteChildReport(
                     childId = cid,
                     name = c.optString("name", "طفل"),
@@ -383,7 +441,9 @@ object FamilyCloudSync {
                     banRemainingMinutes = c.optInt("banRemainingMin", 0),
                     prayers = pMap,
                     apps = apps,
-                    restrictedApps = restricted
+                    restrictedApps = mergedRest.values.toList(),
+                    examModeActive = examActiveMerged,
+                    examGrade = examGradeMerged
                 ))
             }
         } catch (_: Exception) { }
@@ -403,6 +463,37 @@ object FamilyCloudSync {
             if (appName.isNotEmpty()) put("appName", appName.take(60))
             put("minutes", minutes)
         }
-        return httpJson("$RTDB_BASE/families/$code/commands/$safeCid.json", "PUT", payload.toString()) != null
+        val ok = httpJson("$RTDB_BASE/families/$code/commands/$safeCid.json", "PUT", payload.toString()) != null
+        if (ok) {
+            val safePkg = pkg.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)
+            when (action) {
+                "LIMIT_APP" -> if (safePkg.isNotEmpty()) {
+                    val rObj = JSONObject().apply {
+                        put("pkg", pkg.take(120))
+                        put("appName", appName.take(60))
+                        put("limitMin", if (minutes == 0) 1 else minutes)
+                        put("blocked", minutes == 0)
+                        put("ts", System.currentTimeMillis())
+                    }
+                    httpJson("$RTDB_BASE/families/$code/parent_restrictions/$safeCid/$safePkg.json", "PUT", rObj.toString())
+                }
+                "UNBLOCK_APP" -> if (safePkg.isNotEmpty()) {
+                    httpJson("$RTDB_BASE/families/$code/parent_restrictions/$safeCid/$safePkg.json", "DELETE")
+                }
+                "ENABLE_EXAM_MODE" -> {
+                    val eObj = JSONObject().apply {
+                        put("active", true)
+                        put("days", minutes.coerceIn(1, 30))
+                        put("grade", appName.take(60))
+                        put("ts", System.currentTimeMillis())
+                    }
+                    httpJson("$RTDB_BASE/families/$code/parent_exam/$safeCid.json", "PUT", eObj.toString())
+                }
+                "DISABLE_EXAM_MODE" -> {
+                    httpJson("$RTDB_BASE/families/$code/parent_exam/$safeCid.json", "DELETE")
+                }
+            }
+        }
+        return ok
     }
 }

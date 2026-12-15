@@ -770,9 +770,26 @@ object TearOffCalendarDialog {
         })
         outerCol.addView(adjRow)
 
+        // Auto tear-off animation when opening the calendar on a new day (rips yesterday's sheet -> reveals today!)
+        val todayKey = store.todayStr()
+        val prevSeen = store.lastCalendarSeenDate
+        val shouldAutoTearNewDay = prevSeen.isNotEmpty() && prevSeen < todayKey
+        store.lastCalendarSeenDate = todayKey
+        if (shouldAutoTearNewDay) {
+            dayOffset = -1
+        }
+
         refreshVisuals()
         root.addView(outerCol)
         dlg.setContentView(root)
         dlg.show()
+
+        if (shouldAutoTearNewDay) {
+            outerCol.postDelayed({
+                if (dlg.isShowing && dayOffset == -1 && !isAnimating) {
+                    tearOffToNextDay(1f)
+                }
+            }, 420L)
+        }
     }
 }

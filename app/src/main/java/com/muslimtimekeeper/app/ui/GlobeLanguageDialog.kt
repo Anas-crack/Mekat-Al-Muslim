@@ -182,7 +182,7 @@ object GlobeLanguageDialog {
             private var texPixels: IntArray? = null
 
             // Precomputed orthographic sphere buffer (184x184 for crisp 60fps real-time texture mapping)
-            private val sphSize = 184
+            private val sphSize = 256
             private val sphHalf = sphSize / 2f
             private val sphPixels = IntArray(sphSize * sphSize)
             private val sphBitmap = Bitmap.createBitmap(sphSize, sphSize, Bitmap.Config.ARGB_8888)
@@ -260,7 +260,7 @@ object GlobeLanguageDialog {
                             nzLut[idx] = nz
                             val diff = (nx * nlx + ny * nly + nz * nlz).coerceIn(0f, 1f)
                             // Warm ambient + bright sunlight + soft limb darkening
-                            lightLut[idx] = (0.34f + 0.82f * diff) * (0.72f + 0.28f * nz)
+                            lightLut[idx] = (0.42f + 0.76f * diff) * (0.78f + 0.22f * nz)
                         }
                     }
                 }
@@ -296,17 +296,35 @@ object GlobeLanguageDialog {
                     if (lon > Math.PI.toFloat()) lon -= (2.0 * Math.PI).toFloat()
                     else if (lon < -Math.PI.toFloat()) lon += (2.0 * Math.PI).toFloat()
 
-                    val u = (((lon + Math.PI.toFloat()) * invTwoPi) * tw).toInt().coerceIn(0, tw - 1)
-                    val v = (((Math.PI.toFloat() * 0.5f - lat) * invPi) * th).toInt().coerceIn(0, th - 1)
-                    val c = tp[v * tw + u]
+                    // Fast 2x2 bilinear texture sampling for crisp, smooth medium-HD continents
+                    val uf = (((lon + Math.PI.toFloat()) * invTwoPi) * (tw - 1)).coerceIn(0f, (tw - 1).toFloat())
+                    val vf = (((Math.PI.toFloat() * 0.5f - lat) * invPi) * (th - 1)).coerceIn(0f, (th - 1).toFloat())
+                    val u0 = uf.toInt()
+                    val v0 = vf.toInt()
+                    val u1 = if (u0 + 1 < tw) u0 + 1 else 0
+                    val v1 = (v0 + 1).coerceAtMost(th - 1)
+                    val fu = uf - u0
+                    val fv = vf - v0
+                    val w00 = (1f - fu) * (1f - fv)
+                    val w10 = fu * (1f - fv)
+                    val w01 = (1f - fu) * fv
+                    val w11 = fu * fv
+                    val c00 = tp[v0 * tw + u0]
+                    val c10 = tp[v0 * tw + u1]
+                    val c01 = tp[v1 * tw + u0]
+                    val c11 = tp[v1 * tw + u1]
+
+                    val rawR = ((c00 shr 16) and 0xFF) * w00 + ((c10 shr 16) and 0xFF) * w10 + ((c01 shr 16) and 0xFF) * w01 + ((c11 shr 16) and 0xFF) * w11
+                    val rawG = ((c00 shr 8) and 0xFF) * w00 + ((c10 shr 8) and 0xFF) * w10 + ((c01 shr 8) and 0xFF) * w01 + ((c11 shr 8) and 0xFF) * w11
+                    val rawB = (c00 and 0xFF) * w00 + (c10 and 0xFF) * w10 + (c01 and 0xFF) * w01 + (c11 and 0xFF) * w11
 
                     val light = lightLut[idx]
-                    val r = (((c shr 16) and 0xFF) * light).toInt().coerceIn(0, 255)
-                    val g = (((c shr 8) and 0xFF) * light).toInt().coerceIn(0, 255)
-                    val b = ((c and 0xFF) * light).toInt().coerceIn(0, 255)
+                    val r = (rawR * light).toInt().coerceIn(0, 255)
+                    val g = (rawG * light).toInt().coerceIn(0, 255)
+                    val b = (rawB * light).toInt().coerceIn(0, 255)
 
                     // Subtle atmospheric blue Fresnel scatter near edges
-                    val rim = (1f - nz) * (1f - nz) * 0.42f
+                    val rim = (1f - nz) * (1f - nz) * 0.26f
                     val fr = (r + (56f * rim)).toInt().coerceIn(0, 255)
                     val fg = (g + (189f * rim)).toInt().coerceIn(0, 255)
                     val fb = (b + (248f * rim)).toInt().coerceIn(0, 255)
@@ -324,7 +342,7 @@ object GlobeLanguageDialog {
                         dirtySphere = true
                         invalidate()
                     }
-                    postDelayed(this, 28L)
+                    postDelayed(this, 36L)
                 }
             }
 

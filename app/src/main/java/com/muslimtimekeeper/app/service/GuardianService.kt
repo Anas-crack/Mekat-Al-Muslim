@@ -856,8 +856,11 @@ class GuardianService : Service() {
             if (tickCounter % 15 == 0) {
                 Thread {
                     val cmd = com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store)
-                    if (cmd == "UNBAN" || cmd == "ADD_30_MIN") {
-                        handler.post { overlay.hide() }
+                    if (cmd != null) {
+                        if (cmd == "UNBAN" || cmd == "ADD_30_MIN" || cmd == "UNBLOCK_APP" || cmd == "DISABLE_EXAM_MODE") {
+                            handler.post { overlay.hide() }
+                        }
+                        com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@GuardianService, store)
                     }
                 }.start()
             }

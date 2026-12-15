@@ -169,6 +169,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openParentRemoteDashboard() {
+        if (!parentUnlocked) {
+            requireParentPin { openParentRemoteDashboard() }
+            return
+        }
         val ar = store.isArabic
         if (store.familyCode.length < 4) {
             store.familyCode = com.muslimtimekeeper.app.core.FamilyCloudSync.generateFamilyCode()
@@ -247,6 +251,7 @@ class MainActivity : AppCompatActivity() {
         // Immediate local UI reflection of newly blocked/unblocked apps before next child telemetry sync
         val sessionBlockedByChild = mutableMapOf<String, MutableMap<String, com.muslimtimekeeper.app.core.RemoteRestrictedApp>>()
         val sessionUnblockedByChild = mutableMapOf<String, MutableSet<String>>()
+        val sessionExamByChild = mutableMapOf<String, Boolean>()
 
         fun effectiveRestrictedApps(ch: com.muslimtimekeeper.app.core.RemoteChildReport): List<com.muslimtimekeeper.app.core.RemoteRestrictedApp> {
             val map = LinkedHashMap<String, com.muslimtimekeeper.app.core.RemoteRestrictedApp>()
@@ -384,6 +389,71 @@ class MainActivity : AppCompatActivity() {
                             }.start()
                         }
                         .show()
+                }
+            })
+
+            // Remote Exam Mode Control (Parent can activate/deactivate Exam Mode remotely on Child's phone!)
+            val childExamOn = sessionExamByChild[ch.childId] ?: ch.examModeActive
+            cCard.addView(TextView(this@MainActivity).apply {
+                text = if (childExamOn) {
+                    if (ar) "📚 وضع الامتحان: مفعّل على هاتف ${ch.name} ✅ (اضغط لإيقافه عن بعد)" else "📚 Exam Mode: ACTIVE on ${ch.name} (Tap to Turn Off)"
+                } else {
+                    if (ar) "📚 تفعيل وضع الامتحان عن بعد لهاتف ${ch.name}" else "📚 Activate Exam Mode Remotely for ${ch.name}"
+                }
+                textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                background = if (childExamOn) gradientBg("#B91C1C", "#EF4444", 12) else gradientBg("#7C3AED", "#6366F1", 12)
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                setOnClickListener {
+                    if (childExamOn) {
+                        Thread {
+                            val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.sendRemoteCommand(
+                                code, ch.childId, "DISABLE_EXAM_MODE", minutes = 0
+                            )
+                            uiHandler.post {
+                                if (ok) {
+                                    sessionExamByChild[ch.childId] = false
+                                    renderSelectedChild()
+                                    Toast.makeText(this@MainActivity, if (ar) "🔓 تم إرسال أمر إيقاف وضع الامتحان لهاتف ${ch.name}!" else "🔓 Sent Exam Mode OFF!", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }.start()
+                    } else {
+                        val boxIn = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(10), dp(18), dp(4))
+                        }
+                        val daysIn = EditText(this@MainActivity).apply {
+                            hint = if (ar) "عدد أيام الامتحان (مثلاً: 7)" else "Exam days (e.g. 7)"
+                            setText("7"); inputType = InputType.TYPE_CLASS_NUMBER
+                        }
+                        val gradeIn = EditText(this@MainActivity).apply {
+                            hint = if (ar) "الصف الدراسي (اختياري، مثلاً: ثالثة إعدادي)" else "Grade (optional)"
+                            setText(ch.examGrade)
+                        }
+                        boxIn.addView(daysIn); boxIn.addView(gradeIn)
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle(if (ar) "📚 تفعيل وضع الامتحان عن بعد لـ ${ch.name}" else "📚 Remote Exam Mode for ${ch.name}")
+                            .setMessage(if (ar) "سيتم قفل الألعاب وتحديد ساعة للفيسبوك تلقائياً على هاتف ابنك طوال مدة الامتحانات." else "Games will be locked and Facebook limited to 60m/day on your child's phone.")
+                            .setView(boxIn)
+                            .setPositiveButton(if (ar) "تفعيل الآن" else "Activate Now") { _, _ ->
+                                val d = (daysIn.text.toString().trim().toIntOrNull() ?: 7).coerceIn(1, 30)
+                                val gr = gradeIn.text.toString().trim()
+                                Thread {
+                                    val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.sendRemoteCommand(
+                                        code, ch.childId, "ENABLE_EXAM_MODE", appName = gr, minutes = d
+                                    )
+                                    uiHandler.post {
+                                        if (ok) {
+                                            sessionExamByChild[ch.childId] = true
+                                            renderSelectedChild()
+                                            Toast.makeText(this@MainActivity, if (ar) "✅ تم تفعيل وضع الامتحان ($d أيام) على هاتف ${ch.name}!" else "✅ Exam Mode ($d days) sent!", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }.start()
+                            }
+                            .setNegativeButton(if (ar) "إلغاء" else "Cancel", null)
+                            .show()
+                    }
                 }
             })
 
@@ -1520,31 +1590,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun requireParentPinWithCancel(onCancel: (() -> Unit)?, onSuccess: () -> Unit) {
         if (parentUnlocked) { onSuccess(); return }
-        val input = EditText(this).apply {
-            hint = s("auth_msg")
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        var handled = false
-        val dlg = AlertDialog.Builder(this)
-            .setTitle(s("auth_title"))
-            .setMessage(s("auth_msg"))
-            .setView(input)
-            .setPositiveButton(s("save")) { _, _ ->
-                handled = true
-                if (store.verifyPin(input.text.toString())) {
-                    parentUnlocked = true; updateLockChip(); onSuccess()
-                } else {
-                    Toast.makeText(this, s("wrong_pin"), Toast.LENGTH_SHORT).show()
-                    onCancel?.invoke()
-                }
+        ParentVaultDialog.show(
+            context = this,
+            store = store,
+            titleText = s("auth_title"),
+            subtitleText = s("auth_msg"),
+            onCancel = onCancel,
+            onUnlocked = {
+                parentUnlocked = true
+                updateLockChip()
+                onSuccess()
             }
-            .setNegativeButton(s("cancel")) { _, _ ->
-                handled = true
-                onCancel?.invoke()
-            }
-            .create()
-        dlg.setOnDismissListener { if (!handled) onCancel?.invoke() }
-        dlg.show()
+        )
     }
 
     private fun bindProtectedSwitch(sw: Switch, getVal: () -> Boolean, applyVal: (Boolean) -> Unit) {
