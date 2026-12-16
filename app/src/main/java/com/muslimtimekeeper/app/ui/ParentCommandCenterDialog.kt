@@ -27,7 +27,7 @@ import java.util.Locale
  */
 object ParentCommandCenterDialog {
 
-    fun show(context: Context, store: PrefsStore) {
+    fun show(context: Context, store: PrefsStore, onRelockVault: (() -> Unit)? = null) {
         val dm = context.resources.displayMetrics
         fun dp(v: Int): Int = (v * dm.density).toInt()
         fun dpf(v: Float): Float = v * dm.density
@@ -94,7 +94,21 @@ object ParentCommandCenterDialog {
             setPadding(dp(12), dp(6), dp(12), dp(6))
             setOnClickListener { dlg.dismiss() }
         }
+        val relockBtn = TextView(context).apply {
+            text = if (ar) "🔒 إغلاق الخزنة مجدداً" else "🔒 Lock Vault"
+            textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradBtn("#D97706", "#F59E0B", 10f)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener {
+                dlg.dismiss()
+                onRelockVault?.invoke()
+            }
+        }
         topBar.addView(titleCol)
+        topBar.addView(relockBtn)
         topBar.addView(refreshBtn)
         topBar.addView(closeBtn)
         root.addView(topBar)

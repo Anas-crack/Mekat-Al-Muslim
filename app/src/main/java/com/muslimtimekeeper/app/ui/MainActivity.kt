@@ -173,7 +173,11 @@ class MainActivity : AppCompatActivity() {
             requireParentPin { openParentRemoteDashboard() }
             return
         }
-        ParentCommandCenterDialog.show(this, store)
+        ParentCommandCenterDialog.show(this, store, onRelockVault = {
+            parentUnlocked = false
+            updateLockChip()
+            openParentRemoteDashboard()
+        })
         return
         val ar = store.isArabic
         if (store.familyCode.length < 4) {
