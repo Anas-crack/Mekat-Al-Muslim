@@ -27,9 +27,9 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.core.QuranData
-import org.json.JSONObject
+import android.util.JsonReader
 import java.io.File
-import java.util.zip.GZIPInputStream
+import java.io.InputStreamReader
 import kotlin.math.abs
 
 /**
@@ -49,40 +49,54 @@ object QuranMemorizationView {
     @Volatile
     private var cachedPages: Map<Int, List<PageAyah>>? = null
 
-    private fun loadPagesAsync(context: Context, onLoaded: (Map<Int, List<PageAyah>>) -> Unit) {
+    private fun loadPagesAsync(context: Context, onLoaded: (Map<Int, List<PageAyah>>, String?) -> Unit) {
         val existing = cachedPages
-        if (existing != null) {
-            onLoaded(existing)
+        if (existing != null && existing.isNotEmpty()) {
+            onLoaded(existing, null)
             return
         }
         Thread {
             val map = HashMap<Int, List<PageAyah>>(604)
+            var errMsg: String? = null
             try {
-                context.assets.open("quran/quran_mushaf_pages.json.gz").use { raw ->
-                    GZIPInputStream(raw).bufferedReader(Charsets.UTF_8).use { reader ->
-                        val root = JSONObject(reader.readText())
-                        for (p in 1..604) {
-                            val arr = root.optJSONArray(p.toString()) ?: continue
-                            val list = ArrayList<PageAyah>(arr.length())
-                            for (i in 0 until arr.length()) {
-                                val o = arr.getJSONObject(i)
-                                list.add(
-                                    PageAyah(
-                                        surah = o.getInt("s"),
-                                        surahName = o.getString("sn"),
-                                        ayah = o.getInt("a"),
-                                        juz = o.getInt("j"),
-                                        text = o.getString("t")
-                                    )
-                                )
+                context.assets.open("quran/quran_mushaf_pages.json").use { ins ->
+                    JsonReader(InputStreamReader(ins, Charsets.UTF_8)).use { jr ->
+                        jr.beginObject()
+                        while (jr.hasNext()) {
+                            val pNum = jr.nextName().toIntOrNull()
+                            if (pNum == null) {
+                                jr.skipValue()
+                                continue
                             }
-                            map[p] = list
+                            val list = ArrayList<PageAyah>(16)
+                            jr.beginArray()
+                            while (jr.hasNext()) {
+                                var s = 1; var sn = ""; var a = 1; var j = 1; var t = ""
+                                jr.beginObject()
+                                while (jr.hasNext()) {
+                                    when (jr.nextName()) {
+                                        "s" -> s = jr.nextInt()
+                                        "sn" -> sn = jr.nextString()
+                                        "a" -> a = jr.nextInt()
+                                        "j" -> j = jr.nextInt()
+                                        "t" -> t = jr.nextString()
+                                        else -> jr.skipValue()
+                                    }
+                                }
+                                jr.endObject()
+                                list.add(PageAyah(s, sn, a, j, t))
+                            }
+                            jr.endArray()
+                            map[pNum] = list
                         }
+                        jr.endObject()
                     }
                 }
-            } catch (_: Exception) { }
-            cachedPages = map
-            Handler(Looper.getMainLooper()).post { onLoaded(map) }
+            } catch (e: Exception) {
+                errMsg = e.message ?: "Error loading Quran"
+            }
+            if (map.isNotEmpty()) cachedPages = map
+            Handler(Looper.getMainLooper()).post { onLoaded(map, errMsg) }
         }.start()
     }
 
@@ -578,9 +592,18 @@ object QuranMemorizationView {
             }
         })
 
-        loadPagesAsync(context) { loaded ->
-            pagesMap = loaded
-            renderMushafPage()
+        loadPagesAsync(context) { loaded, errMsg ->
+            if (loaded.isNotEmpty()) {
+                pagesMap = loaded
+                renderMushafPage()
+            } else {
+                pageContentCol.removeAllViews()
+                pageContentCol.addView(TextView(context).apply {
+                    text = "⚠️ تعذر فتح صفحات المصحف: ${errMsg ?: "غير متاح"}"
+                    textSize = 14f; setTextColor(Color.parseColor("#DC2626")); gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(28), dp(12), dp(28))
+                })
+            }
         }
 
         return root
