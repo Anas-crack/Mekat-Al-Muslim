@@ -173,6 +173,8 @@ class MainActivity : AppCompatActivity() {
             requireParentPin { openParentRemoteDashboard() }
             return
         }
+        ParentCommandCenterDialog.show(this, store)
+        return
         val ar = store.isArabic
         if (store.familyCode.length < 4) {
             store.familyCode = com.muslimtimekeeper.app.core.FamilyCloudSync.generateFamilyCode()
@@ -2578,7 +2580,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun findFirstScrollView(v: View?): ScrollView? {
+        if (v == null) return null
+        if (v is ScrollView) return v
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) {
+                val found = findFirstScrollView(v.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
     private fun renderTab(index: Int) {
+        val isSameTab = (index == currentTab && ::contentContainer.isInitialized && contentContainer.childCount > 0)
+        val savedScrollY = if (isSameTab) {
+            findFirstScrollView(contentContainer.getChildAt(0))?.scrollY ?: 0
+        } else 0
         if (index != 4) selectedPrayerKey = null
         currentTab = index
         liveTimerTv = null; livePctTv = null; liveBar = null; liveMosqueSky = null
@@ -2604,9 +2622,14 @@ class MainActivity : AppCompatActivity() {
             else -> buildMuslimAiTab()
         }
         contentContainer.removeAllViews()
-        pageView.alpha = 0f
+        pageView.alpha = if (isSameTab) 1f else 0f
         contentContainer.addView(pageView)
-        pageView.animate().alpha(1f).setDuration(120L).start()
+        if (!isSameTab) pageView.animate().alpha(1f).setDuration(120L).start()
+        if (isSameTab && savedScrollY > 0) {
+            findFirstScrollView(pageView)?.let { sv ->
+                sv.post { sv.scrollTo(0, savedScrollY) }
+            }
+        }
         if (index == 0 || index == 3) updateLiveTimerUi()
     }
 
@@ -3987,23 +4010,46 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(24)) }
 
+        if (!store.khatmahSystemEnabled && quranSubTab == 1) quranSubTab = 0
+        val qSubScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        }
+        val qSubBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val qTabs = buildList {
+            add(0 to (if (ar) "📖 المصحف" else "📖 Mushaf"))
+            add(2 to (if (ar) "🎙️ الحفظ" else "🎙️ Memorize"))
+            add(3 to (if (ar) "📜 الأحاديث النبوية" else "📜 Sahih Hadith"))
+            if (store.khatmahSystemEnabled) {
+                add(1 to (if (ar) "📅 الختمات" else "📅 Khatmah"))
+            }
+        }
+        for ((tabId, lbl) in qTabs) {
+            val sel = (quranSubTab == tabId)
+            qSubBar.addView(Button(this).apply {
+                text = lbl; isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD)
+                background = if (sel) gradientBg(if (activeSeason() == "RAMADAN") "#D97706" else "#0284C7", if (activeSeason() == "RAMADAN") "#F59E0B" else "#0EA5E9", 14) else gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
+                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginEnd = dp(6) }
+                setOnClickListener { quranSubTab = tabId; renderTab(1) }
+            })
+        }
+        qSubScroll.addView(qSubBar)
+        col.addView(qSubScroll)
+
+        if (quranSubTab == 2) {
+            col.addView(QuranMemorizationView.build(this, store))
+            scroll.addView(col)
+            return scroll
+        }
+        if (quranSubTab == 3) {
+            col.addView(HadithLibraryView.build(this, store))
+            scroll.addView(col)
+            return scroll
+        }
+
         if (store.khatmahSystemEnabled) {
-            val qSubBar = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
-            }
-            val tabs = if (ar) listOf("📖 المصحف الشريف", "📅 نظام الختمات") else listOf("📖 Al-Mushaf", "📅 Khatmah Plan")
-            tabs.forEachIndexed { idx, lbl ->
-                val sel = (quranSubTab == idx)
-                qSubBar.addView(Button(this).apply {
-                    text = lbl; isAllCaps = false; textSize = 13f; setTypeface(null, Typeface.BOLD)
-                    background = if (sel) gradientBg(if (activeSeason() == "RAMADAN") "#D97706" else "#0284C7", if (activeSeason() == "RAMADAN") "#F59E0B" else "#0EA5E9", 14) else gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
-                    setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
-                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
-                    setOnClickListener { quranSubTab = idx; renderTab(1) }
-                })
-            }
-            col.addView(qSubBar)
             if (quranSubTab == 1) {
             if (!store.khatmahActive) {
                 val setupCard = makeCard(if (ar) "📖 إنشاء ختمة جديدة للقرآن الكريم" else "📖 Create New Quran Khatmah", "#D97706")
@@ -6862,14 +6908,15 @@ class MainActivity : AppCompatActivity() {
             text = emailStatus; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
             setPadding(0, 0, 0, dp(8))
         })
-        famCard.addView(TextView(this).apply {
-            text = if (store.isArabic) "🔵 تسجيل الدخول / اختيار حساب جوجل" else "🔵 Sign in with Google Account"
-            gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
-            background = gradientBg("#2563EB", "#3B82F6", 14); setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
-            setOnClickListener { launchGoogleAccountSignIn() }
-        })
-        if (store.googleEmail.isNotBlank() || store.familyCode.isNotBlank()) {
+        if (store.googleEmail.isBlank()) {
+            famCard.addView(TextView(this).apply {
+                text = if (store.isArabic) "🔵 تسجيل الدخول / اختيار حساب جوجل" else "🔵 Sign in with Google Account"
+                gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#2563EB", "#3B82F6", 14); setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                setOnClickListener { launchGoogleAccountSignIn() }
+            })
+        } else {
             famCard.addView(TextView(this).apply {
                 text = if (store.isArabic) "🚪 تسجيل الخروج من الحساب" else "🚪 Sign Out"
                 gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
@@ -7192,8 +7239,10 @@ class MainActivity : AppCompatActivity() {
             ) {
                 val newVal = !store.khatmahSystemEnabled
                 store.khatmahSystemEnabled = newVal
+                val curY = findFirstScrollView(contentContainer.getChildAt(0))?.scrollY ?: 0
                 buildShell()
                 renderTab(currentTab)
+                if (curY > 0) findFirstScrollView(contentContainer.getChildAt(0))?.let { sv -> sv.post { sv.scrollTo(0, curY) } }
                 Thread {
                     val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishKhatmahEnabled(newVal)
                     uiHandler.post {
@@ -7387,8 +7436,10 @@ class MainActivity : AppCompatActivity() {
             ) {
                 val newVal = !store.examFeatureEnabled
                 store.examFeatureEnabled = newVal
+                val curY = findFirstScrollView(contentContainer.getChildAt(0))?.scrollY ?: 0
                 buildShell()
                 renderTab(currentTab)
+                if (curY > 0) findFirstScrollView(contentContainer.getChildAt(0))?.let { sv -> sv.post { sv.scrollTo(0, curY) } }
                 Thread {
                     val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishExamFeatureEnabled(newVal)
                     uiHandler.post {

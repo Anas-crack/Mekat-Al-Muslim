@@ -1,0 +1,685 @@
+package com.muslimtimekeeper.app.ui
+
+import android.app.AlertDialog
+import android.app.Dialog
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.Gravity
+import android.view.Window
+import android.widget.*
+import com.muslimtimekeeper.app.core.FamilyCloudSync
+import com.muslimtimekeeper.app.core.PrefsStore
+import com.muslimtimekeeper.app.core.RemoteChildReport
+import com.muslimtimekeeper.app.core.RemoteRestrictedApp
+import java.util.Locale
+
+/**
+ * Full-Screen Executive Parental Command Center (مركز القيادة الأبوية):
+ * - Organized into 3 spacious tabs:
+ *   0: 📊 القيادة والامتحان (Overview, Custom Phone Lock by min/hr/day/month/year, Remote Exam Mode)
+ *   1: 📱 التطبيقات والتقييد (Persistent Locked Apps + Custom Duration App Lock/Limit)
+ *   2: 📶 التحكم بالإنترنت (Complete Internet Cut-off + Custom Quota in MB/GB per Day/Month/Year)
+ */
+object ParentCommandCenterDialog {
+
+    fun show(context: Context, store: PrefsStore) {
+        val dm = context.resources.displayMetrics
+        fun dp(v: Int): Int = (v * dm.density).toInt()
+        fun dpf(v: Float): Float = v * dm.density
+        val ar = store.isArabic
+        val uiHandler = Handler(Looper.getMainLooper())
+
+        val code = store.familyCode.ifBlank { FamilyCloudSync.generateFamilyCode().also { store.familyCode = it } }
+
+        val dlg = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+
+        fun cardBg(strokeHex: String, fillHex: String = "#111C2E") = GradientDrawable().apply {
+            setColor(Color.parseColor(fillHex))
+            cornerRadius = dpf(16f)
+            setStroke(dp(1), Color.parseColor(strokeHex))
+        }
+
+        fun gradBtn(c1: String, c2: String, rad: Float = 12f) = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.parseColor(c1), Color.parseColor(c2))
+        ).apply { cornerRadius = dpf(rad) }
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#060D1A"), Color.parseColor("#0B1628"), Color.parseColor("#08101E"))
+            )
+            setPadding(dp(14), dp(14), dp(14), dp(12))
+        }
+
+        // Executive Top Header Bar
+        val topBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        }
+        val titleCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleCol.addView(TextView(context).apply {
+            text = if (ar) "🛡️ مركز القيادة الأبوية" else "🛡️ Parental Command Center"
+            textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+        })
+        titleCol.addView(TextView(context).apply {
+            text = if (ar) "كود العائلة السحابي: $code" else "Cloud Family Code: $code"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+        })
+        val refreshBtn = TextView(context).apply {
+            text = if (ar) "🔄 تحديث" else "🔄 Sync"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradBtn("#0284C7", "#0EA5E9", 10f)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+        }
+        val closeBtn = TextView(context).apply {
+            text = "✕"; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = gradBtn("#475569", "#334155", 10f)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener { dlg.dismiss() }
+        }
+        topBar.addView(titleCol)
+        topBar.addView(refreshBtn)
+        topBar.addView(closeBtn)
+        root.addView(topBar)
+
+        // Child Switcher Row
+        val childSelectorScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        }
+        val childSelectorRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        childSelectorScroll.addView(childSelectorRow)
+        root.addView(childSelectorScroll)
+
+        // 3 Executive Menu Tabs
+        var activeTab = 0
+        val tabBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        }
+        val tabLabels = if (ar) {
+            listOf("📊 القيادة والامتحان", "📱 التطبيقات", "📶 الإنترنت")
+        } else {
+            listOf("📊 Control & Exam", "📱 Apps", "📶 Internet")
+        }
+        val tabBtns = mutableListOf<TextView>()
+
+        val contentScroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val contentCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        contentScroll.addView(contentCol)
+
+        var loadedChildren: List<RemoteChildReport> = emptyList()
+        var selectedChildId: String? = null
+        val sessionBlockedByChild = mutableMapOf<String, MutableMap<String, RemoteRestrictedApp>>()
+        val sessionUnblockedByChild = mutableMapOf<String, MutableSet<String>>()
+        val sessionExamByChild = mutableMapOf<String, Boolean>()
+
+        fun effectiveRestrictedApps(ch: RemoteChildReport): List<RemoteRestrictedApp> {
+            val map = LinkedHashMap<String, RemoteRestrictedApp>()
+            val unblocked = sessionUnblockedByChild[ch.childId].orEmpty()
+            for (r in ch.restrictedApps) {
+                if (r.packageName.lowercase(Locale.US) !in unblocked) {
+                    map[r.packageName.lowercase(Locale.US)] = r
+                }
+            }
+            sessionBlockedByChild[ch.childId]?.forEach { (k, v) ->
+                if (k !in unblocked) map[k] = v
+            }
+            return map.values.toList()
+        }
+
+        fun convertToMinutes(amount: Int, unitIdx: Int): Int {
+            val safeAmt = amount.coerceAtLeast(1)
+            val minsLong = when (unitIdx) {
+                0 -> safeAmt.toLong()                    // Minutes
+                1 -> safeAmt.toLong() * 60L              // Hours
+                2 -> safeAmt.toLong() * 1440L            // Days
+                3 -> safeAmt.toLong() * 43_200L          // Months (30 days)
+                else -> safeAmt.toLong() * 525_600L      // Years (365 days)
+            }
+            return minsLong.coerceIn(1L, 5_256_000L).toInt()
+        }
+
+        fun updateTabStyles() {
+            tabBtns.forEachIndexed { idx, tv ->
+                val sel = (idx == activeTab)
+                tv.background = if (sel) gradBtn("#059669", "#10B981", 12f) else cardBg("#334155", "#1E293B")
+                tv.setTextColor(if (sel) Color.WHITE else Color.parseColor("#CBD5E1"))
+            }
+        }
+
+        lateinit var renderContent: () -> Unit
+
+        tabLabels.forEachIndexed { idx, lbl ->
+            val tb = TextView(context).apply {
+                text = lbl; textSize = 12f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+                setPadding(dp(6), dp(10), dp(6), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < tabLabels.lastIndex) marginEnd = dp(5)
+                }
+                setOnClickListener {
+                    activeTab = idx
+                    updateTabStyles()
+                    renderContent()
+                }
+            }
+            tabBtns.add(tb)
+            tabBar.addView(tb)
+        }
+        updateTabStyles()
+        root.addView(tabBar)
+        root.addView(contentScroll)
+
+        renderContent = {
+            contentCol.removeAllViews()
+            childSelectorRow.removeAllViews()
+
+            if (loadedChildren.isEmpty()) {
+                contentCol.addView(TextView(context).apply {
+                    text = if (ar) "⏳ لا يوجد أبناء مربوطون بهذا الكود ($code) بعد.\nافتح التطبيق على هاتف ابنك وأدخل الكود $code واضغط «مزامنة الآن»."
+                    else "No linked children yet for code $code."
+                    textSize = 14f; setTextColor(Color.parseColor("#CBD5E1")); gravity = Gravity.CENTER
+                    setPadding(dp(16), dp(48), dp(16), dp(24))
+                })
+            } else {
+                if (selectedChildId == null || loadedChildren.none { it.childId == selectedChildId }) {
+                    selectedChildId = loadedChildren.first().childId
+                }
+                for (childItem in loadedChildren) {
+                    val isSel = (childItem.childId == selectedChildId)
+                    childSelectorRow.addView(TextView(context).apply {
+                        text = "👦 ${childItem.name}"
+                        textSize = 13f; setTypeface(null, Typeface.BOLD)
+                        setTextColor(if (isSel) Color.WHITE else Color.parseColor("#CBD5E1"))
+                        background = if (isSel) gradBtn("#0284C7", "#0EA5E9", 14f) else cardBg("#334155", "#1E293B")
+                        setPadding(dp(14), dp(8), dp(14), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                            marginEnd = dp(6)
+                        }
+                        setOnClickListener {
+                            selectedChildId = childItem.childId
+                            renderContent()
+                        }
+                    })
+                }
+
+                val ch = loadedChildren.firstOrNull { it.childId == selectedChildId }
+                if (ch != null) {
+                    val restrictedList = effectiveRestrictedApps(ch)
+                    val restrictedPkgSet = restrictedList.map { it.packageName.lowercase(Locale.US) }.toSet()
+
+                    fun sendUnblockApp(pkg: String, appName: String) {
+                        Thread {
+                            val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "UNBLOCK_APP", pkg = pkg, appName = appName, minutes = 0)
+                            uiHandler.post {
+                                if (ok) {
+                                    val key = pkg.lowercase(Locale.US)
+                                    sessionUnblockedByChild.getOrPut(ch.childId) { mutableSetOf() }.add(key)
+                                    sessionBlockedByChild[ch.childId]?.remove(key)
+                                    renderContent()
+                                    Toast.makeText(context, if (ar) "🔓 تم فتح تطبيق $appName على هاتف ${ch.name}!" else "🔓 Unblocked $appName!", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }.start()
+                    }
+
+                    when (activeTab) {
+                        // TAB 0: Overview, Custom Phone Lock & Remote Exam Mode
+                        0 -> {
+                            val agoMin = maxOf(0L, (System.currentTimeMillis() - ch.lastSeenMs) / 60_000L)
+                            val tH = ch.todayTotalMinutes / 60; val tM = ch.todayTotalMinutes % 60
+                            val wH = ch.weeklyTotalMinutes / 60; val wM = ch.weeklyTotalMinutes % 60
+                            val pSummary = listOf("Fajr" to "الفجر", "Dhuhr" to "الظهر", "Asr" to "العصر", "Maghrib" to "المغرب", "Isha" to "العشاء")
+                                .joinToString("  •  ") { (k, lbl) ->
+                                    val st = ch.prayers[k] ?: ""
+                                    "$lbl: ${if (st == "DONE") "✅" else if (st == "MISSED") "❌" else "⏳"}"
+                                }
+
+                            val statCard = LinearLayout(context).apply {
+                                orientation = LinearLayout.VERTICAL; background = cardBg(if (ch.isBanned) "#EF4444" else "#10B981")
+                                setPadding(dp(14), dp(14), dp(14), dp(14))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                            }
+                            statCard.addView(TextView(context).apply {
+                                text = "👦 ${ch.name} (${ch.age} سنة)  •  آخر اتصال منذ $agoMin د"
+                                textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399"))
+                            })
+                            statCard.addView(TextView(context).apply {
+                                text = "⏱️ استخدام اليوم: ${tH}س ${tM}د   |   الأسبوع: ${wH}س ${wM}د\n🕌 الصلوات: $pSummary"
+                                textSize = 12.5f; setTextColor(Color.parseColor("#E2E8F0")); setPadding(0, dp(6), 0, dp(6))
+                                setLineSpacing(dpf(3f), 1.15f)
+                            })
+                            if (ch.isBanned) {
+                                statCard.addView(TextView(context).apply {
+                                    text = "⛔ الهاتف مقفول حالياً (المتبقي ${ch.banRemainingMinutes} دقيقة)"
+                                    textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5"))
+                                })
+                            }
+                            contentCol.addView(statCard)
+
+                            // Custom Phone Lock Card (Minutes / Hours / Days / Months / Years)
+                            val lockCard = LinearLayout(context).apply {
+                                orientation = LinearLayout.VERTICAL; background = cardBg("#EF4444")
+                                setPadding(dp(14), dp(14), dp(14), dp(14))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                            }
+                            lockCard.addView(TextView(context).apply {
+                                text = if (ar) "🔒 قفل هاتف ${ch.name} بالكامل لمدة مخصصة" else "🔒 Lock ${ch.name}'s Phone for Custom Duration"
+                                textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5"))
+                                setPadding(0, 0, 0, dp(8))
+                            })
+                            val lockRow = LinearLayout(context).apply {
+                                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                            }
+                            val durIn = EditText(context).apply {
+                                setText("30"); inputType = InputType.TYPE_CLASS_NUMBER
+                                gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 14f
+                                background = cardBg("#64748B", "#1E293B"); setPadding(dp(8), dp(8), dp(8), dp(8))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                            }
+                            val unitLabels = if (ar) arrayOf("دقيقة", "ساعة", "يوم", "شهر", "سنة") else arrayOf("Minutes", "Hours", "Days", "Months", "Years")
+                            var selectedUnitIdx = 0
+                            val unitBtn = TextView(context).apply {
+                                text = "${unitLabels[0]} ▾"; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                background = cardBg("#38BDF8", "#1E293B"); setPadding(dp(12), dp(10), dp(12), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                                setOnClickListener {
+                                    AlertDialog.Builder(context)
+                                        .setTitle(if (ar) "اختر وحدة المدة" else "Choose Unit")
+                                        .setItems(unitLabels) { _, w -> selectedUnitIdx = w; text = "${unitLabels[w]} ▾" }
+                                        .show()
+                                }
+                            }
+                            val lockNowBtn = TextView(context).apply {
+                                text = if (ar) "🔒 قفل الآن" else "🔒 Lock Now"
+                                textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                background = gradBtn("#B91C1C", "#EF4444", 10f); setPadding(dp(14), dp(10), dp(14), dp(10))
+                                setOnClickListener {
+                                    val amt = (durIn.text.toString().toIntOrNull() ?: 30).coerceAtLeast(1)
+                                    val totalMins = convertToMinutes(amt, selectedUnitIdx)
+                                    Thread {
+                                        val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "LOCK_PHONE_CUSTOM", minutes = totalMins)
+                                        uiHandler.post {
+                                            Toast.makeText(context, if (ok) "✅ تم إرسال أمر قفل الهاتف لمدة $amt ${unitLabels[selectedUnitIdx]}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show()
+                                        }
+                                    }.start()
+                                }
+                            }
+                            lockRow.addView(durIn); lockRow.addView(unitBtn); lockRow.addView(lockNowBtn)
+                            lockCard.addView(lockRow)
+
+                            val quickRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+                            quickRow.addView(TextView(context).apply {
+                                text = if (ar) "🔓 فك قفل الهاتف" else "🔓 Unlock Phone"
+                                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                background = gradBtn("#059669", "#10B981", 10f); setPadding(dp(10), dp(10), dp(10), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                                setOnClickListener {
+                                    Thread {
+                                        val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "UNBAN")
+                                        uiHandler.post { Toast.makeText(context, if (ok) "✅ تم إرسال أمر فك القفل لهاتف ${ch.name}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                                    }.start()
+                                }
+                            })
+                            quickRow.addView(TextView(context).apply {
+                                text = if (ar) "➕ منح +30 دقيقة" else "➕ Grant +30m"
+                                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                background = gradBtn("#0284C7", "#0EA5E9", 10f); setPadding(dp(10), dp(10), dp(10), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                                setOnClickListener {
+                                    Thread {
+                                        val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "ADD_30_MIN", minutes = 30)
+                                        uiHandler.post { Toast.makeText(context, if (ok) "✅ تم منح +30 دقيقة لهاتف ${ch.name}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                                    }.start()
+                                }
+                            })
+                            lockCard.addView(quickRow)
+                            contentCol.addView(lockCard)
+
+                            // Remote Exam Mode Card
+                            val childExamOn = sessionExamByChild[ch.childId] ?: ch.examModeActive
+                            val examCard = LinearLayout(context).apply {
+                                orientation = LinearLayout.VERTICAL; background = cardBg("#8B5CF6")
+                                setPadding(dp(14), dp(14), dp(14), dp(14))
+                            }
+                            examCard.addView(TextView(context).apply {
+                                text = if (ar) "📚 وضع الامتحان عن بعد" else "📚 Remote Exam Mode"
+                                textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#C4B5FD"))
+                                setPadding(0, 0, 0, dp(6))
+                            })
+                            examCard.addView(TextView(context).apply {
+                                text = if (childExamOn) {
+                                    if (ar) "📚 وضع الامتحان: مفعّل حالياً ✅ (اضغط لإيقافه عن بعد)" else "📚 Exam Mode: ACTIVE (Tap to Turn Off)"
+                                } else {
+                                    if (ar) "📚 تفعيل وضع الامتحان عن بعد لهاتف ${ch.name}" else "📚 Activate Exam Mode Remotely"
+                                }
+                                textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                background = if (childExamOn) gradBtn("#B91C1C", "#EF4444", 12f) else gradBtn("#7C3AED", "#6366F1", 12f)
+                                setPadding(dp(12), dp(11), dp(12), dp(11))
+                                setOnClickListener {
+                                    if (childExamOn) {
+                                        Thread {
+                                            val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "DISABLE_EXAM_MODE", minutes = 0)
+                                            uiHandler.post {
+                                                if (ok) {
+                                                    sessionExamByChild[ch.childId] = false
+                                                    renderContent()
+                                                    Toast.makeText(context, "✅ تم إيقاف وضع الامتحان لهاتف ${ch.name}!", Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        }.start()
+                                    } else {
+                                        val boxIn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(10), dp(18), dp(4)) }
+                                        val daysIn = EditText(context).apply { hint = "عدد أيام الامتحان"; setText("7"); inputType = InputType.TYPE_CLASS_NUMBER }
+                                        val gradeIn = EditText(context).apply { hint = "الصف الدراسي (اختياري)"; setText(ch.examGrade) }
+                                        boxIn.addView(daysIn); boxIn.addView(gradeIn)
+                                        AlertDialog.Builder(context)
+                                            .setTitle("📚 تفعيل وضع الامتحان لـ ${ch.name}")
+                                            .setView(boxIn)
+                                            .setPositiveButton("تفعيل الآن") { _, _ ->
+                                                val d = (daysIn.text.toString().toIntOrNull() ?: 7).coerceIn(1, 30)
+                                                val gr = gradeIn.text.toString().trim()
+                                                Thread {
+                                                    val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "ENABLE_EXAM_MODE", appName = gr, minutes = d)
+                                                    uiHandler.post {
+                                                        if (ok) {
+                                                            sessionExamByChild[ch.childId] = true
+                                                            renderContent()
+                                                            Toast.makeText(context, "✅ تم تفعيل وضع الامتحان ($d أيام) على هاتف ${ch.name}!", Toast.LENGTH_LONG).show()
+                                                        }
+                                                    }
+                                                }.start()
+                                            }
+                                            .setNegativeButton("إلغاء", null)
+                                            .show()
+                                    }
+                                }
+                            })
+                            contentCol.addView(examCard)
+                        }
+
+                        // TAB 1: Apps & Custom Duration Restrictions
+                        1 -> {
+                            if (restrictedList.isNotEmpty()) {
+                                val blkCard = LinearLayout(context).apply {
+                                    orientation = LinearLayout.VERTICAL; background = cardBg("#EF4444", "#2A1215")
+                                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                                }
+                                blkCard.addView(TextView(context).apply {
+                                    text = if (ar) "🔒 التطبيقات المحظورة / المقيّدة حالياً (${restrictedList.size}):" else "🔒 Blocked / Restricted Apps (${restrictedList.size}):"
+                                    textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5"))
+                                    setPadding(0, 0, 0, dp(8))
+                                })
+                                for (rApp in restrictedList) {
+                                    val rRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+                                    val stTxt = if (rApp.isFullyBlocked) (if (ar) "محظور بالكامل" else "Blocked") else (if (ar) "حد ${rApp.limitMinutes} د" else "${rApp.limitMinutes}m")
+                                    rRow.addView(TextView(context).apply {
+                                        text = "• ${rApp.appName} ($stTxt)"; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                                    })
+                                    rRow.addView(TextView(context).apply {
+                                        text = if (ar) "🔓 فتح التطبيق" else "🔓 Unblock"
+                                        textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                                        background = gradBtn("#059669", "#10B981", 10f); setPadding(dp(10), dp(6), dp(10), dp(6))
+                                        setOnClickListener { sendUnblockApp(rApp.packageName, rApp.appName) }
+                                    })
+                                    blkCard.addView(rRow)
+                                }
+                                contentCol.addView(blkCard)
+                            }
+
+                            val appsCard = LinearLayout(context).apply {
+                                orientation = LinearLayout.VERTICAL; background = cardBg("#38BDF8")
+                                setPadding(dp(14), dp(12), dp(14), dp(12))
+                            }
+                            appsCard.addView(TextView(context).apply {
+                                text = if (ar) "📱 تطبيقات ${ch.name} (اضغط لتحديد مدة قفل أو تقييد مخصصة):" else "📱 ${ch.name}'s Apps (Tap to Set Custom Limit/Lock):"
+                                textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+                                setPadding(0, 0, 0, dp(8))
+                            })
+                            val maxMin = maxOf(1, ch.apps.maxOfOrNull { it.todayMinutes } ?: 1)
+                            for (ap in ch.apps.take(20)) {
+                                val isRest = ap.packageName.lowercase(Locale.US) in restrictedPkgSet
+                                val aRow = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
+                                val hdr = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                                hdr.addView(TextView(context).apply {
+                                    text = "• ${ap.appName}\n   اليوم: ${ap.todayMinutes} د  |  الأسبوع: ${ap.weeklyMinutes} د"
+                                    textSize = 12.5f; setTextColor(Color.parseColor("#E2E8F0"))
+                                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                                })
+                                hdr.addView(TextView(context).apply {
+                                    text = if (isRest) (if (ar) "🔓 فتح / تعديل" else "🔓 Edit") else (if (ar) "🚫 قفل / تقييد" else "🚫 Control")
+                                    textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                                    background = if (isRest) gradBtn("#059669", "#10B981", 10f) else gradBtn("#DC2626", "#EF4444", 10f)
+                                    setPadding(dp(10), dp(6), dp(10), dp(6))
+                                    setOnClickListener {
+                                        val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(10), dp(18), dp(4)) }
+                                        val customIn = EditText(context).apply {
+                                            hint = if (ar) "اكتب المدة المخصصة (مثلاً: 30 أو 2)" else "Custom duration"
+                                            setText("30"); inputType = InputType.TYPE_CLASS_NUMBER
+                                        }
+                                        val units = if (ar) arrayOf("دقيقة (حد يومي)", "ساعة", "يوم", "شهر", "سنة") else arrayOf("Minutes", "Hours", "Days", "Months", "Years")
+                                        var uIdx = 0
+                                        val uSpinner = Spinner(context).apply {
+                                            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, units)
+                                            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                                                override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { uIdx = pos }
+                                                override fun onNothingSelected(p: AdapterView<*>?) {}
+                                            }
+                                        }
+                                        box.addView(customIn); box.addView(uSpinner)
+                                        AlertDialog.Builder(context)
+                                            .setTitle(if (ar) "التحكم في ${ap.appName}" else "Control ${ap.appName}")
+                                            .setMessage(if (ar) "يمكنك حظر التطبيق بالكامل، أو كتابة أي مدة مخصصة، أو فك الحظر عنه." else "Block completely, set custom time, or unblock.")
+                                            .setView(box)
+                                            .setPositiveButton(if (ar) "تطبيق المدة المخصصة" else "Apply Custom") { _, _ ->
+                                                val amt = (customIn.text.toString().toIntOrNull() ?: 30).coerceAtLeast(1)
+                                                val mins = convertToMinutes(amt, uIdx)
+                                                Thread {
+                                                    val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "LIMIT_APP", pkg = ap.packageName, appName = ap.appName, minutes = mins)
+                                                    uiHandler.post {
+                                                        if (ok) {
+                                                            val k = ap.packageName.lowercase(Locale.US)
+                                                            sessionUnblockedByChild[ch.childId]?.remove(k)
+                                                            sessionBlockedByChild.getOrPut(ch.childId) { mutableMapOf() }[k] = RemoteRestrictedApp(ap.appName, ap.packageName, mins, false)
+                                                            renderContent()
+                                                            Toast.makeText(context, "✅ تم تقييد ${ap.appName} لمدة $amt ${units[uIdx]}!", Toast.LENGTH_LONG).show()
+                                                        }
+                                                    }
+                                                }.start()
+                                            }
+                                            .setNeutralButton(if (ar) "🚫 حظر كامل" else "🚫 Block All") { _, _ ->
+                                                Thread {
+                                                    val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "LIMIT_APP", pkg = ap.packageName, appName = ap.appName, minutes = 0)
+                                                    uiHandler.post {
+                                                        if (ok) {
+                                                            val k = ap.packageName.lowercase(Locale.US)
+                                                            sessionUnblockedByChild[ch.childId]?.remove(k)
+                                                            sessionBlockedByChild.getOrPut(ch.childId) { mutableMapOf() }[k] = RemoteRestrictedApp(ap.appName, ap.packageName, 1, true)
+                                                            renderContent()
+                                                            Toast.makeText(context, "🔒 تم حظر ${ap.appName} بالكامل!", Toast.LENGTH_LONG).show()
+                                                        }
+                                                    }
+                                                }.start()
+                                            }
+                                            .setNegativeButton(if (ar) "🔓 فتح التطبيق" else "🔓 Unblock") { _, _ ->
+                                                sendUnblockApp(ap.packageName, ap.appName)
+                                            }
+                                            .show()
+                                    }
+                                })
+                                aRow.addView(hdr)
+                                aRow.addView(ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+                                    max = maxMin; progress = ap.todayMinutes
+                                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(5))
+                                })
+                                appsCard.addView(aRow)
+                            }
+                            contentCol.addView(appsCard)
+                        }
+
+                        // TAB 2: Internet Cut-off & Custom Data Quota (MB / GB per Day / Month / Year)
+                        else -> {
+                            val netCard = LinearLayout(context).apply {
+                                orientation = LinearLayout.VERTICAL; background = cardBg("#0EA5E9")
+                                setPadding(dp(14), dp(14), dp(14), dp(14))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                            }
+                            netCard.addView(TextView(context).apply {
+                                text = if (ar) "📶 التحكم الكامل بالإنترنت على هاتف ${ch.name}" else "📶 Full Internet Control for ${ch.name}"
+                                textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+                                setPadding(0, 0, 0, dp(10))
+                            })
+
+                            // Instant Cut-Off / Restore Row
+                            val cutRow = LinearLayout(context).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
+                            }
+                            cutRow.addView(TextView(context).apply {
+                                text = if (ar) "🚫 قفل الإنترنت بالكامل" else "🚫 Cut Off Internet"
+                                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                background = gradBtn("#B91C1C", "#EF4444", 12f); setPadding(dp(10), dp(11), dp(10), dp(11))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                                setOnClickListener {
+                                    Thread {
+                                        val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "BLOCK_INTERNET", minutes = 0)
+                                        uiHandler.post { Toast.makeText(context, if (ok) "🚫 تم إرسال أمر قفل الإنترنت بالكامل لهاتف ${ch.name}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                                    }.start()
+                                }
+                            })
+                            cutRow.addView(TextView(context).apply {
+                                text = if (ar) "✅ فتح الإنترنت" else "✅ Restore Internet"
+                                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                background = gradBtn("#059669", "#10B981", 12f); setPadding(dp(10), dp(11), dp(10), dp(11))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                                setOnClickListener {
+                                    Thread {
+                                        val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "UNBLOCK_INTERNET", minutes = 0)
+                                        uiHandler.post { Toast.makeText(context, if (ok) "✅ تم فتح الإنترنت وإلغاء التقييد لهاتف ${ch.name}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                                    }.start()
+                                }
+                            })
+                            netCard.addView(cutRow)
+
+                            // Custom Quota Builder (Amount + MB/GB + Day/Month/Year)
+                            netCard.addView(TextView(context).apply {
+                                text = if (ar) "📊 تحديد كمية إنترنت مخصصة (بالميجابايت أو الجيجابايت):" else "📊 Set Custom Internet Quota (MB or GB):"
+                                textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                                setPadding(0, 0, 0, dp(8))
+                            })
+                            val quotaIn = EditText(context).apply {
+                                setText("2"); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                                gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f
+                                background = cardBg("#64748B", "#1E293B"); setPadding(dp(10), dp(10), dp(10), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                            }
+                            netCard.addView(quotaIn)
+
+                            var isGbUnit = true
+                            var periodIdx = 0 // 0=Day, 1=Month, 2=Year
+                            val periodLabels = if (ar) arrayOf("باليوم", "بالشهر", "بالسنة") else arrayOf("Per Day", "Per Month", "Per Year")
+
+                            val optRow = LinearLayout(context).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                            }
+                            val unitToggle = TextView(context).apply {
+                                text = if (ar) "الوحدة: جيجابايت (GB) ▾" else "Unit: GB ▾"
+                                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                background = cardBg("#38BDF8", "#1E293B"); setPadding(dp(10), dp(10), dp(10), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                                setOnClickListener {
+                                    isGbUnit = !isGbUnit
+                                    text = if (isGbUnit) (if (ar) "الوحدة: جيجابايت (GB) ▾" else "Unit: GB ▾")
+                                    else (if (ar) "الوحدة: ميجابايت (MB) ▾" else "Unit: MB ▾")
+                                }
+                            }
+                            val periodBtn = TextView(context).apply {
+                                text = "${if (ar) "الفترة" else "Period"}: ${periodLabels[0]} ▾"
+                                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                background = cardBg("#F59E0B", "#1E293B"); setPadding(dp(10), dp(10), dp(10), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                                setOnClickListener {
+                                    periodIdx = (periodIdx + 1) % periodLabels.size
+                                    text = "${if (ar) "الفترة" else "Period"}: ${periodLabels[periodIdx]} ▾"
+                                }
+                            }
+                            optRow.addView(unitToggle); optRow.addView(periodBtn)
+                            netCard.addView(optRow)
+
+                            netCard.addView(TextView(context).apply {
+                                text = if (ar) "💾 تطبيق حد الإنترنت المخصص على هاتف ${ch.name}" else "💾 Apply Custom Internet Quota"
+                                textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                                background = gradBtn("#0284C7", "#0EA5E9", 12f); setPadding(dp(12), dp(12), dp(12), dp(12))
+                                setOnClickListener {
+                                    val numVal = quotaIn.text.toString().trim().toDoubleOrNull() ?: 1.0
+                                    val totalMb = (if (isGbUnit) numVal * 1024.0 else numVal).toInt().coerceIn(50, 500_000)
+                                    val periodCode = when (periodIdx) { 0 -> "DAY"; 1 -> "MONTH"; else -> "YEAR" }
+                                    Thread {
+                                        val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "SET_DATA_LIMIT", appName = periodCode, minutes = totalMb)
+                                        uiHandler.post {
+                                            val uStr = if (isGbUnit) "GB" else "MB"
+                                            Toast.makeText(
+                                                context,
+                                                if (ok) "✅ تم تحديد باقة ${ch.name} بـ $numVal $uStr (${periodLabels[periodIdx]})!" else "⚠️ تعذر الإرسال",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }.start()
+                                }
+                            })
+                            contentCol.addView(netCard)
+                        }
+                    }
+                }
+            }
+        }
+
+        fun loadData() {
+            contentCol.removeAllViews()
+            contentCol.addView(TextView(context).apply {
+                text = if (ar) "⏳ جاري الاتصال بالسحابة وجلب بيانات الأبناء..." else "⏳ Syncing with cloud..."
+                textSize = 14f; setTextColor(Color.parseColor("#94A3B8")); gravity = Gravity.CENTER
+                setPadding(dp(16), dp(48), dp(16), dp(24))
+            })
+            Thread {
+                val kids = FamilyCloudSync.fetchLinkedChildren(code)
+                uiHandler.post {
+                    loadedChildren = kids
+                    renderContent()
+                }
+            }.start()
+        }
+
+        refreshBtn.setOnClickListener { loadData() }
+        dlg.setContentView(root)
+        dlg.show()
+        loadData()
+    }
+}

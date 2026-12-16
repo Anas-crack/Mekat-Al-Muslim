@@ -308,13 +308,25 @@ object FamilyCloudSync {
                         store.saveAppRules(list)
                     }
                 }
+                "LOCK_PHONE_CUSTOM" -> {
+                    val mins = obj.optInt("minutes", 30).coerceIn(1, 5_256_000)
+                    store.prayerBanUntilMs = System.currentTimeMillis() + mins.toLong() * 60_000L
+                    store.isPhoneLockedToday = true
+                }
+                "BLOCK_INTERNET" -> {
+                    store.dataLimitEnabled = true
+                    store.dataLimitMb = 1
+                }
+                "UNBLOCK_INTERNET" -> {
+                    store.dataLimitEnabled = false
+                }
                 "SET_DATA_LIMIT" -> {
                     val mb = obj.optInt("minutes", 0)
                     if (mb <= 0) {
                         store.dataLimitEnabled = false
                     } else {
                         store.dataLimitEnabled = true
-                        store.dataLimitMb = mb.coerceIn(50, 50000)
+                        store.dataLimitMb = mb.coerceIn(50, 500_000)
                     }
                 }
                 "ENABLE_EXAM_MODE" -> {
