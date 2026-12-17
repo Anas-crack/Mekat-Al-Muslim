@@ -504,7 +504,7 @@ object QuranMemorizationView {
                 for (ay in group) {
                     val isMasked = shouldMask && (ay.surah == selectedSurah) && (ay.ayah in fromAyah..toAyah)
                     if (isMasked) {
-                        val words = ay.text.trim().split(Regex("\s+"))
+                        val words = ay.text.trim().split(' ').filter { it.isNotBlank() }
                         for (wIdx in words.indices) {
                             val w = words[wIdx]
                             if (w.isEmpty()) continue
