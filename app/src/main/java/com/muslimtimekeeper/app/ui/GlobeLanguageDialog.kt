@@ -1,5 +1,7 @@
 package com.muslimtimekeeper.app.ui
 
+import com.muslimtimekeeper.app.core.Strings
+
 import android.animation.ValueAnimator
 import android.app.Dialog
 import android.content.Context
@@ -45,34 +47,14 @@ object GlobeLanguageDialog {
         WorldLanguagePin("tr", "Türkçe", "🇹🇷", "تركيا", "Turkey", 39.0, 35.2, true),
         WorldLanguagePin("id", "Bahasa Indonesia", "🇮🇩", "إندونيسيا", "Indonesia", -2.5, 118.0, true),
         WorldLanguagePin("ur", "اردو", "🇵🇰", "باكستان", "Pakistan", 30.4, 69.3, true),
-        WorldLanguagePin("es", "Español", "🇪🇸", "إسبانيا", "Spain", 40.4, -3.7, true),
-        WorldLanguagePin("de", "Deutsch", "🇩🇪", "ألمانيا", "Germany", 51.2, 10.4, true),
-        WorldLanguagePin("ms", "Bahasa Melayu", "🇲🇾", "ماليزيا", "Malaysia", 4.2, 102.0),
+        WorldLanguagePin("ms", "Bahasa Melayu", "🇲🇾", "ماليزيا", "Malaysia", 4.2, 102.0, true),
+        WorldLanguagePin("bn", "বাংলা", "🇧🇩", "بنغلاديش", "Bangladesh", 23.7, 90.3, true),
         WorldLanguagePin("fa", "فارسی", "🇮🇷", "إيران", "Iran", 32.4, 53.7),
-        WorldLanguagePin("hi", "हिन्दी", "🇮🇳", "الهند", "India", 21.0, 78.9),
-        WorldLanguagePin("bn", "বাংলা", "🇧🇩", "بنغلاديش", "Bangladesh", 23.7, 90.3),
+        WorldLanguagePin("es", "Español", "🇪🇸", "إسبانيا", "Spain", 40.4, -3.7),
+        WorldLanguagePin("de", "Deutsch", "🇩🇪", "ألمانيا", "Germany", 51.2, 10.4),
         WorldLanguagePin("ru", "Русский", "🇷🇺", "روسيا", "Russia", 56.0, 48.0),
-        WorldLanguagePin("zh", "中文", "🇨🇳", "الصين", "China", 35.0, 104.0),
-        WorldLanguagePin("ja", "日本語", "🇯🇵", "اليابان", "Japan", 36.2, 138.2),
-        WorldLanguagePin("ko", "한국어", "🇰🇷", "كوريا الجنوبية", "South Korea", 36.5, 127.8),
-        WorldLanguagePin("it", "Italiano", "🇮🇹", "إيطاليا", "Italy", 42.5, 12.6),
-        WorldLanguagePin("pt", "Português", "🇧🇷", "البرازيل", "Brazil", -14.2, -51.9),
-        WorldLanguagePin("nl", "Nederlands", "🇳🇱", "هولندا", "Netherlands", 52.3, 5.3),
-        WorldLanguagePin("sv", "Svenska", "🇸🇪", "السويد", "Sweden", 60.1, 18.6),
-        WorldLanguagePin("pl", "Polski", "🇵🇱", "بولندا", "Poland", 52.0, 19.1),
-        WorldLanguagePin("el", "Ελληνικά", "🇬🇷", "اليونان", "Greece", 39.1, 22.9),
-        WorldLanguagePin("sw", "Kiswahili", "🇰🇪", "كينيا / شرق أفريقيا", "Kenya / Swahili", -1.3, 36.8),
-        WorldLanguagePin("ha", "Hausa", "🇳🇬", "نيجيريا", "Nigeria", 9.1, 8.7),
-        WorldLanguagePin("so", "Soomaali", "🇸🇴", "الصومال", "Somalia", 5.1, 46.2),
-        WorldLanguagePin("uz", "Oʻzbekcha", "🇺🇿", "أوزبكستان", "Uzbekistan", 41.3, 64.5),
-        WorldLanguagePin("kk", "Қазақша", "🇰🇿", "كازاخستان", "Kazakhstan", 48.0, 67.0),
-        WorldLanguagePin("az", "Azərbaycanca", "🇦🇿", "أذربيجان", "Azerbaijan", 40.4, 47.6),
-        WorldLanguagePin("th", "ไทย", "🇹🇭", "تايلاند", "Thailand", 15.8, 101.0),
-        WorldLanguagePin("vi", "Tiếng Việt", "🇻🇳", "فيتنام", "Vietnam", 14.1, 108.3),
-        WorldLanguagePin("tl", "Filipino", "🇵🇭", "الفلبين", "Philippines", 12.8, 121.8),
-        WorldLanguagePin("bs", "Bosanski", "🇧🇦", "البوسنة", "Bosnia", 43.9, 17.7),
-        WorldLanguagePin("sq", "Shqip", "🇦🇱", "ألبانيا", "Albania", 41.1, 20.1),
-        WorldLanguagePin("en_us", "English (US)", "🇺🇸", "أمريكا", "USA", 38.9, -97.0)
+        WorldLanguagePin("hi", "हिन्दी", "🇮🇳", "الهند", "India", 21.0, 78.9),
+        WorldLanguagePin("zh", "中文", "🇨🇳", "الصين", "China", 35.0, 104.0)
     )
 
     fun show(
@@ -113,7 +95,7 @@ object GlobeLanguageDialog {
             ).apply { bottomMargin = dp(6) }
         }
         topRow.addView(TextView(context).apply {
-            text = if (ar) "🌍 كوكب اللغات — اختر لغتك" else "🌍 World Globe — Choose Language"
+            text = Strings.tr(store.lang, "🌍 كوكب اللغات — اختر لغتك", "🌍 World Globe — Choose Language")
             textSize = 16.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#38BDF8"))
@@ -133,7 +115,7 @@ object GlobeLanguageDialog {
 
         // Search bar for any world language
         val searchIn = EditText(context).apply {
-            hint = if (ar) "🔍 ابحث عن أي لغة أو دولة (عربي، تركي، فرنسي، ياباني...)" else "🔍 Search any language or country..."
+            hint = Strings.tr(store.lang, "🔍 ابحث عن أي لغة أو دولة (عربي، تركي، فرنسي، ياباني...)", "🔍 Search any language or country...")
             setTextColor(Color.WHITE)
             setHintTextColor(Color.parseColor("#64748B"))
             textSize = 13f
@@ -604,7 +586,7 @@ object GlobeLanguageDialog {
 
         // Confirm button
         val confirmBtn = TextView(context).apply {
-            text = if (ar) "✅ تأكيد اختيار اللغة" else "✅ Confirm Language"
+            text = Strings.tr(store.lang, "✅ تأكيد اختيار اللغة", "✅ Confirm Language")
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#0A1124"))

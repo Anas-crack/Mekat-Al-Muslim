@@ -8,33 +8,14 @@ object Strings {
         Triple("tr", "Türkçe", "🇹🇷"),
         Triple("id", "Bahasa Indonesia", "🇮🇩"),
         Triple("ur", "اردو", "🇵🇰"),
+        Triple("ms", "Bahasa Melayu", "🇲🇾"),
+        Triple("bn", "বাংলা", "🇧🇩"),
+        Triple("fa", "فارسی", "🇮🇷"),
         Triple("es", "Español", "🇪🇸"),
         Triple("de", "Deutsch", "🇩🇪"),
-        Triple("ms", "Bahasa Melayu", "🇲🇾"),
-        Triple("fa", "فارسی", "🇮🇷"),
-        Triple("hi", "हिन्दी", "🇮🇳"),
-        Triple("bn", "বাংলা", "🇧🇩"),
         Triple("ru", "Русский", "🇷🇺"),
-        Triple("zh", "中文", "🇨🇳"),
-        Triple("ja", "日本語", "🇯🇵"),
-        Triple("ko", "한국어", "🇰🇷"),
-        Triple("it", "Italiano", "🇮🇹"),
-        Triple("pt", "Português", "🇧🇷"),
-        Triple("nl", "Nederlands", "🇳🇱"),
-        Triple("sv", "Svenska", "🇸🇪"),
-        Triple("pl", "Polski", "🇵🇱"),
-        Triple("el", "Ελληνικά", "🇬🇷"),
-        Triple("sw", "Kiswahili", "🇰🇪"),
-        Triple("ha", "Hausa", "🇳🇬"),
-        Triple("so", "Soomaali", "🇸🇴"),
-        Triple("uz", "Oʻzbekcha", "🇺🇿"),
-        Triple("kk", "Қазақша", "🇰🇿"),
-        Triple("az", "Azərbaycanca", "🇦🇿"),
-        Triple("th", "ไทย", "🇹🇭"),
-        Triple("vi", "Tiếng Việt", "🇻🇳"),
-        Triple("tl", "Filipino", "🇵🇭"),
-        Triple("bs", "Bosanski", "🇧🇦"),
-        Triple("sq", "Shqip", "🇦🇱")
+        Triple("hi", "हिन्दी", "🇮🇳"),
+        Triple("zh", "中文", "🇨🇳")
     )
 
     fun isRtl(lang: String): Boolean = (lang == "ar" || lang == "ur" || lang == "fa")
@@ -46,6 +27,20 @@ object Strings {
     fun get(lang: String, key: String): String {
         val m = langMaps[lang] ?: enMap
         return m[key] ?: enMap[key] ?: key
+    }
+
+    /**
+     * Universal runtime translator for bilingual UI strings.
+     * - "ar" returns authentic Arabic directly.
+     * - "en" returns English directly.
+     * - All other 12 supported languages translate via AppTranslator (exact phrase + glossary).
+     */
+    fun tr(lang: String, arText: String, enText: String): String {
+        return when (lang) {
+            "ar" -> arText
+            "en" -> enText
+            else -> AppTranslator.translate(lang, enText)
+        }
     }
 
     private fun pack(
@@ -87,12 +82,22 @@ object Strings {
         stop: String,
         testLock: String,
         webTitle: String,
+        webDesc: String,
         enableDns: String,
         disableDns: String,
         permTitle: String,
+        permUsage: String,
+        permOverlay: String,
+        permAdmin: String,
         pinTitle: String,
+        newPinHint: String,
+        updatePin: String,
+        allowUninstall: String,
         authTitle: String,
+        authMsg: String,
+        wrongPin: String,
         prayerBadge: String,
+        prayerVerse: String,
         muteAdhan: String,
         parentUnlock: String,
         phoneLocked: String,
@@ -146,12 +151,22 @@ object Strings {
         "stop" to "⏹️ $stop",
         "test_lock" to "🕌 $testLock",
         "web_title" to "🌐 $webTitle",
+        "web_desc" to webDesc,
         "enable_dns" to "🛡️ $enableDns",
         "disable_dns" to "⏹️ $disableDns",
         "perm_title" to "🛡️ $permTitle",
+        "perm_usage" to "1️⃣ $permUsage",
+        "perm_overlay" to "2️⃣ $permOverlay",
+        "perm_admin" to "3️⃣ $permAdmin",
         "pin_title" to "🔐 $pinTitle",
+        "new_pin_hint" to newPinHint,
+        "update_pin" to "🔐 $updatePin",
+        "allow_uninstall" to "🔓 $allowUninstall",
         "auth_title" to "🔐 $authTitle",
+        "auth_msg" to authMsg,
+        "wrong_pin" to wrongPin,
         "prayer_badge" to "🕌 $prayerBadge",
+        "prayer_verse" to prayerVerse,
         "mute_adhan" to "🔇 $muteAdhan",
         "parent_unlock" to "🔓 $parentUnlock",
         "phone_locked_title" to "🔒 $phoneLocked",
@@ -312,36 +327,161 @@ object Strings {
     private val langMaps: Map<String, Map<String, String>> = mapOf(
         "ar" to arMap,
         "en" to enMap,
-        "fr" to pack("Miqat Al-Muslim", "Verrouillé", "Ouvert", "Accueil", "Coran", "Adhkar", "Tâches", "Prière", "Gérer", "IA", "Apps", "Données", "Sécurité", "TEMPS RESTANT", "Limite quotidienne", "Utilisé aujourd'hui", "Apps surveillées", "Sécurité Web", "Actif", "PROTÉGÉ", "ARRÊT", "Réinitialiser", "Ajouter une app", "Choisir une app", "Rechercher...", "Limite (min)", "Enregistrer", "Annuler", "Supprimer", "Horaires de Prière", "Verrouiller à l'Iqama", "Adhan automatique", "Durée de prière:", "min", "Tester l'Adhan", "Arrêter", "Tester l'écran", "Filtre Web Sécurisé", "Activer le filtre", "Désactiver", "Autorisations", "Code Parental", "Vérification", "C'EST L'HEURE DE LA PRIÈRE", "Couper l'Adhan", "Déverrouiller", "Téléphone verrouillé", "Temps écoulé", "Accueil", "Appels d'urgence", "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Mode Examen", "Accès rapide"),
-        "tr" to pack("Miqat Al-Muslim", "Kilitli", "Açık", "Ana", "Kur'an", "Zikir", "Görev", "Namaz", "Yönet", "YZ", "Uyg.", "Veri", "Güvenlik", "KALAN SÜRE", "Günlük Limit", "Bugün Kullanılan", "İzlenen Uygulamalar", "Web Güvenliği", "Aktif", "KORUMALI", "KAPALI", "Sıfırla ve Aç", "Uygulama Ekle", "Uygulama Seç", "Uygulama ara...", "Günlük Limit (dk)", "Kaydet", "İptal", "Sil", "Namaz Vakitleri", "Kamette Ekranı Kilitle", "Otomatik Ezan", "Namaz Süresi:", "dk", "Ezanı Test Et", "Durdur", "Kilit Testi", "Güvenli İnternet", "Filtreyi Aç", "Filtreyi Kapat", "İzinler ve Koruma", "Ebeveyn Şifresi", "Ebeveyn Doğrulama", "NAMAZ VAKTİ GELDİ", "Ezanı Sustur", "Kilidi Aç", "Telefon Kilitli", "Süre Doldu", "Ana Sayfa", "Acil Aramalar", "İmsak", "Öğle", "İkindi", "Akşam", "Yatsı", "Sınav Modu", "Hızlı Erişim"),
-        "id" to pack("Miqat Al-Muslim", "Terkunci", "Terbuka", "Beranda", "Quran", "Dzikir", "Jadwal", "Sholat", "Kelola", "AI", "Aplikasi", "Data", "Keamanan", "SISA WAKTU", "Batas Harian", "Dipakai Hari Ini", "Aplikasi Dipantau", "Keamanan Web", "Aktif", "TERLINDUNGI", "MATI", "Reset & Buka", "Tambah Aplikasi", "Pilih Aplikasi", "Cari aplikasi...", "Batas (menit)", "Simpan", "Batal", "Hapus", "Waktu Sholat & Adzan", "Kunci saat Iqamah", "Adzan Otomatis", "Durasi Sholat:", "mnt", "Tes Adzan", "Stop", "Tes Layar Kunci", "Filter Web Aman", "Aktifkan Filter", "Matikan Filter", "Izin & Perlindungan", "PIN Orang Tua", "Verifikasi", "WAKTUNYA SHOLAT", "Bisukan Adzan", "Buka Kunci", "Ponsel Terkunci", "Waktu Habis", "Beranda", "Panggilan Darurat", "Subuh", "Dzuhur", "Ashar", "Maghrib", "Isya", "Mode Ujian", "Akses Cepat"),
-        "ur" to pack("ميقات المسلم", "مقفل", "کھلا", "ہوم", "قرآن", "اذکار", "شیڈول", "نماز", "انتظام", "AI", "ایپس", "ڈیٹا", "حفاظت", "باقی وقت", "روزانہ حد", "آج کا استعمال", "زیر نگرانی ایپس", "ویب تحفظ", "فعال", "محفوظ", "بند", "آج کا کاؤنٹر ری سیٹ", "ایپ شامل کریں", "ایپ منتخب کریں", "ایپس تلاش کریں...", "حد (منٹ)", "محفوظ", "منسوخ", "حذف", "اوقاتِ نماز اور اذان", "اقامت پر لاک کریں", "خودکار اذان", "نماز کا وقفہ:", "منٹ", "اذان چیک کریں", "روکیں", "لاک اسکرین ٹیسٹ", "محفوظ انٹرنیٹ", "فلٹر فعال کریں", "فلٹر بند کریں", "اجازت نامے", "والدین کا پن", "تصدیق", "نماز کا وقت ہو گیا", "اذان خاموش", "لاک کھولیں", "فون لاک ہے", "ایپ کا وقت ختم", "ہوم اسکرین", "ہنگامی کالز", "فجر", "ظہر", "عصر", "مغرب", "عشاء", "امتحان موڈ", "فوری رسائی"),
-        "es" to pack("Miqat Al-Muslim", "Bloqueado", "Abierto", "Inicio", "Corán", "Adhkar", "Tareas", "Oración", "Gestión", "IA", "Apps", "Datos", "Seguridad", "TIEMPO RESTANTE", "Límite diario", "Usado hoy", "Apps vigiladas", "Seguridad Web", "Activo", "PROTEGIDO", "APAGADO", "Reiniciar hoy", "Añadir app", "Elegir app", "Buscar apps...", "Límite (min)", "Guardar", "Cancelar", "Eliminar", "Horarios de Oración", "Bloquear en Iqama", "Adhan automático", "Duración:", "min", "Probar Adhan", "Detener", "Probar bloqueo", "Filtro Web Seguro", "Activar filtro", "Desactivar", "Permisos", "PIN Parental", "Autenticación", "ES HORA DE ORAR", "Silenciar Adhan", "Desbloquear", "Teléfono bloqueado", "Tiempo agotado", "Inicio", "Emergencias", "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Modo Examen", "Acceso rápido"),
-        "de" to pack("Miqat Al-Muslim", "Gesperrt", "Offen", "Start", "Koran", "Dhikr", "Plan", "Gebet", "Verw.", "KI", "Apps", "Daten", "Schutz", "RESTZEIT HEUTE", "Tageslimit", "Heute genutzt", "Überwachte Apps", "Webschutz", "Aktiv", "GESCHÜTZT", "AUS", "Zurücksetzen", "App hinzufügen", "App wählen", "Apps suchen...", "Limit (Min)", "Speichern", "Abbrechen", "Löschen", "Gebetszeiten & Adhan", "Bei Iqama sperren", "Auto-Adhan", "Gebetsdauer:", "Min", "Adhan testen", "Stopp", "Sperre testen", "Sicherer Webfilter", "Filter aktivieren", "Filter aus", "Berechtigungen", "Eltern-PIN", "Bestätigung", "ZEIT FÜR DAS GEBET", "Adhan stumm", "Entsperren", "Handy gesperrt", "Zeit abgelaufen", "Startseite", "Notrufe", "Fadschr", "Dhuhr", "Asr", "Maghrib", "Ischa", "Prüfungsmodus", "Schnellzugriff"),
-        "ms" to pack("Miqat Al-Muslim", "Dikunci", "Dibuka", "Utama", "Quran", "Zikir", "Jadual", "Solat", "Urus", "AI", "Aplikasi", "Data", "Keselamatan", "MASA TINGGAL", "Had Harian", "Digunakan Hari Ini", "Aplikasi Dipantau", "Keselamatan Web", "Aktif", "DILINDUNGI", "MATI", "Set Semula", "Tambah Aplikasi", "Pilih Aplikasi", "Cari aplikasi...", "Had (minit)", "Simpan", "Batal", "Buang", "Waktu Solat & Azan", "Kunci ketika Iqamat", "Azan Automatik", "Tempoh Solat:", "min", "Uji Azan", "Henti", "Uji Skrin Kunci", "Penapis Web Selamat", "Aktifkan Penapis", "Matikan", "Kebenaran", "PIN Ibu Bapa", "Pengesahan", "TIBA WAKTU SOLAT", "Senyapkan Azan", "Buka Kunci", "Telefon Dikunci", "Masa Tamat", "Utama", "Panggilan Kecemasan", "Subuh", "Zohor", "Asar", "Maghrib", "Isyak", "Mod Peperiksaan", "Akses Pantas"),
-        "fa" to pack("ميقات المسلم", "قفل شده", "باز", "خانه", "قرآن", "اذکار", "برنامه", "نماز", "مدیریت", "هوش", "برنامه‌ها", "اینترنت", "امنیت", "زمان باقی‌مانده", "محدودیت روزانه", "مصرف امروز", "برنامه‌های کنترل‌شده", "امنیت وب", "فعال", "محافظت‌شده", "خاموش", "بازنشانی امروز", "افزودن برنامه", "انتخاب برنامه", "جستجو...", "محدودیت (دقیقه)", "ذخیره", "لغو", "حذف", "اوقات شرعی و اذان", "قفل هنگام اقامه", "پخش خودکار اذان", "مدت نماز:", "دقیقه", "تست اذان", "توقف", "تست قفل", "فیلتر وب امن", "فعال‌سازی فیلتر", "غیرفعال", "دسترسی‌ها", "رمز والدین", "تأیید والدین", "وقت نماز فرا رسید", "قطع اذان", "باز کردن قفل", "گوشی قفل است", "زمان برنامه تمام شد", "صفحه اصلی", "تماس اضطراری", "صبح", "ظهر", "عصر", "مغرب", "عشاء", "حالت امتحان", "دسترسی سریع"),
-        "hi" to pack("मिकात अल-मुस्लिम", "लॉक", "अनलॉक", "होम", "कुरान", "ज़िक्र", "कार्य", "नमाज़", "प्रबंधन", "AI", "ऐप्स", "डेटा", "सुरक्षा", "आज बचा समय", "दैनिक सीमा", "आज उपयोग", "निगरानी ऐप्स", "वेब सुरक्षा", "सक्रिय", "सुरक्षित", "बंद", "रीसेट करें", "ऐप जोड़ें", "ऐप चुनें", "ऐप्स खोजें...", "सीमा (मिनट)", "सहेजें", "रद्द करें", "हटाएं", "नमाज़ का समय", "इकामा पर लॉक", "ऑटो अज़ान", "नमाज़ अवधि:", "मिनट", "अज़ान जांचें", "रोकें", "लॉक जांचें", "वेब फ़िल्टर", "फ़िल्टर चालू", "फ़िल्टर बंद", "अनुमतियाँ", "अभिभावक पिन", "सत्यापन", "नमाज़ का समय हो गया", "अज़ान बंद", "अनलॉक करें", "फ़ोन लॉक है", "समय समाप्त", "होम जाएं", "आपातकालीन कॉल", "फ़ज्र", "ज़ुहर", "अस्र", "मग़रिब", "ईशा", "परीक्षा मोड", "त्वरित पहुँच"),
-        "bn" to pack("মিকাত আল-মুসলিম", "লক", "আনলক", "হোম", "কুরআন", "যিকির", "কাজ", "নামাজ", "পরিচালনা", "AI", "অ্যাপস", "ডেটা", "নিরাপত্তা", "বাকি সময়", "দৈনিক সীমা", "আজ ব্যবহৃত", "নিয়ন্ত্রিত অ্যাপ", "ওয়েব সুরক্ষা", "সক্রিয়", "সুরক্ষিত", "বন্ধ", "রিসেট করুন", "অ্যাপ যোগ করুন", "অ্যাপ বেছে নিন", "অ্যাপ খুঁজুন...", "সীমা (মিনিট)", "সংরক্ষণ", "বাতিল", "মুছুন", "নামাজের সময়সূচী", "ইকামতে লক", "স্বয়ংক্রিয় আযান", "নামাজের বিরতি:", "মিনিট", "আযান পরীক্ষা", "থামান", "লক পরীক্ষা", "নিরাপদ ওয়েব", "ফিল্টার চালু", "ফিল্টার বন্ধ", "অনুমতিসমূহ", "অভিভাবক পিন", "যাচাইকরণ", "নামাজের সময় হয়েছে", "আযান বন্ধ", "আনলক করুন", "ফোন লক", "সময় শেষ", "হোম", "জরুরি কল", "ফজর", "যোহর", "আসর", "মাগরিব", "এশা", "পরীক্ষা মোড", "দ্রুত অ্যাক্সেস"),
-        "ru" to pack("Микат Аль-Муслим", "Заблокир.", "Открыто", "Главная", "Коран", "Зикры", "Задачи", "Намаз", "Управл.", "ИИ", "Прил.", "Трафик", "Защита", "ОСТАЛОСЬ СЕГОДНЯ", "Дневной лимит", "Сегодня", "Контроль прил.", "Веб-защита", "Активно", "ЗАЩИЩЕНО", "ВЫКЛ", "Сбросить", "Добавить прил.", "Выбрать прил.", "Поиск прил...", "Лимит (мин)", "Сохранить", "Отмена", "Удалить", "Время Намаза", "Блок. на Икамат", "Авто-Азан", "Время намаза:", "мин", "Тест Азана", "Стоп", "Тест экрана", "Безопасный веб", "Вкл. фильтр", "Выкл. фильтр", "Разрешения", "ПИН родителей", "Проверка", "ВРЕМЯ НАМАЗА", "Тихо", "Разблокировать", "Телефон заблок.", "Время вышло", "На главную", "Экстренные", "Фаджр", "Зухр", "Аср", "Магриб", "Иша", "Режим экзамена", "Быстрый доступ"),
-        "zh" to pack("穆斯林礼拜时刻", "已锁定", "已解锁", "首页", "古兰经", "赞念", "计划", "礼拜", "管理", "AI", "应用", "流量", "安全", "今日剩余时间", "每日手机限额", "今日已用", "受控应用", "网络安全", "已启用", "受保护", "关闭", "重置今日计时", "添加应用/游戏", "选择应用", "搜索应用...", "每日限额(分钟)", "保存", "取消", "移除", "礼拜时间与宣礼", "宣礼时自动锁屏", "自动播放宣礼", "礼拜时长:", "分钟", "测试宣礼", "停止", "测试锁屏", "安全网页过滤", "开启安全过滤", "关闭过滤", "权限与防卸载", "家长密码", "家长验证", "礼拜时间到了", "静音宣礼", "家长解锁", "手机已锁定", "应用时间已到", "返回首页", "紧急呼叫", "晨礼", "晌礼", "晡礼", "昏礼", "宵礼", "考试模式", "快捷导航"),
-        "ja" to pack("ミカート・アルムスリム", "ロック中", "解除済", "ホーム", "クルアーン", "ズィクル", "予定", "礼拝", "管理", "AI", "アプリ", "通信量", "安全", "本日の残り時間", "1日の制限", "本日の使用", "制限アプリ", "Web保護", "有効", "保護中", "オフ", "カウンターをリセット", "アプリを追加", "アプリを選択", "アプリを検索...", "制限時間(分)", "保存", "キャンセル", "削除", "礼拝時間とアザーン", "イカーマ時にロック", "アザーン自動再生", "礼拝時間:", "分", "アザーンテスト", "停止", "ロック画面テスト", "安全なWebフィルタ", "フィルタを有効化", "フィルタを無効化", "権限と保護", "保護者PIN", "保護者認証", "礼拝の時間です", "アザーン消音", "ロック解除", "ロック中", "時間切れ", "ホームへ", "緊急通報", "ファジュル", "ズフル", "アスル", "マグリブ", "イシャー", "試験モード", "クイックメニュー"),
-        "ko" to pack("미카트 알무슬림", "잠김", "해제됨", "홈", "꾸란", "지크르", "일정", "예배", "관리", "AI", "앱", "데이터", "보안", "오늘 남은 시간", "일일 제한", "오늘 사용", "관리 중인 앱", "웹 보안", "활성", "보호됨", "꺼짐", "오늘 초기화", "앱/게임 추가", "앱 선택", "앱 검색...", "일일 제한(분)", "저장", "취소", "삭제", "예배 시간 및 아잔", "이카마 시 잠금", "자동 아잔 재생", "예배 시간:", "분", "아잔 테스트", "중지", "잠금 테스트", "안전 웹 필터", "필터 켜기", "필터 끄기", "권한 및 보호", "부모 PIN", "부모 인증", "예배 시간입니다", "아잔 음소거", "잠금 해제", "휴대폰 잠김", "사용 시간 종료", "홈으로", "긴급 통화", "파즈르", "주흐르", "아스르", "마그립", "이샤", "시험 모드", "빠른 메뉴"),
-        "it" to pack("Miqat Al-Muslim", "Bloccato", "Aperto", "Home", "Corano", "Dhikr", "Attività", "Preghiera", "Gestisci", "IA", "App", "Dati", "Sicurezza", "TEMPO RIMASTO", "Limite giornaliero", "Usato oggi", "App controllate", "Sicurezza Web", "Attivo", "PROTETTO", "SPENTO", "Azzera oggi", "Aggiungi app", "Scegli app", "Cerca app...", "Limite (min)", "Salva", "Annulla", "Rimuovi", "Orari di Preghiera", "Blocca all'Iqama", "Adhan automatico", "Durata:", "min", "Test Adhan", "Stop", "Test blocco", "Filtro Web Sicuro", "Attiva filtro", "Disattiva", "Permessi", "PIN Genitori", "Verifica", "È ORA DI PREGARE", "Silenzia Adhan", "Sblocca", "Telefono bloccato", "Tempo scaduto", "Home", "Emergenze", "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Modalità Esame", "Accesso rapido"),
-        "pt" to pack("Miqat Al-Muslim", "Bloqueado", "Aberto", "Início", "Alcorão", "Adhkar", "Tarefas", "Oração", "Gerir", "IA", "Apps", "Dados", "Segurança", "TEMPO RESTANTE", "Limite diário", "Usado hoje", "Apps monitorados", "Segurança Web", "Ativo", "PROTEGIDO", "DESLIG.", "Reiniciar hoje", "Adicionar app", "Escolher app", "Buscar apps...", "Limite (min)", "Salvar", "Cancelar", "Remover", "Horários de Oração", "Bloquear na Iqama", "Adhan automático", "Duração:", "min", "Testar Adhan", "Parar", "Testar bloqueio", "Filtro Web Seguro", "Ativar filtro", "Desativar", "Permissões", "PIN Parental", "Autenticação", "HORA DA ORAÇÃO", "Silenciar Adhan", "Desbloquear", "Celular bloqueado", "Tempo esgotado", "Início", "Emergência", "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Modo Exame", "Acesso rápido"),
-        "nl" to pack("Miqat Al-Muslim", "Vergrend.", "Open", "Start", "Koran", "Dhikr", "Taken", "Gebed", "Beheer", "AI", "Apps", "Data", "Veilig", "TIJD OVER", "Daglimiet", "Vandaag gebruikt", "Gecontroleerde apps", "Webveiligheid", "Actief", "BESCHERMD", "UIT", "Reset vandaag", "App toevoegen", "Kies app", "Zoek apps...", "Limiet (min)", "Opslaan", "Annuleren", "Verwijderen", "Gebedstijden", "Vergrendel bij Iqama", "Auto-Adhan", "Gebedsduur:", "min", "Test Adhan", "Stop", "Test scherm", "Veilig Webfilter", "Filter aan", "Filter uit", "Machtigingen", "Ouder-PIN", "Verificatie", "TIJD VOOR GEBED", "Demp Adhan", "Ontgrendel", "Telefoon vergrendeld", "Tijd voorbij", "Startscherm", "Noodoproepen", "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Examenmodus", "Snelle toegang"),
-        "sv" to pack("Miqat Al-Muslim", "Låst", "Öppen", "Hem", "Koranen", "Dhikr", "Uppg.", "Bön", "Hantera", "AI", "Appar", "Data", "Säkerhet", "TID KVAR IDAG", "Daglig gräns", "Använt idag", "Övervakade appar", "Webbskydd", "Aktiv", "SKYDDAD", "AV", "Återställ", "Lägg till app", "Välj app", "Sök appar...", "Gräns (min)", "Spara", "Avbryt", "Ta bort", "Bönetider & Adhan", "Lås vid Iqama", "Auto-Adhan", "Bönelängd:", "min", "Testa Adhan", "Stopp", "Testa lås", "Säkert Webbfilter", "Aktivera filter", "Inaktivera", "Behörigheter", "Föräldra-PIN", "Verifiering", "DAGS FÖR BÖN", "Tysta Adhan", "Lås upp", "Telefon låst", "Tid slut", "Hem", "Nödsamtal", "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Provläge", "Snabbmeny"),
-        "pl" to pack("Miqat Al-Muslim", "Zablok.", "Otwarte", "Start", "Koran", "Dhikr", "Zadania", "Modlitwa", "Zarządz.", "AI", "Aplik.", "Dane", "Ochrona", "POZOSTAŁY CZAS", "Limit dzienny", "Dzisiaj użyto", "Nadzorowane", "Bezpieczna sieć", "Aktywny", "CHRONIONY", "WYŁ", "Resetuj dziś", "Dodaj aplikację", "Wybierz aplikację", "Szukaj...", "Limit (min)", "Zapisz", "Anuluj", "Usuń", "Czasy Modlitwy", "Blokuj przy Ikama", "Auto-Adhan", "Czas modlitwy:", "min", "Testuj Adhan", "Stop", "Test blokady", "Bezpieczny filtr", "Włącz filtr", "Wyłącz", "Uprawnienia", "PIN Rodzica", "Weryfikacja", "CZAS NA MODLITWĘ", "Wycisz Adhan", "Odblokuj", "Telefon zablok.", "Czas minął", "Start", "Alarmowe", "Fadżr", "Zuhr", "Asr", "Maghrib", "Isza", "Tryb Egzaminu", "Szybki dostęp"),
-        "el" to pack("Miqat Al-Muslim", "Κλειδωμ.", "Ανοιχτό", "Αρχική", "Κοράνι", "Ζικρ", "Εργασίες", "Προσευχή", "Διαχείρ.", "AI", "Εφαρμ.", "Δεδομένα", "Ασφάλεια", "ΥΠΟΛΟΙΠΟΣ ΧΡΟΝΟΣ", "Ημερήσιο όριο", "Χρήση σήμερα", "Εφαρμογές", "Ασφάλεια Web", "Ενεργό", "ΠΡΟΣΤΑΣΙΑ", "ΚΛΕΙΣΤΟ", "Επαναφορά", "Προσθήκη", "Επιλογή", "Αναζήτηση...", "Όριο (λεπτά)", "Αποθήκευση", "Ακύρωση", "Αφαίρεση", "Ώρες Προσευχής", "Κλείδωμα στην Ικάμα", "Αυτόματο Αζάν", "Διάρκεια:", "λεπτά", "Δοκιμή Αζάν", "Στοπ", "Δοκιμή", "Φίλτρο Ιστού", "Ενεργοποίηση", "Απενεργοποίηση", "Δικαιώματα", "PIN Γονέα", "Επαλήθευση", "ΩΡΑ ΠΡΟΣΕΥΧΗΣ", "Σίγαση", "Ξεκλείδωμα", "Κλειδωμένο", "Λήξη χρόνου", "Αρχική", "Έκτακτη ανάγκη", "Φατζρ", "Ντουχρ", "Ασρ", "Μαγκρίμπ", "Ισά", "Λειτουργία Εξετάσεων", "Γρήγορη πρόσβαση"),
-        "sw" to pack("Miqat Al-Muslim", "Imefungwa", "Wazi", "Nyumbani", "Quran", "Dhikri", "Ratiba", "Swala", "Dhibiti", "AI", "Programu", "Data", "Usalama", "MUDA ULIOSALIA", "Kikomo cha Siku", "Imetumika Leo", "Programu", "Usalama wa Mtandao", "Inatumika", "IMELINDWA", "IMEZIMWA", "Weka Upya", "Ongeza Programu", "Chagua Programu", "Tafuta...", "Kikomo (dak)", "Hifadhi", "Ghairi", "Ondoa", "Nyakati za Swala", "Funga wakati wa Iqama", "Adhana Otomatiki", "Muda wa Swala:", "dak", "Jaribu Adhana", "Simama", "Jaribu Kufunga", "Kichujio Salama", "Washa Kichujio", "Zima", "Ruhusa", "PIN ya Mzazi", "Uthibitisho", "NI WAKATI WA SWALA", "Zima Sauti", "Fungua", "Simu Imefungwa", "Muda Umeisha", "Nyumbani", "Simu za Dharura", "Alfajiri", "Adhuhuri", "Alasiri", "Magharibi", "Isha", "Hali ya Mtihani", "Ufikiaji Haraka"),
-        "ha" to pack("Miqat Al-Muslim", "An kulle", "Buɗe", "Gida", "Alkur'ani", "Zikiri", "Jadawali", "Sallah", "Sarrafa", "AI", "Manhajoji", "Data", "Tsaro", "LOKACIN DA YA RAGE", "Iyakar Rana", "Amfani Yau", "Manhajoji", "Tsaron Intanet", "Aiki", "TSARE", "KASHE", "Sake Saitawa", "Ƙara Manhaja", "Zaɓi Manhaja", "Nema...", "Iyaka (minti)", "Ajiye", "Soke", "Cire", "Lokutan Sallah", "Kulle a Iqama", "Kiran Sallah", "Tsawon Sallah:", "min", "Gwada Kiran Sallah", "Tsaya", "Gwada Kullewa", "Tace Intanet", "Kunna Tacewa", "Kashe", "Izini", "PIN na Iyaye", "Tabbatarwa", "LOKACIN SALLAH YA YI", "Rufe Sauti", "Buɗe", "An kulle waya", "Lokaci ya ƙare", "Gida", "Kiran Gaggawa", "Asuba", "Azahar", "La'asar", "Magariba", "Isha", "Yanayin Jarrabawa", "Shiga Cikin Sauri"),
-        "so" to pack("Miqat Al-Muslim", "Xiran", "Furan", "Bogga", "Quraan", "Dikri", "Jadwal", "Salaad", "Maamul", "AI", "App-yada", "Xogta", "Amniga", "WAQTIGA HARAY", "Xadka Maalinta", "Maanta la isticmaalay", "App-yada la ilaaliyo", "Amniga Webka", "Shaqaynaya", "ILAALISAN", "DAMI", "Dib u billow", "Ku dar App", "Dooro App", "Raadi...", "Xadka (daq)", "Keydi", "Jooji", "Ka saar", "Waqtiyada Salaadda", "Xir xilliga Iqaamada", "Aadaan Toos ah", "Muddada Salaadda:", "daq", "Tijaabi Aadaanka", "Jooji", "Tijaabi", "Shaandhada Webka", "Shid Shaandhada", "Dami", "Ogolaansho", "PIN-ka Waalidka", "Xaqiijin", "WAA WAQTIGII SALAADDA", "Aamusii Aadaanka", "Fur", "Taleefanku waa xiran yahay", "Waqtigii waa dhammaaday", "Bogga Hore", "Wicitaanka Degdegga", "Subax", "Duhur", "Casar", "Maqrib", "Cishaa", "Habka Imtixaanka", "Helitaan Degdeg ah"),
-        "uz" to pack("Miqat Al-Muslim", "Qulflangan", "Ochiq", "Bosh", "Qur'on", "Zikr", "Reja", "Namoz", "Boshqar.", "AI", "Ilovalar", "Trafik", "Himoya", "QOLGAN VAQT", "Kunlik limit", "Bugun ishlatildi", "Nazoratdagi", "Veb-himoya", "Faol", "HIMOYALANGAN", "O'CHIQ", "Qayta boshlash", "Ilova qo'shish", "Ilova tanlash", "Qidirish...", "Limit (daq)", "Saqlash", "Bekor qilish", "O'chirish", "Namoz Vaqtlari", "Iqomatda qulflash", "Avto-Azon", "Namoz davomiyligi:", "daq", "Azonni sinash", "To'xtatish", "Qulfni sinash", "Xavfsiz Internet", "Filtrni yoqish", "O'chirish", "Ruxsatlar", "Ota-ona PIN", "Tasdiqlash", "NAMOZ VAQTI BO'LDI", "Azonni o'chirish", "Qulfdan chiqarish", "Telefon qulflangan", "Vaqt tugadi", "Bosh sahifa", "Favqulodda", "Bomdod", "Peshin", "Asr", "Shom", "Xufton", "Imtihon rejimi", "Tezkor kirish"),
-        "kk" to pack("Миқат Әл-Мүслім", "Құлыпт.", "Ашық", "Басты", "Құран", "Зікір", "Жоспар", "Намаз", "Басқару", "ЖИ", "Қосымша", "Дерек", "Қорғаныс", "ҚАЛҒАН УАҚЫТ", "Күндік шек", "Бүгін қолданылды", "Бақылаудағы", "Веб-қорғау", "Белсенді", "ҚОРҒАЛҒАН", "ӨШІРУЛІ", "Қалпына келтіру", "Қосымша қосу", "Қосымша таңдау", "Іздеу...", "Шек (мин)", "Сақтау", "Болдырмау", "Жою", "Намаз Уақыттары", "Қаматта құлыптау", "Авто-Азан", "Намаз ұзақтығы:", "мин", "Азанды тексеру", "Тоқтату", "Құлыпты тексеру", "Қауіпсіз Интернет", "Сүзгіні қосу", "Өшіру", "Рұқсаттар", "Ата-ана PIN", "Растау", "НАМАЗ УАҚЫТЫ КЕЛДІ", "Азанды өшіру", "Ашу", "Телефон құлыпталды", "Уақыт бітті", "Басты бет", "Шұғыл қоңырау", "Таң", "Бесін", "Екінті", "Ақшам", "Құптан", "Емтихан режимі", "Жылдам мәзір"),
-        "az" to pack("Miqat Al-Muslim", "Kilidli", "Açıq", "Əsas", "Quran", "Zikr", "Cədvəl", "Namaz", "İdarə", "AI", "Tətbiqlər", "Data", "Təhlük.", "QALAN VAXT", "Gündəlik limit", "Bu gün istifadə", "Nəzarət edilən", "Veb Təhlükəsizlik", "Aktiv", "QORUNUR", "SÖNÜLÜ", "Sıfırla və Aç", "Tətbiq əlavə et", "Tətbiq seç", "Axtar...", "Limit (dəq)", "Saxla", "Ləğv et", "Sil", "Namaz Vaxtları", "İqamədə kilidlə", "Avto-Azan", "Namaz müddəti:", "dəq", "Azanı yoxla", "Dayandır", "Kilidi yoxla", "Təhlükəsiz İnternet", "Filtri aç", "Filtri bağla", "İcazələr", "Valideyn PIN", "Təsdiq", "NAMAZ VAXTIDIR", "Azanı susdur", "Kilidi aç", "Telefon kilidli", "Vaxt bitdi", "Əsas səhifə", "Təcili zəng", "Sübh", "Zöhr", "Əsr", "Məğrib", "İşa", "İmtahan rejimi", "Sürətli giriş"),
-        "th" to pack("มิกอต อัลมุสลิม", "ล็อกอยู่", "ปลดล็อก", "หน้าหลัก", "อัลกุรอาน", "ซิกรุลลอฮ์", "ตาราง", "ละหมาด", "จัดการ", "AI", "แอป", "ข้อมูล", "ความปลอดภัย", "เวลาที่เหลือวันนี้", "จำกัดรายวัน", "ใช้วันนี้", "แอปที่ควบคุม", "ความปลอดภัยเว็บ", "ใช้งานอยู่", "ปกป้องแล้ว", "ปิด", "รีเซ็ตวันนี้", "เพิ่มแอป", "เลือกแอป", "ค้นหาแอป...", "จำกัด (นาที)", "บันทึก", "ยกเลิก", "ลบ", "เวลาละหมาดและอะซาน", "ล็อกเมื่ออิกอมะห์", "เล่นอะซานอัตโนมัติ", "ระยะเวลาละหมาด:", "นาที", "ทดสอบอะซาน", "หยุด", "ทดสอบล็อก", "ตัวกรองเว็บปลอดภัย", "เปิดตัวกรอง", "ปิดตัวกรอง", "สิทธิ์การใช้งาน", "รหัสผู้ปกครอง", "ยืนยันตัวตน", "ถึงเวลาละหมาดแล้ว", "ปิดเสียงอะซาน", "ปลดล็อก", "โทรศัพท์ถูกล็อก", "หมดเวลาแอป", "หน้าหลัก", "โทรฉุกเฉิน", "ฟัจร์", "ซุฮ์ริ", "อัศริ", "มัฆริบ", "อิชาอ์", "โหมดสอบ", "เมนูด่วน"),
-        "vi" to pack("Miqat Al-Muslim", "Đã khóa", "Đã mở", "Trang chủ", "Kinh Quran", "Dhikr", "Lịch trình", "Cầu nguyện", "Quản lý", "AI", "Ứng dụng", "Dữ liệu", "An toàn", "THỜI GIAN CÒN LẠI", "Giới hạn ngày", "Đã dùng hôm nay", "Ứng dụng quản lý", "An toàn Web", "Hoạt động", "ĐƯỢC BẢO VỆ", "TẮT", "Đặt lại hôm nay", "Thêm ứng dụng", "Chọn ứng dụng", "Tìm ứng dụng...", "Giới hạn (phút)", "Lưu", "Hủy", "Xóa", "Giờ Cầu Nguyện", "Khóa khi Iqama", "Tự động Adhan", "Thời lượng:", "phút", "Thử Adhan", "Dừng", "Thử khóa", "Lọc Web An Toàn", "Bật bộ lọc", "Tắt bộ lọc", "Quyền hạn", "Mã PIN phụ huynh", "Xác thực", "ĐẾN GIỜ CẦU NGUYỆN", "Tắt tiếng Adhan", "Mở khóa", "Điện thoại đã khóa", "Hết giờ dùng", "Trang chủ", "Gọi khẩn cấp", "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Chế độ Thi", "Truy cập nhanh"),
-        "tl" to pack("Miqat Al-Muslim", "Naka-lock", "Bukas", "Home", "Quran", "Dhikr", "Gawain", "Dasal", "Pamahala", "AI", "Apps", "Data", "Kaligtasan", "NATITIRANG ORAS", "Limitasyon", "Nagamit Ngayon", "Binabantayang App", "Web Safety", "Aktibo", "PROTEKTADO", "NAKA-OFF", "I-reset Ngayon", "Magdagdag ng App", "Pumili ng App", "Maghanap...", "Limit (min)", "I-save", "Kanselahin", "Alisin", "Oras ng Dasal", "I-lock sa Iqama", "Auto Adhan", "Tagal ng Dasal:", "min", "Subukan ang Adhan", "Ihinto", "Subukan ang Lock", "Ligtas na Web Filter", "Buksan ang Filter", "Isara", "Mga Pahintulot", "PIN ng Magulang", "Pagpapatunay", "ORAS NA NG DASAL", "I-mute ang Adhan", "I-unlock", "Naka-lock ang Telepono", "Tapos na ang Oras", "Home", "Emergency Calls", "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Exam Mode", "Mabilisang Menu"),
-        "bs" to pack("Miqat Al-Muslim", "Zaključ.", "Otvoreno", "Početna", "Kur'an", "Zikr", "Zadaci", "Namaz", "Upravlj.", "AI", "Aplik.", "Podaci", "Sigurnost", "PREOSTALO VRIJEME", "Dnevni limit", "Korišteno danas", "Nadzirane aplikacije", "Web sigurnost", "Aktivno", "ZAŠTIĆENO", "ISKLJ.", "Resetuj danas", "Dodaj aplikaciju", "Odaberi aplikaciju", "Pretraži...", "Limit (min)", "Sačuvaj", "Otkaži", "Ukloni", "Namaska Vremena", "Zaključaj na ikamet", "Automatski ezan", "Trajanje namaza:", "min", "Testiraj ezan", "Zaustavi", "Test zaključ.", "Sigurni Web Filter", "Uključi filter", "Isključi", "Dozvole", "Roditeljski PIN", "Potvrda", "VRIJEME JE ZA NAMAZ", "Utišaj ezan", "Otključaj", "Telefon zaključan", "Vrijeme isteklo", "Početna", "Hitni pozivi", "Sabah", "Podne", "Ikindija", "Akšam", "Jacija", "Ispitni režim", "Brzi pristup"),
-        "sq" to pack("Miqat Al-Muslim", "Kyçur", "Hapur", "Kreu", "Kurani", "Dhikri", "Detyrat", "Namazi", "Menaxho", "AI", "Aplik.", "Të dhëna", "Siguria", "KOHA E MBETUR", "Limiti ditor", "Përdorur sot", "Aplik. e monitoruara", "Siguria Web", "Aktiv", "I MBROJTUR", "FIKUR", "Rivendos sot", "Shto aplikacion", "Zgjidh aplikacion", "Kërko...", "Limiti (min)", "Ruaj", "Anulo", "Hiq", "Kohët e Namazit", "Kyç në Ikamet", "Ezan automatik", "Kohëzgjatja:", "min", "Testo Ezanin", "Ndalo", "Testo kyçjen", "Filtri i Sigurt Web", "Aktivizo filtrin", "Çaktivizo", "Lejet", "PIN i Prindit", "Verifikimi", "ËSHTË KOHA E NAMAZIT", "Hesht Ezanin", "Zhblloko", "Telefoni i kyçur", "Koha mbaroi", "Kreu", "Thirrje emergjente", "Sabahu", "Dreka", "Ikindia", "Akshami", "Jacia", "Modaliteti i Provimit", "Qasje e shpejtë")
+        "fr" to pack(
+            "Miqat Al-Muslim", "Verrouillé", "Ouvert", "Accueil", "Coran", "Adhkar", "Tâches", "Prière", "Gérer", "IA", "Apps", "Données", "Sécurité",
+            "TEMPS RESTANT", "Limite quotidienne", "Utilisé aujourd'hui", "Apps surveillées", "Sécurité Web", "Actif", "PROTÉGÉ", "ARRÊT",
+            "Réinitialiser et déverrouiller", "Ajouter un jeu / une app", "Choisir une app", "Rechercher des apps...", "Limite quotidienne (min)", "Enregistrer", "Annuler", "Supprimer",
+            "Horaires de Prière et Adhan", "Verrouiller à l'Iqama", "Adhan automatique", "Durée de prière :", "min", "Tester l'Adhan", "Arrêter", "Tester l'écran de prière",
+            "Sécurité Web — Bloquer les sites dangereux", "Redirige le DNS via Cloudflare Family et CleanBrowsing sans root.", "Activer le filtre Web", "Désactiver le filtre",
+            "Autorisations et Anti-Désinstallation", "Accorder l'accès à l'utilisation", "Autoriser l'affichage par-dessus", "Activer l'administrateur",
+            "Code Parental et Désinstallation", "Nouveau code PIN (min 4 car.)", "Mettre à jour le PIN", "Autoriser la désinstallation",
+            "Vérification Parentale", "Entrez le code parental (défaut 1234) :", "Code parental incorrect !",
+            "C'EST L'HEURE DE LA PRIÈRE", "« La prière demeure, pour les croyants, une prescription, à des temps déterminés. » (4:103)",
+            "Couper l'Adhan", "Déverrouiller (Parent)", "Téléphone verrouillé", "Temps d'application écoulé", "Retour à l'accueil", "Appels d'urgence uniquement",
+            "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Mode Examen", "Accès rapide"
+        ),
+        "tr" to pack(
+            "Miqat Al-Muslim", "Kilitli", "Açık", "Ana", "Kur'an", "Zikir", "Görev", "Namaz", "Yönet", "YZ", "Uyg.", "Veri", "Güvenlik",
+            "KALAN SÜRE", "Günlük Telefon Limiti", "Bugün Kullanılan", "İzlenen Uygulamalar", "Web Güvenliği", "Aktif", "KORUMALI", "KAPALI",
+            "Bugünü Sıfırla ve Kilidi Aç", "Oyun / Uygulama Ekle", "Uygulama Seç", "Uygulama ara...", "Günlük Limit (dk)", "Kaydet", "İptal", "Sil",
+            "Namaz Vakitleri ve Ezan", "Kamette Ekranı Kilitle", "Otomatik Ezan Oku", "Namaz Süresi:", "dk", "Ezanı Test Et", "Durdur", "Namaz Kilidini Test Et",
+            "Web Güvenliği — Zararlı Siteleri Engelle", "Root olmadan Cloudflare Family ve CleanBrowsing DNS ile güvenli internet sağlar.", "Web Filtresini Aç", "Filtreyi Kapat",
+            "İzinler ve Kaldırma Koruması", "Kullanım Erişimi Ver", "Diğer Uygulamalar Üzerinde Göster", "Cihaz Yöneticisini Etkinleştir",
+            "Ebeveyn PIN ve Kaldırma", "Yeni Ebeveyn PIN (en az 4)", "PIN Kodunu Güncelle", "Kaldırmaya İzin Ver",
+            "Ebeveyn Doğrulama", "Ebeveyn PIN kodunu girin (varsayılan 1234):", "Hatalı Ebeveyn PIN kodu!",
+            "NAMAZ VAKTİ GELDİ", "«Şüphesiz namaz, müminlere vakitli olarak farz kılınmıştır.» (4:103)",
+            "Ezanı Sustur", "Ebeveyn Kilidini Aç", "Telefon Kilitli", "Uygulama Süresi Doldu", "Ana Sayfaya Dön", "Sadece Acil Aramalar",
+            "İmsak", "Öğle", "İkindi", "Akşam", "Yatsı", "Sınav Modu", "Hızlı Erişim"
+        ),
+        "id" to pack(
+            "Miqat Al-Muslim", "Terkunci", "Terbuka", "Beranda", "Al-Quran", "Dzikir", "Jadwal", "Sholat", "Kelola", "AI", "Aplikasi", "Data", "Keamanan",
+            "SISA WAKTU HARI INI", "Batas Harian Ponsel", "Dipakai Hari Ini", "Aplikasi Dipantau", "Keamanan Web", "Aktif", "TERLINDUNGI", "MATI",
+            "Reset & Buka Kunci Hari Ini", "Pilih Game / Aplikasi", "Pilih Aplikasi", "Cari aplikasi...", "Batas Harian (menit)", "Simpan", "Batal", "Hapus",
+            "Waktu Sholat & Adzan", "Kunci Layar saat Iqamah", "Putar Adzan Otomatis", "Durasi Sholat:", "mnt", "Tes Adzan", "Stop", "Tes Layar Kunci Sholat",
+            "Keamanan Web — Blokir Situs Berbahaya", "Mengarahkan DNS lewat Cloudflare Family & CleanBrowsing tanpa root.", "Aktifkan Filter Web Aman", "Matikan Filter Web",
+            "Izin & Anti-Hapus Aplikasi", "Berikan Akses Penggunaan", "Izinkan Tampil di Atas Aplikasi", "Aktifkan Admin Perangkat",
+            "PIN Orang Tua & Hapus", "PIN Baru (min 4 karakter)", "Perbarui PIN Orang Tua", "Izinkan Hapus Aplikasi",
+            "Verifikasi Orang Tua", "Masukkan PIN Orang Tua (bawaan 1234):", "PIN Orang Tua salah!",
+            "WAKTUNYA SHOLAT", "«Sesungguhnya sholat itu adalah kewajiban yang ditentukan waktunya atas orang-orang yang beriman.» (4:103)",
+            "Bisukan Adzan", "Buka Kunci Orang Tua", "Ponsel Terkunci", "Waktu Aplikasi Habis", "Kembali ke Beranda", "Panggilan Darurat Saja",
+            "Subuh", "Dzuhur", "Ashar", "Maghrib", "Isya", "Mode Ujian", "Akses Cepat"
+        ),
+        "ur" to pack(
+            "ميقات المسلم", "مقفل", "کھلا", "ہوم", "قرآن", "اذکار", "شیڈول", "نماز", "انتظام", "AI", "ایپس", "ڈیٹا", "حفاظت",
+            "آج باقی وقت", "فون کی روزانہ حد", "آج کا استعمال", "زیر نگرانی ایپس", "ویب تحفظ", "فعال", "محفوظ", "بند",
+            "آج کا کاؤنٹر ری سیٹ اور ان لاک", "فون سے گیم یا ایپ منتخب کریں", "ایپ منتخب کریں", "ایپس تلاش کریں...", "روزانہ حد (منٹ)", "محفوظ کریں", "منسوخ", "حذف کریں",
+            "اوقاتِ نماز اور اذان", "اقامت پر خودکار اسکرین لاک", "خودکار اذان چلائیں", "نماز کا وقفہ:", "منٹ", "اذان چیک کریں", "روکیں", "نماز لاک اسکرین ٹیسٹ",
+            "ویب تحفظ — خطرناک سائٹس بلاک کریں", "بغیر روٹ کے Cloudflare Family اور CleanBrowsing کے ذریعے محفوظ انٹرنیٹ فراہم کرتا ہے۔", "ویب فلٹر فعال کریں", "فلٹر بند کریں",
+            "اجازت نامے اور حذف سے تحفظ", "استعمال کی اجازت دیں", "ایپس کے اوپر دکھانے کی اجازت", "ڈیوائس ایڈمن فعال کریں",
+            "والدین کا پن اور ان انسٹال", "نیا پن کوڈ (کم از کم 4)", "والدین کا پن اپ ڈیٹ کریں", "ایپ حذف کرنے کی اجازت دیں",
+            "والدین کی تصدیق", "والدین کا پن درج کریں (ڈیفالٹ 1234):", "والدین کا پن غلط ہے!",
+            "نماز کا وقت ہو گیا ہے", "«بے شک نماز مومنوں پر مقررہ وقت پر فرض ہے۔» (4:103)",
+            "اذان خاموش کریں", "والدین کا لاک کھولیں", "فون لاک ہے", "ایپ کا وقت ختم ہو گیا", "ہوم اسکرین پر جائیں", "صرف ہنگامی کالز",
+            "فجر", "ظہر", "عصر", "مغرب", "عشاء", "امتحان موڈ", "فوری رسائی"
+        ),
+        "ms" to pack(
+            "Miqat Al-Muslim", "Dikunci", "Dibuka", "Utama", "Al-Quran", "Zikir", "Jadual", "Solat", "Urus", "AI", "Aplikasi", "Data", "Keselamatan",
+            "MASA TINGGAL HARI INI", "Had Harian Telefon", "Digunakan Hari Ini", "Aplikasi Dipantau", "Keselamatan Web", "Aktif", "DILINDUNGI", "MATI",
+            "Set Semula & Buka Kunci", "Pilih Permainan / Aplikasi", "Pilih Aplikasi", "Cari aplikasi...", "Had Harian (minit)", "Simpan", "Batal", "Buang",
+            "Waktu Solat & Azan", "Kunci Skrin ketika Iqamat", "Main Azan Automatik", "Tempoh Solat:", "min", "Uji Azan", "Henti", "Uji Skrin Kunci Solat",
+            "Keselamatan Web — Sekat Laman Berbahaya", "Menghalakan DNS melalui Cloudflare Family & CleanBrowsing tanpa root.", "Aktifkan Penapis Web", "Matikan Penapis Web",
+            "Kebenaran & Anti-Nyahpasang", "Berikan Akses Penggunaan", "Benarkan Papar di Atas Aplikasi", "Aktifkan Pentadbir Peranti",
+            "PIN Ibu Bapa & Nyahpasang", "PIN Baharu (min 4 aksara)", "Kemas Kini PIN Ibu Bapa", "Benarkan Nyahpasang",
+            "Pengesahan Ibu Bapa", "Masukkan PIN Ibu Bapa (lalai 1234):", "PIN Ibu Bapa tidak tepat!",
+            "TIBA WAKTU SOLAT", "«Sesungguhnya solat itu adalah kewajipan yang ditentukan waktunya atas orang yang beriman.» (4:103)",
+            "Senyapkan Azan", "Buka Kunci Ibu Bapa", "Telefon Dikunci", "Masa Aplikasi Tamat", "Kembali ke Utama", "Panggilan Kecemasan Sahaja",
+            "Subuh", "Zohor", "Asar", "Maghrib", "Isyak", "Mod Peperiksaan", "Akses Pantas"
+        ),
+        "bn" to pack(
+            "মিকাত আল-মুসলিম", "লক করা", "খোলা", "হোম", "কুরআন", "যিকির", "কাজ", "নামাজ", "পরিচালনা", "AI", "অ্যাপস", "ডেটা", "নিরাপত্তা",
+            "আজকের বাকি সময়", "দৈনিক ফোন সীমা", "আজ ব্যবহৃত", "নিয়ন্ত্রিত অ্যাপস", "ওয়েব সুরক্ষা", "সক্রিয়", "সুরক্ষিত", "বন্ধ",
+            "আজকের কাউন্টার রিসেট ও আনলক", "গেম / অ্যাপ নির্বাচন করুন", "অ্যাপ বেছে নিন", "অ্যাপ খুঁজুন...", "দৈনিক সীমা (মিনিট)", "সংরক্ষণ", "বাতিল", "মুছুন",
+            "নামাজের সময়সূচী ও আযান", "ইকামতে স্বয়ংক্রিয় লক", "স্বয়ংক্রিয় আযান", "নামাজের বিরতি:", "মিনিট", "আযান পরীক্ষা", "থামান", "নামাজ লক পরীক্ষা",
+            "ওয়েব সুরক্ষা — ক্ষতিকর সাইট ব্লক", "রুট ছাড়াই Cloudflare Family ও CleanBrowsing DNS দিয়ে নিরাপদ ইন্টারনেট।", "ওয়েব ফিল্টার চালু করুন", "ফিল্টার বন্ধ করুন",
+            "অনুমতি ও আনইনস্টল সুরক্ষা", "ব্যবহারের অনুমতি দিন", "অন্যান্য অ্যাপের উপরে দেখান", "ডিভাইস অ্যাডমিন চালু করুন",
+            "অভিভাবক পিন ও আনইনস্টল", "নতুন পিন (কমপক্ষে ৪ অক্ষর)", "অভিভাবক পিন আপডেট", "আনইনস্টলের অনুমতি দিন",
+            "অভিভাবক যাচাইকরণ", "অভিভাবক পিন লিখুন (ডিফল্ট 1234):", "ভুল অভিভাবক পিন!",
+            "নামাজের সময় হয়েছে", "«নিশ্চয়ই নামাজ মুমিনদের উপর নির্ধারিত সময়ে ফরয করা হয়েছে।» (4:103)",
+            "আযান নীরব করুন", "অভিভাবক আনলক", "ফোন লক করা", "অ্যাপের সময় শেষ", "হোমে ফিরে যান", "শুধুমাত্র জরুরি কল",
+            "ফজর", "যোহর", "আসর", "মাগরিব", "এশা", "পরীক্ষা মোড", "দ্রুত অ্যাক্সেস"
+        ),
+        "fa" to pack(
+            "ميقات المسلم", "قفل شده", "باز", "خانه", "قرآن", "اذکار", "برنامه", "نماز", "مدیریت", "هوش", "برنامه‌ها", "اینترنت", "امنیت",
+            "زمان باقی‌مانده امروز", "محدودیت روزانه گوشی", "مصرف امروز", "برنامه‌های کنترل‌شده", "امنیت وب", "فعال", "محافظت‌شده", "خاموش",
+            "بازنشانی امروز و باز کردن قفل", "انتخاب بازی یا برنامه", "انتخاب برنامه", "جستجوی برنامه‌ها...", "محدودیت روزانه (دقیقه)", "ذخیره", "لغو", "حذف",
+            "اوقات شرعی و اذان", "قفل خودکار هنگام اقامه", "پخش خودکار اذان", "مدت نماز:", "دقیقه", "تست اذان", "توقف", "تست قفل نماز",
+            "امنیت وب — مسدودسازی سایت‌های خطرناک", "هدایت DNS از طریق Cloudflare Family و CleanBrowsing بدون نیاز به روت.", "فعال‌سازی فیلتر وب", "غیرفعال‌سازی فیلتر",
+            "دسترسی‌ها و جلوگیری از حذف", "دسترسی به میزان استفاده", "نمایش روی سایر برنامه‌ها", "فعال‌سازی مدیر دستگاه",
+            "رمز والدین و حذف برنامه", "رمز جدید والدین (حداقل ۴ کاراکتر)", "به‌روزرسانی رمز والدین", "اجازه حذف برنامه",
+            "تأیید هویت والدین", "رمز والدین را وارد کنید (پیش‌فرض 1234):", "رمز والدین نادرست است!",
+            "وقت نماز فرا رسید", "«همانا نماز بر مؤمنان در اوقات معین مقرر شده است.» (4:103)",
+            "قطع صدای اذان", "باز کردن قفل والدین", "گوشی قفل است", "زمان برنامه به پایان رسید", "بازگشت به خانه", "فقط تماس اضطراری",
+            "صبح", "ظهر", "عصر", "مغرب", "عشاء", "حالت امتحان", "دسترسی سریع"
+        ),
+        "es" to pack(
+            "Miqat Al-Muslim", "Bloqueado", "Abierto", "Inicio", "Corán", "Adhkar", "Tareas", "Oración", "Gestión", "IA", "Apps", "Datos", "Seguridad",
+            "TIEMPO RESTANTE HOY", "Límite diario", "Usado hoy", "Apps vigiladas", "Seguridad Web", "Activo", "PROTEGIDO", "APAGADO",
+            "Reiniciar hoy y desbloquear", "Elegir juego / app", "Seleccionar app", "Buscar apps...", "Límite diario (min)", "Guardar", "Cancelar", "Eliminar",
+            "Horarios de Oración y Adhan", "Bloquear en el Iqama", "Adhan automático", "Duración de oración:", "min", "Probar Adhan", "Detener", "Probar pantalla de bloqueo",
+            "Seguridad Web — Bloquear sitios peligrosos", "Dirige el DNS por Cloudflare Family y CleanBrowsing sin root.", "Activar filtro web", "Desactivar filtro",
+            "Permisos y Protección", "Conceder acceso de uso", "Mostrar sobre otras apps", "Activar administrador",
+            "PIN Parental y Desinstalación", "Nuevo PIN (mín. 4 car.)", "Actualizar PIN parental", "Permitir desinstalar",
+            "Autenticación Parental", "Ingresa el PIN parental (defecto 1234):", "¡PIN parental incorrecto!",
+            "ES HORA DE LA ORACIÓN", "«En verdad, la oración ha sido prescrita a los creyentes en horarios determinados.» (4:103)",
+            "Silenciar Adhan", "Desbloqueo parental", "Teléfono bloqueado", "Tiempo agotado", "Volver al inicio", "Solo llamadas de emergencia",
+            "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Modo Examen", "Acceso rápido"
+        ),
+        "de" to pack(
+            "Miqat Al-Muslim", "Gesperrt", "Offen", "Start", "Koran", "Dhikr", "Plan", "Gebet", "Verw.", "KI", "Apps", "Daten", "Schutz",
+            "RESTZEIT HEUTE", "Tageslimit", "Heute genutzt", "Überwachte Apps", "Webschutz", "Aktiv", "GESCHÜTZT", "AUS",
+            "Heute zurücksetzen & entsperren", "Spiel / App auswählen", "App auswählen", "Apps suchen...", "Tageslimit (Min.)", "Speichern", "Abbrechen", "Entfernen",
+            "Gebetszeiten & Adhan", "Bei Iqama automatisch sperren", "Adhan automatisch abspielen", "Gebetspause:", "Min.", "Adhan testen", "Stopp", "Gebetssperre testen",
+            "Webschutz — Gefährliche Seiten blockieren", "Leitet DNS über Cloudflare Family & CleanBrowsing ohne Root.", "Webfilter aktivieren", "Webfilter deaktivieren",
+            "Berechtigungen & Schutz", "Nutzungszugriff gewähren", "Über anderen Apps anzeigen", "Geräteadmin aktivieren",
+            "Eltern-PIN & Deinstallation", "Neue Eltern-PIN (min. 4 Zeichen)", "Eltern-PIN aktualisieren", "Deinstallation erlauben",
+            "Eltern-Bestätigung", "Eltern-PIN eingeben (Standard 1234):", "Falsche Eltern-PIN!",
+            "ES IST ZEIT FÜR DAS GEBET", "„Das Gebet ist den Gläubigen zu festgelegten Zeiten vorgeschrieben.“ (4:103)",
+            "Adhan stummschalten", "Eltern-Entsperrung", "Telefon gesperrt", "App-Zeit abgelaufen", "Zur Startseite", "Nur Notrufe",
+            "Fadschr", "Dhuhr", "Asr", "Maghrib", "Ischa", "Prüfungsmodus", "Schnellzugriff"
+        ),
+        "ru" to pack(
+            "Микат Аль-Муслим", "Заблокир.", "Открыто", "Главная", "Коран", "Зикры", "Задачи", "Намаз", "Управл.", "ИИ", "Прил.", "Трафик", "Защита",
+            "ОСТАЛОСЬ СЕГОДНЯ", "Дневной лимит", "Использовано", "Контроль прил.", "Веб-защита", "Активно", "ЗАЩИЩЕНО", "ВЫКЛ",
+            "Сбросить сегодня и разблокировать", "Выбрать игру / приложение", "Выбрать приложение", "Поиск приложений...", "Дневной лимит (мин)", "Сохранить", "Отмена", "Удалить",
+            "Время Намаза и Азан", "Блокировка при Икамате", "Автоматический Азан", "Время намаза:", "мин", "Тест Азана", "Стоп", "Тест экрана намаза",
+            "Веб-защита — Блокировка опасных сайтов", "Направляет DNS через Cloudflare Family и CleanBrowsing без root.", "Включить веб-фильтр", "Отключить фильтр",
+            "Разрешения и защита от удаления", "Доступ к статистике", "Поверх других окон", "Включить администратора",
+            "ПИН родителей и удаление", "Новый ПИН (мин. 4 симв.)", "Обновить ПИН родителей", "Разрешить удаление",
+            "Проверка родителей", "Введите ПИН родителей (по умолч. 1234):", "Неверный ПИН родителей!",
+            "НАСТУПИЛО ВРЕМЯ НАМАЗА", "«Воистину, намаз предписан верующим в определённое время.» (4:103)",
+            "Выключить звук Азана", "Разблокировка родителей", "Телефон заблокирован", "Время приложения истекло", "На главную", "Только экстренные вызовы",
+            "Фаджр", "Зухр", "Аср", "Магриб", "Иша", "Режим экзамена", "Быстрый доступ"
+        ),
+        "hi" to pack(
+            "मिकात अल-मुस्लिम", "लॉक", "अनलॉक", "होम", "कुरान", "ज़िक्र", "कार्य", "नमाज़", "प्रबंधन", "AI", "ऐप्स", "डेटा", "सुरक्षा",
+            "आज बचा समय", "दैनिक फ़ोन सीमा", "आज उपयोग", "निगरानी ऐप्स", "वेब सुरक्षा", "सक्रिय", "सुरक्षित", "बंद",
+            "आज का काउंटर रीसेट व अनलॉक", "गेम / ऐप चुनें", "ऐप चुनें", "ऐप्स खोजें...", "दैनिक सीमा (मिनट)", "सहेजें", "रद्द करें", "हटाएं",
+            "नमाज़ का समय व अज़ान", "इकामा पर ऑटो लॉक", "ऑटो अज़ान चलाएं", "नमाज़ अवधि:", "मिनट", "अज़ान जांचें", "रोकें", "नमाज़ लॉक जांचें",
+            "वेब सुरक्षा — खतरनाक साइटें ब्लॉक करें", "बिना रूट के Cloudflare Family और CleanBrowsing DNS से सुरक्षित इंटरनेट।", "वेब फ़िल्टर चालू करें", "फ़िल्टर बंद करें",
+            "अनुमतियाँ व अनइंस्टॉल सुरक्षा", "उपयोग अनुमति दें", "अन्य ऐप्स के ऊपर दिखाएं", "डिवाइस एडमिन सक्रिय करें",
+            "अभिभावक पिन व अनइंस्टॉल", "नया पिन (कम से कम 4)", "अभिभावक पिन अपडेट करें", "अनइंस्टॉल की अनुमति दें",
+            "अभिभावक सत्यापन", "अभिभावक पिन दर्ज करें (डिफ़ॉल्ट 1234):", "गलत अभिभावक पिन!",
+            "नमाज़ का समय हो गया है", "«बेशक नमाज़ मोमिनों पर तय समय पर फ़र्ज़ की गई है।» (4:103)",
+            "अज़ान बंद करें", "अभिभावक अनलॉक", "फ़ोन लॉक है", "ऐप का समय समाप्त", "होम पर जाएं", "केवल आपातकालीन कॉल",
+            "फ़ज्र", "ज़ुहर", "अस्र", "मग़रिब", "ईशा", "परीक्षा मोड", "त्वरित पहुँच"
+        ),
+        "zh" to pack(
+            "穆斯林礼拜时刻", "已锁定", "已解锁", "首页", "古兰经", "赞念", "计划", "礼拜", "管理", "AI", "应用", "流量", "安全",
+            "今日剩余时间", "每日手机限额", "今日已用", "受控应用", "网络安全", "已启用", "受保护", "关闭",
+            "重置今日计时并解锁", "选择游戏或应用", "选择应用", "搜索已安装应用...", "每日限额（分钟）", "保存", "取消", "移除",
+            "礼拜时间与宣礼", "宣礼时自动锁屏", "自动播放宣礼", "礼拜时长：", "分钟", "测试宣礼", "停止", "测试礼拜锁屏",
+            "网络安全 — 拦截不良网站", "无需 Root，通过 Cloudflare Family 和 CleanBrowsing 安全 DNS 保护。", "开启安全网页过滤", "关闭网页过滤",
+            "权限与防卸载保护", "授予使用情况访问权限", "授予悬浮窗显示权限", "激活设备管理器",
+            "家长密码与卸载", "新家长密码（至少4位）", "更新家长密码", "允许卸载应用",
+            "家长身份验证", "请输入家长密码（默认 1234）：", "家长密码错误！",
+            "礼拜时间到了", "“礼拜对于信士，确是定时的义务。”（4:103）",
+            "静音宣礼", "家长解锁", "手机已锁定", "应用时间已到", "返回首页", "仅限紧急呼叫",
+            "晨礼", "晌礼", "晡礼", "昏礼", "宵礼", "考试模式", "快捷导航"
+        )
     )
 }

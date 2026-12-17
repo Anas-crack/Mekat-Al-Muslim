@@ -1,5 +1,7 @@
 package com.muslimtimekeeper.app.service
 
+import com.muslimtimekeeper.app.core.Strings
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -360,7 +362,7 @@ class GuardianService : Service() {
         val elapsed = (now - win.prevMillis).coerceIn(0L, totalSpan)
         val progress = ((elapsed * 1000L) / totalSpan).toInt().coerceIn(0, 1000)
 
-        val countdownLine = if (ar) "${win.nextName} بعد $hms" else "${win.nextName} in $hms"
+        val countdownLine = Strings.tr(store.lang, "${win.nextName} بعد $hms", "${win.nextName} in $hms")
 
         val rv = RemoteViews(packageName, R.layout.notif_prayer_live).apply {
             setImageViewResource(R.id.notif_app_logo, R.drawable.notif_app_logo_small)
@@ -630,9 +632,9 @@ class GuardianService : Service() {
         val nxtP = PrayerCalculator.getNextPrayer(store.latitude, store.longitude, store.timezoneOffset, ar)
         val secToPr = ((nxtP.second - System.currentTimeMillis()) / 1000L).toInt()
         if (secToPr in 181..300) {
-            sendPreAlert("pr5_${nxtP.first}", if (ar) "🕌 اقتربت صلاة ${nxtP.first} — متبقي 5 دقائق! استعد للوضوء والصلاة." else "🕌 ${nxtP.first} prayer is in 5 minutes!")
+            sendPreAlert("pr5_${nxtP.first}", Strings.tr(store.lang, "🕌 اقتربت صلاة ${nxtP.first} — متبقي 5 دقائق! استعد للوضوء والصلاة.", "🕌 ${nxtP.first} prayer is in 5 minutes!"))
         } else if (secToPr in 1..180) {
-            sendPreAlert("pr3_${nxtP.first}", if (ar) "🕌 اقتربت صلاة ${nxtP.first} — متبقي 3 دقائق فقط!" else "🕌 ${nxtP.first} prayer is in 3 minutes!")
+            sendPreAlert("pr3_${nxtP.first}", Strings.tr(store.lang, "🕌 اقتربت صلاة ${nxtP.first} — متبقي 3 دقائق فقط!", "🕌 ${nxtP.first} prayer is in 3 minutes!"))
         }
 
         // 2. Bedtime Sleep Adhkar Reminder (10 min & 5 min before user's bedtime) with Prophetic Evidence!
@@ -643,14 +645,12 @@ class GuardianService : Service() {
             if (diffBed in 6..10) {
                 sendPreAlert(
                     "sleep_adhkar_10",
-                    if (ar) "🌙 اقترب ميعاد النوم (بعد 10 دقائق)! لا تنسَ أذكار النوم لأنها تقي من الشيطان؛ قال النبي ﷺ: «إذا أويت إلى فراشك فاقرأ آية الكرسي؛ فإنه لن يزال عليك من الله حافظ ولا يقربك شيطان حتى تصبح» (رواه البخاري)."
-                    else "🌙 Bedtime is in 10 minutes! Don't forget Sleep Adhkar (Ayat al-Kursi & Al-Mu'awwidhat) for Allah's protection until morning (Sahih Bukhari)."
+                    Strings.tr(store.lang, "🌙 اقترب ميعاد النوم (بعد 10 دقائق)! لا تنسَ أذكار النوم لأنها تقي من الشيطان؛ قال النبي ﷺ: «إذا أويت إلى فراشك فاقرأ آية الكرسي؛ فإنه لن يزال عليك من الله حافظ ولا يقربك شيطان حتى تصبح» (رواه البخاري).", "🌙 Bedtime is in 10 minutes! Don't forget Sleep Adhkar (Ayat al-Kursi & Al-Mu'awwidhat) for Allah's protection until morning (Sahih Bukhari).")
                 )
             } else if (diffBed in 1..5) {
                 sendPreAlert(
                     "sleep_adhkar_5",
-                    if (ar) "🌙 متبقي 5 دقائق على ميعاد النوم! اقرأ آية الكرسي وآخر آيتين من البقرة والمعوذات؛ قال ﷺ: «من قرأ بالآيتين من آخر سورة البقرة في ليلة كفتاه» (متفق عليه)."
-                    else "🌙 5 minutes until bedtime! Recite Ayat al-Kursi and the last two verses of Al-Baqarah — they suffice you against all harm (Bukhari & Muslim)."
+                    Strings.tr(store.lang, "🌙 متبقي 5 دقائق على ميعاد النوم! اقرأ آية الكرسي وآخر آيتين من البقرة والمعوذات؛ قال ﷺ: «من قرأ بالآيتين من آخر سورة البقرة في ليلة كفتاه» (متفق عليه).", "🌙 5 minutes until bedtime! Recite Ayat al-Kursi and the last two verses of Al-Baqarah — they suffice you against all harm (Bukhari & Muslim).")
                 )
             }
         }
@@ -669,8 +669,7 @@ class GuardianService : Service() {
                 val tStr = PrayerCalculator.formatExactTime(calTmp.timeInMillis, ar)
                 sendPreAlert(
                     "sched_${item.id}_$leadMin",
-                    if (ar) "📅 تذكير بالدرس: متبقي $diff دقيقة على «${item.title}» (الساعة $tStr)!"
-                    else "📅 Lesson Reminder: '${item.title}' starts in $diff min ($tStr)!",
+                    Strings.tr(store.lang, "📅 تذكير بالدرس: متبقي $diff دقيقة على «${item.title}» (الساعة $tStr)!", "📅 Lesson Reminder: '${item.title}' starts in $diff min ($tStr)!"),
                     vibrate = true
                 )
             }

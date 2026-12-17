@@ -1,5 +1,7 @@
 package com.muslimtimekeeper.app.ui
 
+import com.muslimtimekeeper.app.core.Strings
+
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
@@ -204,11 +206,11 @@ object ParentVaultDialog {
         }
         brandCol.addView(emblemTv)
         brandCol.addView(TextView(context).apply {
-            text = if (ar) "ميقات المسلم" else "Miqat Al-Muslim"
+            text = Strings.tr(store.lang, "ميقات المسلم", "Miqat Al-Muslim")
             textSize = 24f; setTypeface(null, Typeface.BOLD); setTextColor(GOLD_LIGHT); gravity = Gravity.CENTER
         })
         brandCol.addView(TextView(context).apply {
-            text = if (ar) "✦ إدارة الأبناء والمتابعة ✦" else "✦ Parental Management ✦"
+            text = Strings.tr(store.lang, "✦ إدارة الأبناء والمتابعة ✦", "✦ Parental Management ✦")
             textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(IVORY); gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#40000000"))
@@ -229,11 +231,11 @@ object ParentVaultDialog {
         }
 
         formCol.addView(TextView(context).apply {
-            text = if (ar) "تسجيل دخول ولي الأمر" else "Parent Sign In"
+            text = Strings.tr(store.lang, "تسجيل دخول ولي الأمر", "Parent Sign In")
             textSize = 23f; setTypeface(null, Typeface.BOLD); setTextColor(INK_EMERALD); gravity = Gravity.CENTER
         })
         formCol.addView(TextView(context).apply {
-            text = if (ar) "تابع صلوات، أذكار، وحفظ أبنائك بكل يسر" else "Manage prayers, adhkar, and Quran progress easily"
+            text = Strings.tr(store.lang, "تابع صلوات، أذكار، وحفظ أبنائك بكل يسر", "Manage prayers, adhkar, and Quran progress easily")
             textSize = 13f; setTextColor(INK_MUTED); gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, dp(16))
         })
@@ -270,7 +272,7 @@ object ParentVaultDialog {
             text = "🔒"; textSize = 18f; setPadding(0, 0, dp(8), 0)
         })
         val pinInput = EditText(context).apply {
-            hint = if (ar) "رمز المرور السري (PIN)" else "Parental PIN"
+            hint = Strings.tr(store.lang, "رمز المرور السري (PIN)", "Parental PIN")
             setHintTextColor(Color.parseColor("#94A3B8"))
             setTextColor(INK_EMERALD)
             textSize = 16f; setTypeface(null, Typeface.BOLD)
@@ -330,7 +332,7 @@ object ParentVaultDialog {
 
         // Primary Pill Emerald Button ("دخول لإدارة الأبناء")
         val loginBtn = TextView(context).apply {
-            text = if (ar) "دخول لإدارة الأبناء" else "Enter Parental Dashboard"
+            text = Strings.tr(store.lang, "دخول لإدارة الأبناء", "Enter Parental Dashboard")
             textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
@@ -347,10 +349,10 @@ object ParentVaultDialog {
                 if (isUnlocking) return@setOnClickListener
                 val entered = pinInput.text.toString().trim()
                 if (store.verifyPin(entered)) {
-                    playEmeraldGateUnlock(if (ar) "✅ تم التحقق — جاري فتح لوحة الأبناء..." else "✅ Verified — Opening Dashboard...")
+                    playEmeraldGateUnlock(Strings.tr(store.lang, "✅ تم التحقق — جاري فتح لوحة الأبناء...", "✅ Verified — Opening Dashboard..."))
                 } else {
                     pinInput.text.clear()
-                    shakePinError(if (ar) "❌ رمز المرور غير صحيح، حاول مرة أخرى" else "❌ Wrong PIN, please try again")
+                    shakePinError(Strings.tr(store.lang, "❌ رمز المرور غير صحيح، حاول مرة أخرى", "❌ Wrong PIN, please try again"))
                 }
             }
         }
@@ -375,9 +377,9 @@ object ParentVaultDialog {
         })
         val voiceTv = TextView(context).apply {
             text = if (hasVoicePass) {
-                if (ar) "تسجيل الدخول بالكلمة الصوتية السرية" else "Unlock with Secret Voice Word"
+                Strings.tr(store.lang, "تسجيل الدخول بالكلمة الصوتية السرية", "Unlock with Secret Voice Word")
             } else {
-                if (ar) "إعداد كلمة صوتية سرية للدخول بالميكروفون" else "Set Secret Voice Passphrase"
+                Strings.tr(store.lang, "إعداد كلمة صوتية سرية للدخول بالميكروفون", "Set Secret Voice Passphrase")
             }
             textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(INK_EMERALD)
         }
@@ -385,44 +387,44 @@ object ParentVaultDialog {
 
         fun triggerVoiceUnlock() {
             if (onVoiceRequest == null) {
-                Toast.makeText(context, if (ar) "⚠️ ميزة الصوت غير متاحة حالياً" else "⚠️ Voice unavailable", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, Strings.tr(store.lang, "⚠️ ميزة الصوت غير متاحة حالياً", "⚠️ Voice unavailable"), Toast.LENGTH_SHORT).show()
                 return
             }
             val savedNorm = normalizeSpeechWord(store.parentVoicePassphrase)
             if (savedNorm.isBlank()) {
                 // First-time setup: verify PIN first or let parent record secret word
-                showStatus(if (ar) "🎙️ انطق كلمتك السرية بوضوح الآن لحفظها..." else "🎙️ Speak your secret word clearly to save it...", "#0B4635")
+                showStatus(Strings.tr(store.lang, "🎙️ انطق كلمتك السرية بوضوح الآن لحفظها...", "🎙️ Speak your secret word clearly to save it..."), "#0B4635")
                 onVoiceRequest.invoke { spoken ->
                     val norm = normalizeSpeechWord(spoken)
                     if (norm.length < 2) {
-                        showStatus(if (ar) "⚠️ الكلمة غير واضحة — يرجى التسجيل مرة أخرى" else "⚠️ Unclear word — please try again", "#DC2626")
+                        showStatus(Strings.tr(store.lang, "⚠️ الكلمة غير واضحة — يرجى التسجيل مرة أخرى", "⚠️ Unclear word — please try again"), "#DC2626")
                     } else {
                         AlertDialog.Builder(context)
-                            .setTitle(if (ar) "🎙️ تأكيد الكلمة الصوتية السرية" else "🎙️ Confirm Voice Passphrase")
-                            .setMessage(if (ar) "هل تريد حفظ «$spoken» ككلمة سرية صوتية؟\nلن تفتح اللوحة إلا إذا نُطقت نفس هذه الكلمة بالضبط." else "Save \"$spoken\" as your exact secret voice word?")
-                            .setPositiveButton(if (ar) "حفظ وتفعيل" else "Save") { _, _ ->
+                            .setTitle(Strings.tr(store.lang, "🎙️ تأكيد الكلمة الصوتية السرية", "🎙️ Confirm Voice Passphrase"))
+                            .setMessage(Strings.tr(store.lang, "هل تريد حفظ «$spoken» ككلمة سرية صوتية؟\nلن تفتح اللوحة إلا إذا نُطقت نفس هذه الكلمة بالضبط.", "Save \"$spoken\" as your exact secret voice word?"))
+                            .setPositiveButton(Strings.tr(store.lang, "حفظ وتفعيل", "Save")) { _, _ ->
                                 store.parentVoicePassphrase = norm
-                                voiceTv.text = if (ar) "تسجيل الدخول بالكلمة الصوتية السرية" else "Unlock with Secret Voice Word"
-                                showStatus(if (ar) "✅ تم حفظ الكلمة الصوتية السرية بنجاح!" else "✅ Voice passphrase saved!", "#059669")
+                                voiceTv.text = Strings.tr(store.lang, "تسجيل الدخول بالكلمة الصوتية السرية", "Unlock with Secret Voice Word")
+                                showStatus(Strings.tr(store.lang, "✅ تم حفظ الكلمة الصوتية السرية بنجاح!", "✅ Voice passphrase saved!"), "#059669")
                             }
-                            .setNegativeButton(if (ar) "إعادة التسجيل" else "Retry") { _, _ -> triggerVoiceUnlock() }
+                            .setNegativeButton(Strings.tr(store.lang, "إعادة التسجيل", "Retry")) { _, _ -> triggerVoiceUnlock() }
                             .show()
                     }
                 }
             } else {
                 // Strict Exact Match verification!
-                showStatus(if (ar) "🎙️ انطق الكلمة السرية بالضبط الآن..." else "🎙️ Speak your exact secret word now...", "#0B4635")
+                showStatus(Strings.tr(store.lang, "🎙️ انطق الكلمة السرية بالضبط الآن...", "🎙️ Speak your exact secret word now..."), "#0B4635")
                 onVoiceRequest.invoke { spoken ->
                     val norm = normalizeSpeechWord(spoken)
                     when {
                         norm.length < 2 -> {
-                            showStatus(if (ar) "⚠️ الكلمة غير واضحة — يرجى المحاولة مرة أخرى" else "⚠️ Unclear speech — please try again", "#DC2626")
+                            showStatus(Strings.tr(store.lang, "⚠️ الكلمة غير واضحة — يرجى المحاولة مرة أخرى", "⚠️ Unclear speech — please try again"), "#DC2626")
                         }
                         norm == savedNorm -> {
-                            playEmeraldGateUnlock(if (ar) "✅ تطابقت الكلمة الصوتية — جاري فتح اللوحة..." else "✅ Voice word matched — Opening...")
+                            playEmeraldGateUnlock(Strings.tr(store.lang, "✅ تطابقت الكلمة الصوتية — جاري فتح اللوحة...", "✅ Voice word matched — Opening..."))
                         }
                         else -> {
-                            shakePinError(if (ar) "❌ الكلمة «$spoken» غير مطابقة للكلمة السرية!" else "❌ \"$spoken\" does not match your secret word!")
+                            shakePinError(Strings.tr(store.lang, "❌ الكلمة «$spoken» غير مطابقة للكلمة السرية!", "❌ \"$spoken\" does not match your secret word!"))
                         }
                     }
                 }
@@ -434,15 +436,15 @@ object ParentVaultDialog {
         // Small option to change/reset Voice Passphrase (only after PIN confirmation)
         if (hasVoicePass) {
             formCol.addView(TextView(context).apply {
-                text = if (ar) "تغيير الكلمة الصوتية السرية (يتطلب رمز PIN)" else "Change voice passphrase (requires PIN)"
+                text = Strings.tr(store.lang, "تغيير الكلمة الصوتية السرية (يتطلب رمز PIN)", "Change voice passphrase (requires PIN)")
                 textSize = 11.5f; setTextColor(INK_MUTED); gravity = Gravity.CENTER; setPadding(dp(8), dp(2), dp(8), dp(10))
                 setOnClickListener {
                     if (store.verifyPin(pinInput.text.toString().trim())) {
                         store.parentVoicePassphrase = ""
-                        voiceTv.text = if (ar) "إعداد كلمة صوتية سرية للدخول بالميكروفون" else "Set Secret Voice Passphrase"
-                        showStatus(if (ar) "اضغط على زر الميكروفون لتسجيل كلمة جديدة" else "Tap the mic button to record a new word", "#0B4635")
+                        voiceTv.text = Strings.tr(store.lang, "إعداد كلمة صوتية سرية للدخول بالميكروفون", "Set Secret Voice Passphrase")
+                        showStatus(Strings.tr(store.lang, "اضغط على زر الميكروفون لتسجيل كلمة جديدة", "Tap the mic button to record a new word"), "#0B4635")
                     } else {
-                        shakePinError(if (ar) "اكتب رمز PIN الصحيح أولاً لتغيير الكلمة الصوتية" else "Enter valid PIN first to reset voice word")
+                        shakePinError(Strings.tr(store.lang, "اكتب رمز PIN الصحيح أولاً لتغيير الكلمة الصوتية", "Enter valid PIN first to reset voice word"))
                     }
                 }
             })
@@ -454,7 +456,7 @@ object ParentVaultDialog {
             textSize = 13f; setTextColor(GOLD); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(8))
         })
         formCol.addView(TextView(context).apply {
-            text = if (ar) "إلغاء والعودة للتطبيق" else "Cancel & Return"
+            text = Strings.tr(store.lang, "إلغاء والعودة للتطبيق", "Cancel & Return")
             textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(INK_EMERALD); gravity = Gravity.CENTER
             setPadding(dp(14), dp(8), dp(14), dp(8))
             setOnClickListener {

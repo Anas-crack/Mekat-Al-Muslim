@@ -1,5 +1,7 @@
 package com.muslimtimekeeper.app.ui
 
+import com.muslimtimekeeper.app.core.Strings
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -183,19 +185,18 @@ object QuranMemorizationView {
             gravity = Gravity.CENTER
         })
         card.addView(TextView(context).apply {
-            text = if (ar) "وضع الحفظ والتسميع بملء الشاشة" else "Full-Screen Memorization Mode"
+            text = Strings.tr(store.lang, "وضع الحفظ والتسميع بملء الشاشة", "Full-Screen Memorization Mode")
             textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(txtPrimary); gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, dp(6))
         })
         card.addView(TextView(context).apply {
-            text = if (ar) "• يفتح المصحف بملء الشاشة لراحة العين والتركيز.\n• شريط التحكم (تحديد الآيات، الإخفاء، التسجيل) يظهر بالأسفل ويختفي تلقائياً بعد 5 ثوانٍ.\n• اضغط في المنتصف لإظهاره، واسحب أو اضغط الحواف لتقليب الصفحات بسلاسة.\n• أرقام الآيات تبقى ظاهرة بوضوح تام داخل الغطاء الأخضر."
-            else "Opens in full-screen with auto-hiding controls (5s), effortless page flipping, and crisp visible Ayah numbers inside the sage-green mask."
+            text = Strings.tr(store.lang, "• يفتح المصحف بملء الشاشة لراحة العين والتركيز.\n• شريط التحكم (تحديد الآيات، الإخفاء، التسجيل) يظهر بالأسفل ويختفي تلقائياً بعد 5 ثوانٍ.\n• اضغط في المنتصف لإظهاره، واسحب أو اضغط الحواف لتقليب الصفحات بسلاسة.\n• أرقام الآيات تبقى ظاهرة بوضوح تام داخل الغطاء الأخضر.", "Opens in full-screen with auto-hiding controls (5s), effortless page flipping, and crisp visible Ayah numbers inside the sage-green mask.")
             textSize = 13f; setTextColor(txtMuted); gravity = Gravity.CENTER
             setLineSpacing(dpf(4f), 1.2f)
             setPadding(0, 0, 0, dp(18))
         })
         card.addView(TextView(context).apply {
-            text = if (ar) "📖 فتح مصحف الحفظ بملء الشاشة الآن" else "📖 Open Full-Screen Memorization"
+            text = Strings.tr(store.lang, "📖 فتح مصحف الحفظ بملء الشاشة الآن", "📖 Open Full-Screen Memorization")
             textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
@@ -362,19 +363,19 @@ object QuranMemorizationView {
         // Row 3: Record | Mask Toggle | Replay
         val row3 = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val recBtn = TextView(context).apply {
-            text = if (ar) "🎙️ تسميع" else "🎙️ Record"
+            text = Strings.tr(store.lang, "🎙️ تسميع", "🎙️ Record")
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = gradBtn("#059669", "#10B981", 10f); setPadding(dp(8), dp(9), dp(8), dp(9))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f).apply { marginEnd = dp(5) }
         }
         val hideBtn = TextView(context).apply {
-            text = if (ar) "👁️ إخفاء" else "👁️ Mask"
+            text = Strings.tr(store.lang, "👁️ إخفاء", "👁️ Mask")
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = gradBtn("#D97706", "#F59E0B", 10f); setPadding(dp(8), dp(9), dp(8), dp(9))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) }
         }
         val playBtn = TextView(context).apply {
-            text = if (ar) "▶️ استماع" else "▶️ Play"
+            text = Strings.tr(store.lang, "▶️ استماع", "▶️ Play")
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = gradBtn("#0284C7", "#38BDF8", 10f); setPadding(dp(8), dp(9), dp(8), dp(9))
             visibility = if (recFile.exists() && recFile.length() > 300L) View.VISIBLE else View.GONE
@@ -427,7 +428,7 @@ object QuranMemorizationView {
             surahBtn.text = "سورة ${pSurah.nameAr} • ص $currentPage ▾"
 
             val shouldMask = isRecording || maskSelected
-            hideBtn.text = if (maskSelected) (if (ar) "👁️ إظهار" else "👁️ Show") else (if (ar) "👁️ إخفاء" else "👁️ Mask")
+            hideBtn.text = if (maskSelected) (Strings.tr(store.lang, "👁️ إظهار", "👁️ Show")) else (Strings.tr(store.lang, "👁️ إخفاء", "👁️ Mask"))
             hideBtn.background = if (maskSelected) gradBtn("#0284C7", "#0EA5E9", 10f) else gradBtn("#D97706", "#F59E0B", 10f)
 
             val entries = pagesMap[currentPage]
@@ -591,7 +592,7 @@ object QuranMemorizationView {
             try { player?.stop() } catch (_: Exception) { }
             try { player?.release() } catch (_: Exception) { }
             player = null
-            playBtn.text = if (ar) "▶️ استماع" else "▶️ Play"
+            playBtn.text = Strings.tr(store.lang, "▶️ استماع", "▶️ Play")
             playBtn.background = gradBtn("#0284C7", "#38BDF8", 10f)
             resetAutoHideTimer()
         }
@@ -605,7 +606,7 @@ object QuranMemorizationView {
             try { recorder?.release() } catch (_: Exception) { }
             recorder = null
             recTimerTv.visibility = View.GONE
-            recBtn.text = if (ar) "🎙️ تسميع" else "🎙️ Record"
+            recBtn.text = Strings.tr(store.lang, "🎙️ تسميع", "🎙️ Record")
             recBtn.background = gradBtn("#059669", "#10B981", 10f)
             playBtn.visibility = if (recFile.exists() && recFile.length() > 300L) View.VISIBLE else View.GONE
             renderPage()
@@ -633,7 +634,7 @@ object QuranMemorizationView {
                 recStartMs = System.currentTimeMillis()
                 uiHandler.removeCallbacks(autoHideRunnable)
                 playBtn.visibility = View.GONE
-                recBtn.text = if (ar) "⏹️ إيقاف" else "⏹️ Stop"
+                recBtn.text = Strings.tr(store.lang, "⏹️ إيقاف", "⏹️ Stop")
                 recBtn.background = gradBtn("#DC2626", "#EF4444", 10f)
                 recTimerTv.visibility = View.VISIBLE
                 renderPage()
@@ -665,7 +666,7 @@ object QuranMemorizationView {
                     player = mp
                     isPlaying = true
                     uiHandler.removeCallbacks(autoHideRunnable)
-                    playBtn.text = if (ar) "⏸️ إيقاف" else "⏸️ Pause"
+                    playBtn.text = Strings.tr(store.lang, "⏸️ إيقاف", "⏸️ Pause")
                     playBtn.background = gradBtn("#D97706", "#F59E0B", 10f)
                 } catch (_: Exception) { stopPlayback() }
             }

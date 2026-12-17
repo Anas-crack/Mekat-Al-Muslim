@@ -1,5 +1,7 @@
 package com.muslimtimekeeper.app.ui
 
+import com.muslimtimekeeper.app.core.Strings
+
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
@@ -116,32 +118,32 @@ object TearOffCalendarDialog {
             val gMonth = gCal.get(Calendar.MONTH).coerceIn(0, 11)
             val gYear = gCal.get(Calendar.YEAR)
             val gMonthName = if (ar) GREG_MONTHS_AR[gMonth] else GREG_MONTHS_EN[gMonth]
-            val gregFull = if (ar) "$gDay $gMonthName $gYear م" else "$gMonthName $gDay, $gYear"
+            val gregFull = Strings.tr(store.lang, "$gDay $gMonthName $gYear م", "$gMonthName $gDay, $gYear")
 
             val hCal = PrayerCalculator.getUmmAlQuraNow(store.hijriOffsetDays + offset)
             val hDay = hCal.get(IslamicCalendar.DAY_OF_MONTH)
             val hMonth = hCal.get(IslamicCalendar.MONTH).coerceIn(0, 11)
             val hYear = hCal.get(IslamicCalendar.YEAR)
             val hMonthName = if (ar) HIJRI_MONTHS_AR[hMonth] else HIJRI_MONTHS_EN[hMonth]
-            val hijriFull = if (ar) "$hDay $hMonthName $hYear هـ" else "$hDay $hMonthName $hYear AH"
+            val hijriFull = Strings.tr(store.lang, "$hDay $hMonthName $hYear هـ", "$hDay $hMonthName $hYear AH")
 
             val mainDay = if (useHijriPrimary) hDay.toString() else gDay.toString()
             val mainMY = if (useHijriPrimary) {
-                if (ar) "$hMonthName  $hYear هـ" else "$hMonthName $hYear AH"
+                Strings.tr(store.lang, "$hMonthName  $hYear هـ", "$hMonthName $hYear AH")
             } else {
-                if (ar) "$gMonthName  $gYear م" else "$gMonthName $gYear"
+                Strings.tr(store.lang, "$gMonthName  $gYear م", "$gMonthName $gYear")
             }
             val secDate = if (useHijriPrimary) {
-                if (ar) "الموافق: $gregFull" else "Gregorian: $gregFull"
+                Strings.tr(store.lang, "الموافق: $gregFull", "Gregorian: $gregFull")
             } else {
-                if (ar) "الموافق: $hijriFull" else "Hijri: $hijriFull"
+                Strings.tr(store.lang, "الموافق: $hijriFull", "Hijri: $hijriFull")
             }
             val badge = when {
-                offset == 0 -> if (ar) "✨ اليوم" else "✨ Today"
-                offset == 1 -> if (ar) "غداً (+1)" else "Tomorrow (+1)"
-                offset == -1 -> if (ar) "أمس (-1)" else "Yesterday (-1)"
-                offset > 1 -> if (ar) "بعد $offset أيام" else "+$offset days"
-                else -> if (ar) "قبل ${-offset} أيام" else "$offset days"
+                offset == 0 -> Strings.tr(store.lang, "✨ اليوم", "✨ Today")
+                offset == 1 -> Strings.tr(store.lang, "غداً (+1)", "Tomorrow (+1)")
+                offset == -1 -> Strings.tr(store.lang, "أمس (-1)", "Yesterday (-1)")
+                offset > 1 -> Strings.tr(store.lang, "بعد $offset أيام", "+$offset days")
+                else -> Strings.tr(store.lang, "قبل ${-offset} أيام", "$offset days")
             }
             val wisdomIdx = ((gCal.get(Calendar.DAY_OF_YEAR) + offset) % DAILY_WISDOM_AR.size + DAILY_WISDOM_AR.size) % DAILY_WISDOM_AR.size
             val wisdom = if (ar) DAILY_WISDOM_AR[wisdomIdx] else DAILY_WISDOM_EN[wisdomIdx % DAILY_WISDOM_EN.size]
@@ -283,7 +285,7 @@ object TearOffCalendarDialog {
                 addView(wisdomTv)
 
                 dragHintTv = TextView(ctx).apply {
-                    text = if (ar) "👆 اسحب الورقة لتمزيقها وعرض اليوم التالي" else "👆 Swipe or drag sheet to tear off for next day"
+                    text = Strings.tr(store.lang, "👆 اسحب الورقة لتمزيقها وعرض اليوم التالي", "👆 Swipe or drag sheet to tear off for next day")
                     textSize = 11f
                     setTextColor(Color.parseColor("#8B7E6A"))
                     gravity = Gravity.CENTER
@@ -374,7 +376,7 @@ object TearOffCalendarDialog {
             ).apply { bottomMargin = dp(10) }
         }
         topBar.addView(TextView(context).apply {
-            text = if (ar) "🗓️ نتيجة ميقات المسلم" else "🗓️ Miqat Al-Muslim Wall Calendar"
+            text = Strings.tr(store.lang, "🗓️ نتيجة ميقات المسلم", "🗓️ Miqat Al-Muslim Wall Calendar")
             textSize = 16f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FDE68A"))
@@ -466,13 +468,13 @@ object TearOffCalendarDialog {
         }
 
         val btnHijri = TextView(context).apply {
-            text = if (ar) "🌙 التقويم الهجري" else "🌙 Hijri"
+            text = Strings.tr(store.lang, "🌙 التقويم الهجري", "🌙 Hijri")
             textSize = 12.5f
             setTypeface(null, Typeface.BOLD)
             setPadding(dp(14), dp(6), dp(14), dp(6))
         }
         val btnGreg = TextView(context).apply {
-            text = if (ar) "📅 التقويم الميلادي" else "📅 Gregorian"
+            text = Strings.tr(store.lang, "📅 التقويم الميلادي", "📅 Gregorian")
             textSize = 12.5f
             setTypeface(null, Typeface.BOLD)
             setPadding(dp(14), dp(6), dp(14), dp(6))
@@ -571,9 +573,9 @@ object TearOffCalendarDialog {
 
             val (ramDays, ramCurDay) = PrayerCalculator.getRamadanCountdown(store.hijriOffsetDays)
             ramadanNoteTv.text = if (ramCurDay > 0) {
-                if (ar) "🌙 اليوم $ramCurDay من شهر رمضان المبارك" else "🌙 Day $ramCurDay of Ramadan"
+                Strings.tr(store.lang, "🌙 اليوم $ramCurDay من شهر رمضان المبارك", "🌙 Day $ramCurDay of Ramadan")
             } else {
-                if (ar) "🌙 باقي $ramDays يومًا على شهر رمضان المبارك" else "🌙 $ramDays days until Ramadan"
+                Strings.tr(store.lang, "🌙 باقي $ramDays يومًا على شهر رمضان المبارك", "🌙 $ramDays days until Ramadan")
             }
         }
 
@@ -713,12 +715,12 @@ object TearOffCalendarDialog {
         }
 
         ctrlRow.addView(makeActionPill(
-            if (ar) "↩ إرجاع الورقة" else "↩ Undo / Prev",
+            Strings.tr(store.lang, "↩ إرجاع الورقة", "↩ Undo / Prev"),
             "#B45309", "#D97706", 1.15f
         ) { returnPreviousDay() })
 
         ctrlRow.addView(makeActionPill(
-            if (ar) "📍 اليوم" else "📍 Today",
+            Strings.tr(store.lang, "📍 اليوم", "📍 Today"),
             "#334155", "#475569", 0.75f
         ) {
             if (dayOffset != 0 && !isAnimating) {
@@ -728,7 +730,7 @@ object TearOffCalendarDialog {
         })
 
         ctrlRow.addView(makeActionPill(
-            if (ar) "📄 اقطع لليوم التالي" else "📄 Tear Next Day",
+            Strings.tr(store.lang, "📄 اقطع لليوم التالي", "📄 Tear Next Day"),
             "#059669", "#10B981", 1.25f
         ) { tearOffToNextDay(1f) })
 
@@ -759,13 +761,13 @@ object TearOffCalendarDialog {
             }
             setOnClickListener { onClick() }
         }
-        adjRow.addView(makeSmallBtn(if (ar) "-1 يوم هجري" else "-1d Hijri") {
+        adjRow.addView(makeSmallBtn(Strings.tr(store.lang, "-1 يوم هجري", "-1d Hijri")) {
             store.hijriOffsetDays = (store.hijriOffsetDays - 1).coerceIn(-2, 2); refreshVisuals()
         })
-        adjRow.addView(makeSmallBtn(if (ar) "أم القرى (0)" else "Umm Al-Qura") {
+        adjRow.addView(makeSmallBtn(Strings.tr(store.lang, "أم القرى (0)", "Umm Al-Qura")) {
             store.hijriOffsetDays = 0; refreshVisuals()
         })
-        adjRow.addView(makeSmallBtn(if (ar) "+1 يوم هجري" else "+1d Hijri") {
+        adjRow.addView(makeSmallBtn(Strings.tr(store.lang, "+1 يوم هجري", "+1d Hijri")) {
             store.hijriOffsetDays = (store.hijriOffsetDays + 1).coerceIn(-2, 2); refreshVisuals()
         })
         outerCol.addView(adjRow)

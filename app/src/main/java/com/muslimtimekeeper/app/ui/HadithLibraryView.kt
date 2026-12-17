@@ -14,7 +14,9 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import com.muslimtimekeeper.app.core.HadithBookNames
 import com.muslimtimekeeper.app.core.PrefsStore
+import com.muslimtimekeeper.app.core.Strings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -173,11 +175,15 @@ object HadithLibraryView {
                     val secObj = root.optJSONObject("sections")
                     val secMap = LinkedHashMap<String, String>()
                     if (secObj != null) {
+                        val rawKeys = mutableListOf<String>()
                         val keys = secObj.keys()
-                        while (keys.hasNext()) {
-                            val k = keys.next()
+                        while (keys.hasNext()) rawKeys.add(keys.next())
+                        rawKeys.sortWith(compareBy({ it.toIntOrNull() ?: Int.MAX_VALUE }, { it }))
+                        for (k in rawKeys) {
                             val v = secObj.optString(k, "").trim()
-                            if (v.isNotEmpty()) secMap[k] = v
+                            if (v.isNotEmpty() || (key == "muslim" && k == "0")) {
+                                secMap[k] = v
+                            }
                         }
                     }
                     val arr = root.getJSONArray("hadiths")
@@ -242,12 +248,11 @@ object HadithLibraryView {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
         }
         ctrlCard.addView(TextView(context).apply {
-            text = if (ar) "📜 موسوعة الأحاديث النبوية (تحميل اختياري للعمل بدون إنترنت)" else "📜 Sahih Hadith Library (Downloadable Offline Books)"
+            text = Strings.tr(store.lang, "📜 موسوعة الأحاديث النبوية (تحميل اختياري للعمل بدون إنترنت)", "📜 Sahih Hadith Library (Downloadable Offline Books)")
             textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
         })
         ctrlCard.addView(TextView(context).apply {
-            text = if (ar) "اختر تحميل صحيح البخاري وحده أو صحيح مسلم وحده أو كليهما — وبعد التحميل يعمل الكتاب بالكامل بدون إنترنت مع توثيق المصادر والأرقام."
-            else "Download Sahih al-Bukhari or Sahih Muslim separately — works 100% offline with verified sources."
+            text = Strings.tr(store.lang, "اختر تحميل صحيح البخاري وحده أو صحيح مسلم وحده أو كليهما — وبعد التحميل يعمل الكتاب بالكامل بدون إنترنت مع توثيق المصادر والأرقام.", "Download Sahih al-Bukhari or Sahih Muslim separately — works 100% offline with verified sources.")
             textSize = 12f; setTextColor(txtMuted); setPadding(0, dp(4), 0, dp(10))
         })
 
@@ -357,7 +362,7 @@ object HadithLibraryView {
             filteredList = col.hadiths
 
             val searchIn = EditText(context).apply {
-                hint = if (ar) "🔍 ابحث بكلمة (مثل: النية، الصلاة، بر الوالدين) أو رقم الحديث..." else "🔍 Search keyword or hadith number..."
+                hint = Strings.tr(store.lang, "🔍 ابحث بكلمة (مثل: النية، الصلاة، بر الوالدين) أو رقم الحديث...", "🔍 Search keyword or hadith number...")
                 setHintTextColor(txtMuted); setTextColor(txtPrimary); textSize = 13.5f
                 background = boxBg(inputBgCol, "#38BDF8", 12f); setPadding(dp(12), dp(10), dp(12), dp(10))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
@@ -436,7 +441,7 @@ object HadithLibraryView {
                 val end = minOf(start + pageSize, total)
                 for (i in start until end) {
                     val h = filteredList[i]
-                    val bookName = col.sections[h.bookId].orEmpty()
+                    val bookName = HadithBookNames.resolve(col.key, h.bookId, col.sections[h.bookId].orEmpty(), store.lang)
                     val hCard = LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         background = boxBg(cardBgCol, if (col.key == "bukhari") "#10B981" else "#38BDF8", 16f)
@@ -491,14 +496,23 @@ object HadithLibraryView {
             }
 
             chapterBtn.setOnClickListener {
-                val entries = col.sections.entries.toList()
-                val labels = mutableListOf("📚 كل الأبواب (${col.hadiths.size})")
-                labels.addAll(entries.map { "${it.key}. ${it.value}" })
+                val entries = col.sections.entries.map {
+                    it.key to HadithBookNames.resolve(col.key, it.key, it.value, store.lang)
+                }
+                val allLbl = Strings.tr(store.lang, "📚 كل الأبواب (${col.hadiths.size})", "📚 All Chapters (${col.hadiths.size})")
+                val labels = mutableListOf(allLbl)
+                labels.addAll(entries.map { "${it.first}. ${it.second}" })
                 AlertDialog.Builder(context)
-                    .setTitle("اختر الباب من ${col.titleAr}")
+                    .setTitle(Strings.tr(store.lang, "اختر الباب من ${col.titleAr}", "Choose Chapter — ${col.titleAr}"))
                     .setItems(labels.toTypedArray()) { _, which ->
-                        if (which == 0) { selectedBookId = null; chapterBtn.text = "📚 كل الأبواب (${col.sections.size}) ▾" }
-                        else { val p = entries[which - 1]; selectedBookId = p.key; chapterBtn.text = "📖 ${p.value} ▾" }
+                        if (which == 0) {
+                            selectedBookId = null
+                            chapterBtn.text = Strings.tr(store.lang, "📚 كل الأبواب (${col.sections.size}) ▾", "📚 All Chapters (${col.sections.size}) ▾")
+                        } else {
+                            val p = entries[which - 1]
+                            selectedBookId = p.first
+                            chapterBtn.text = "📖 ${p.second} ▾"
+                        }
                         applyFilter()
                     }
                     .show()
