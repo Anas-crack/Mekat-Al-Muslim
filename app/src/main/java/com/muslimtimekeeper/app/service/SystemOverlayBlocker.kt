@@ -194,9 +194,9 @@ class SystemOverlayBlocker(
         val title = TextView(context).apply {
             text = when (mode) {
                 "PRAYER_LOCK" -> "🕌  $reason"
-                "ADHKAR_LOCK" -> Strings.tr(store.lang, "📿  أذكار بعد الصلاة", "📿  Post-Prayer Adhkar")
-                "BEDTIME_LOCK" -> Strings.tr(store.lang, "🌙  وضع النوم التلقائي", "🌙  Bedtime Lock")
-                "PRAYER_BAN" -> Strings.tr(store.lang, "⛔  تبنيد الهاتف 4 ساعات", "⛔  4-Hour Phone Ban")
+                "ADHKAR_LOCK" -> Strings.tr(store.appLanguage, "📿  أذكار بعد الصلاة", "📿  Post-Prayer Adhkar")
+                "BEDTIME_LOCK" -> Strings.tr(store.appLanguage, "🌙  وضع النوم التلقائي", "🌙  Bedtime Lock")
+                "PRAYER_BAN" -> Strings.tr(store.appLanguage, "⛔  تبنيد الهاتف 4 ساعات", "⛔  4-Hour Phone Ban")
                 "APP_BLOCKED" -> Strings.get(ar, "app_blocked_title")
                 else -> Strings.get(ar, "phone_locked_title")
             }
@@ -215,7 +215,7 @@ class SystemOverlayBlocker(
         val sub = TextView(context).apply {
             text = when {
                 isPrayer -> Strings.get(ar, "prayer_verse")
-                isAdhkar -> Strings.tr(store.lang, "يرجى قراءة أذكار بعد الصلاة لفتح الموبايل", "Please read Post-Prayer Adhkar to unlock your phone")
+                isAdhkar -> Strings.tr(store.appLanguage, "يرجى قراءة أذكار بعد الصلاة لفتح الموبايل", "Please read Post-Prayer Adhkar to unlock your phone")
                 else -> reason
             }
             textSize = 14f
@@ -239,7 +239,7 @@ class SystemOverlayBlocker(
                 }
             }
             banCard.addView(TextView(context).apply {
-                text = Strings.tr(store.lang, "⏳ الوقت المتبقي لفتح الهاتف تلقائياً (س : د : ث)", "⏳ Time Remaining Until Auto-Unlock (H:M:S)")
+                text = Strings.tr(store.appLanguage, "⏳ الوقت المتبقي لفتح الهاتف تلقائياً (س : د : ث)", "⏳ Time Remaining Until Auto-Unlock (H:M:S)")
                 textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor("#FDE68A"))
@@ -277,7 +277,7 @@ class SystemOverlayBlocker(
             root.addView(waveView)
 
             val btnMute = Button(context).apply {
-                text = Strings.tr(store.lang, "🔇 كتم صوت الإقامة (أو اضغط زر الصوت/الباور)", "🔇 Mute Iqama (or press Power/Vol)")
+                text = Strings.tr(store.appLanguage, "🔇 كتم صوت الإقامة (أو اضغط زر الصوت/الباور)", "🔇 Mute Iqama (or press Power/Vol)")
                 setBackgroundColor(Color.parseColor("#44334155"))
                 setTextColor(Color.WHITE)
                 isAllCaps = false
@@ -319,7 +319,7 @@ class SystemOverlayBlocker(
                 setPadding(0, 10, 0, 10)
             }
             val remTv = TextView(context).apply {
-                text = Strings.tr(store.lang, "المتبقي: $left", "Remaining: $left")
+                text = Strings.tr(store.appLanguage, "المتبقي: $left", "Remaining: $left")
                 textSize = 20f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor("#F59E0B"))
@@ -335,7 +335,7 @@ class SystemOverlayBlocker(
                 }
             }
             val btnSpeak = Button(context).apply {
-                text = Strings.tr(store.lang, "🔊 استماع للذكر", "🔊 Listen")
+                text = Strings.tr(store.appLanguage, "🔊 استماع للذكر", "🔊 Listen")
                 setBackgroundColor(Color.parseColor("#0284C7"))
                 setTextColor(Color.WHITE)
                 isAllCaps = false
@@ -347,7 +347,7 @@ class SystemOverlayBlocker(
                 }
             }
             val btnToggleVoice = Button(context).apply {
-                text = Strings.tr(store.lang, "🔇 كتم القراءة", "🔇 Mute Voice")
+                text = Strings.tr(store.appLanguage, "🔇 كتم القراءة", "🔇 Mute Voice")
                 setBackgroundColor(Color.parseColor("#44334155"))
                 setTextColor(Color.WHITE)
                 isAllCaps = false
@@ -356,11 +356,11 @@ class SystemOverlayBlocker(
                 setOnClickListener {
                     voiceEnabled = !voiceEnabled
                     if (!voiceEnabled) tts?.stop()
-                    text = if (voiceEnabled) (Strings.tr(store.lang, "🔇 كتم القراءة", "🔇 Mute Voice")) else (Strings.tr(store.lang, "🔊 تفعيل القراءة", "🔊 Unmute Voice"))
+                    text = if (voiceEnabled) (Strings.tr(store.appLanguage, "🔇 كتم القراءة", "🔇 Mute Voice")) else (Strings.tr(store.appLanguage, "🔊 تفعيل القراءة", "🔊 Unmute Voice"))
                 }
             }
             val btnPrevDhikr = Button(context).apply {
-                text = Strings.tr(store.lang, "↩️ السابق", "↩️ Prev")
+                text = Strings.tr(store.appLanguage, "↩️ السابق", "↩️ Prev")
                 setBackgroundColor(Color.parseColor("#B45309"))
                 setTextColor(Color.WHITE)
                 isAllCaps = false
@@ -377,7 +377,7 @@ class SystemOverlayBlocker(
                         dhikrTv.text = prevText
                         speakDhikr(prevText)
                     }
-                    remTv.text = Strings.tr(store.lang, "المتبقي: $left", "Remaining: $left")
+                    remTv.text = Strings.tr(store.appLanguage, "المتبقي: $left", "Remaining: $left")
                     vibrateOverlayDhikr(false)
                 }
             }
@@ -399,7 +399,7 @@ class SystemOverlayBlocker(
                     if (idx >= items.size) {
                         Toast.makeText(
                             context,
-                            Strings.tr(store.lang, "تقبّل الله طاعتك! تم فتح الهاتف.", "May Allah accept your prayers! Phone unlocked."),
+                            Strings.tr(store.appLanguage, "تقبّل الله طاعتك! تم فتح الهاتف.", "May Allah accept your prayers! Phone unlocked."),
                             Toast.LENGTH_LONG
                         ).show()
                         hide()
@@ -414,13 +414,13 @@ class SystemOverlayBlocker(
                 } else {
                     vibrateOverlayDhikr(false)
                 }
-                remTv.text = Strings.tr(store.lang, "المتبقي: $left", "Remaining: $left")
+                remTv.text = Strings.tr(store.appLanguage, "المتبقي: $left", "Remaining: $left")
             }
 
             beadView.onBeadTapped = { advanceDhikr() }
 
             val hintTv = TextView(context).apply {
-                text = Strings.tr(store.lang, "اضغط على حبات السبحة لتنزيل حبة مع كل ذكر", "Tap the prayer beads to drop a bead for each Dhikr")
+                text = Strings.tr(store.appLanguage, "اضغط على حبات السبحة لتنزيل حبة مع كل ذكر", "Tap the prayer beads to drop a bead for each Dhikr")
                 textSize = 11.5f
                 setTextColor(Color.parseColor("#94A3B8"))
                 gravity = Gravity.CENTER
@@ -508,7 +508,7 @@ class SystemOverlayBlocker(
         } else if (mode == "APP_BLOCKED") {
             if (blockedPkg.isNotEmpty() && store.canUseFiveMinGrace(blockedPkg)) {
                 val btnGrace = Button(context).apply {
-                    text = Strings.tr(store.lang, "⏳ 5 دقائق احتياطي (لإنهاء ما تفعله — مرة واحدة اليوم)", "⏳ +5 Min Emergency Grace (Once Today)")
+                    text = Strings.tr(store.appLanguage, "⏳ 5 دقائق احتياطي (لإنهاء ما تفعله — مرة واحدة اليوم)", "⏳ +5 Min Emergency Grace (Once Today)")
                     setBackgroundColor(Color.parseColor("#D97706"))
                     setTextColor(Color.WHITE)
                     isAllCaps = false
@@ -521,7 +521,7 @@ class SystemOverlayBlocker(
                         if (store.grantFiveMinGrace(blockedPkg)) {
                             Toast.makeText(
                                 context,
-                                Strings.tr(store.lang, "⏳ تم منحك 5 دقائق احتياطي لإنهاء عملك بسرعة!", "⏳ Granted 5 extra minutes!"),
+                                Strings.tr(store.appLanguage, "⏳ تم منحك 5 دقائق احتياطي لإنهاء عملك بسرعة!", "⏳ Granted 5 extra minutes!"),
                                 Toast.LENGTH_LONG
                             ).show()
                             hide()

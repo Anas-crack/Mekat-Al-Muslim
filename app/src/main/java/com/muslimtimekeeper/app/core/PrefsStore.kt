@@ -130,6 +130,8 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("app_language", if (prefs.getBoolean("is_arabic", true)) "ar" else "en") ?: "ar"
         set(v) = prefs.edit().putString("app_language", v).putBoolean("is_arabic", v == "ar").apply()
 
+    val lang: String get() = appLanguage
+
     var languageChosen: Boolean
         get() = prefs.getBoolean("language_chosen", false)
         set(v) = prefs.edit().putBoolean("language_chosen", v).apply()

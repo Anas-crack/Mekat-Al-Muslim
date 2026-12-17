@@ -95,7 +95,7 @@ object GlobeLanguageDialog {
             ).apply { bottomMargin = dp(6) }
         }
         topRow.addView(TextView(context).apply {
-            text = Strings.tr(store.lang, "🌍 كوكب اللغات — اختر لغتك", "🌍 World Globe — Choose Language")
+            text = Strings.tr(store.appLanguage, "🌍 كوكب اللغات — اختر لغتك", "🌍 World Globe — Choose Language")
             textSize = 16.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#38BDF8"))
@@ -115,7 +115,7 @@ object GlobeLanguageDialog {
 
         // Search bar for any world language
         val searchIn = EditText(context).apply {
-            hint = Strings.tr(store.lang, "🔍 ابحث عن أي لغة أو دولة (عربي، تركي، فرنسي، ياباني...)", "🔍 Search any language or country...")
+            hint = Strings.tr(store.appLanguage, "🔍 ابحث عن أي لغة أو دولة (عربي، تركي، فرنسي، ياباني...)", "🔍 Search any language or country...")
             setTextColor(Color.WHITE)
             setHintTextColor(Color.parseColor("#64748B"))
             textSize = 13f
@@ -586,7 +586,7 @@ object GlobeLanguageDialog {
 
         // Confirm button
         val confirmBtn = TextView(context).apply {
-            text = Strings.tr(store.lang, "✅ تأكيد اختيار اللغة", "✅ Confirm Language")
+            text = Strings.tr(store.appLanguage, "✅ تأكيد اختيار اللغة", "✅ Confirm Language")
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#0A1124"))

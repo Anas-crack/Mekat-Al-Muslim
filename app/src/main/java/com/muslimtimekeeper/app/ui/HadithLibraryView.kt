@@ -248,11 +248,11 @@ object HadithLibraryView {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
         }
         ctrlCard.addView(TextView(context).apply {
-            text = Strings.tr(store.lang, "📜 موسوعة الأحاديث النبوية (تحميل اختياري للعمل بدون إنترنت)", "📜 Sahih Hadith Library (Downloadable Offline Books)")
+            text = Strings.tr(store.appLanguage, "📜 موسوعة الأحاديث النبوية (تحميل اختياري للعمل بدون إنترنت)", "📜 Sahih Hadith Library (Downloadable Offline Books)")
             textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
         })
         ctrlCard.addView(TextView(context).apply {
-            text = Strings.tr(store.lang, "اختر تحميل صحيح البخاري وحده أو صحيح مسلم وحده أو كليهما — وبعد التحميل يعمل الكتاب بالكامل بدون إنترنت مع توثيق المصادر والأرقام.", "Download Sahih al-Bukhari or Sahih Muslim separately — works 100% offline with verified sources.")
+            text = Strings.tr(store.appLanguage, "اختر تحميل صحيح البخاري وحده أو صحيح مسلم وحده أو كليهما — وبعد التحميل يعمل الكتاب بالكامل بدون إنترنت مع توثيق المصادر والأرقام.", "Download Sahih al-Bukhari or Sahih Muslim separately — works 100% offline with verified sources.")
             textSize = 12f; setTextColor(txtMuted); setPadding(0, dp(4), 0, dp(10))
         })
 
@@ -362,7 +362,7 @@ object HadithLibraryView {
             filteredList = col.hadiths
 
             val searchIn = EditText(context).apply {
-                hint = Strings.tr(store.lang, "🔍 ابحث بكلمة (مثل: النية، الصلاة، بر الوالدين) أو رقم الحديث...", "🔍 Search keyword or hadith number...")
+                hint = Strings.tr(store.appLanguage, "🔍 ابحث بكلمة (مثل: النية، الصلاة، بر الوالدين) أو رقم الحديث...", "🔍 Search keyword or hadith number...")
                 setHintTextColor(txtMuted); setTextColor(txtPrimary); textSize = 13.5f
                 background = boxBg(inputBgCol, "#38BDF8", 12f); setPadding(dp(12), dp(10), dp(12), dp(10))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
@@ -441,7 +441,7 @@ object HadithLibraryView {
                 val end = minOf(start + pageSize, total)
                 for (i in start until end) {
                     val h = filteredList[i]
-                    val bookName = HadithBookNames.resolve(col.key, h.bookId, col.sections[h.bookId].orEmpty(), store.lang)
+                    val bookName = HadithBookNames.resolve(col.key, h.bookId, col.sections[h.bookId].orEmpty(), store.appLanguage)
                     val hCard = LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         background = boxBg(cardBgCol, if (col.key == "bukhari") "#10B981" else "#38BDF8", 16f)
@@ -497,17 +497,17 @@ object HadithLibraryView {
 
             chapterBtn.setOnClickListener {
                 val entries = col.sections.entries.map {
-                    it.key to HadithBookNames.resolve(col.key, it.key, it.value, store.lang)
+                    it.key to HadithBookNames.resolve(col.key, it.key, it.value, store.appLanguage)
                 }
-                val allLbl = Strings.tr(store.lang, "📚 كل الأبواب (${col.hadiths.size})", "📚 All Chapters (${col.hadiths.size})")
+                val allLbl = Strings.tr(store.appLanguage, "📚 كل الأبواب (${col.hadiths.size})", "📚 All Chapters (${col.hadiths.size})")
                 val labels = mutableListOf(allLbl)
                 labels.addAll(entries.map { "${it.first}. ${it.second}" })
                 AlertDialog.Builder(context)
-                    .setTitle(Strings.tr(store.lang, "اختر الباب من ${col.titleAr}", "Choose Chapter — ${col.titleAr}"))
+                    .setTitle(Strings.tr(store.appLanguage, "اختر الباب من ${col.titleAr}", "Choose Chapter — ${col.titleAr}"))
                     .setItems(labels.toTypedArray()) { _, which ->
                         if (which == 0) {
                             selectedBookId = null
-                            chapterBtn.text = Strings.tr(store.lang, "📚 كل الأبواب (${col.sections.size}) ▾", "📚 All Chapters (${col.sections.size}) ▾")
+                            chapterBtn.text = Strings.tr(store.appLanguage, "📚 كل الأبواب (${col.sections.size}) ▾", "📚 All Chapters (${col.sections.size}) ▾")
                         } else {
                             val p = entries[which - 1]
                             selectedBookId = p.first

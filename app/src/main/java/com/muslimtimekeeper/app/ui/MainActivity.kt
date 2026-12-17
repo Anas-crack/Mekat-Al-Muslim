@@ -196,12 +196,12 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) }
         }
         hdrRow.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "👨‍👩‍👦 لوحة متابعة الأبناء عن بُعد", "👨‍👩‍👦 Remote Child Monitor")
+            text = Strings.tr(store.appLanguage, "👨‍👩‍👦 لوحة متابعة الأبناء عن بُعد", "👨‍👩‍👦 Remote Child Monitor")
             textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         val refreshBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "🔄 تحديث", "🔄 Refresh")
+            text = Strings.tr(store.appLanguage, "🔄 تحديث", "🔄 Refresh")
             textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradientBg("#0284C7", "#0EA5E9", 10)
             setPadding(dp(10), dp(5), dp(10), dp(5))
@@ -210,7 +210,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(hdrRow)
 
         box.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "كود الربط العائلي:  $code  (يمكن ربط أكثر من طفل بنفس الكود)", "Family Pairing Code: $code (Link multiple children with same code)")
+            text = Strings.tr(store.appLanguage, "كود الربط العائلي:  $code  (يمكن ربط أكثر من طفل بنفس الكود)", "Family Pairing Code: $code (Link multiple children with same code)")
             textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
             gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
         })
@@ -233,7 +233,7 @@ class MainActivity : AppCompatActivity() {
         }
         val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val loadingTv = TextView(this).apply {
-            text = Strings.tr(store.lang, "⏳ جاري تحميل تقارير الأبناء الحية من السحابة...", "⏳ Loading live child reports...")
+            text = Strings.tr(store.appLanguage, "⏳ جاري تحميل تقارير الأبناء الحية من السحابة...", "⏳ Loading live child reports...")
             textSize = 13f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(20))
         }
         listCol.addView(loadingTv)
@@ -244,7 +244,7 @@ class MainActivity : AppCompatActivity() {
         dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
 
         val closeBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "إغلاق", "Close"); gravity = Gravity.CENTER; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            text = Strings.tr(store.appLanguage, "إغلاق", "Close"); gravity = Gravity.CENTER; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradientBg("#475569", "#334155", 16); setPadding(dp(14), dp(10), dp(14), dp(10))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
             setOnClickListener { dlg.dismiss() }
@@ -279,7 +279,7 @@ class MainActivity : AppCompatActivity() {
             if (loadedChildren.isEmpty()) {
                 childSelectorScroll.visibility = View.GONE
                 listCol.addView(TextView(this@MainActivity).apply {
-                    text = Strings.tr(store.lang, "لا يوجد أبناء مربوطون بهذا الكود ($code) بعد.\nافتح التطبيق على هاتف ابنك (فئة ≤ 15 سنة) وأدخل الكود $code واضغط «مزامنة الآن».", "No linked children yet for code $code.")
+                    text = Strings.tr(store.appLanguage, "لا يوجد أبناء مربوطون بهذا الكود ($code) بعد.\nافتح التطبيق على هاتف ابنك (فئة ≤ 15 سنة) وأدخل الكود $code واضغط «مزامنة الآن».", "No linked children yet for code $code.")
                     textSize = 13f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(dp(8), dp(24), dp(8), dp(24))
                 })
                 return
@@ -331,12 +331,12 @@ class MainActivity : AppCompatActivity() {
             val tH = ch.todayTotalMinutes / 60; val tM = ch.todayTotalMinutes % 60
             val wH = ch.weeklyTotalMinutes / 60; val wM = ch.weeklyTotalMinutes % 60
             cCard.addView(TextView(this@MainActivity).apply {
-                text = Strings.tr(store.lang, "⏱️ استخدام اليوم: ${tH}س ${tM}د  |  الأسبوع: ${wH}س ${wM}د", "⏱️ Today: ${tH}h ${tM}m | Week: ${wH}h ${wM}m")
+                text = Strings.tr(store.appLanguage, "⏱️ استخدام اليوم: ${tH}س ${tM}د  |  الأسبوع: ${wH}س ${wM}د", "⏱️ Today: ${tH}h ${tM}m | Week: ${wH}h ${wM}m")
                 textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, dp(4), 0, dp(4))
             })
             if (ch.isBanned) {
                 cCard.addView(TextView(this@MainActivity).apply {
-                    text = Strings.tr(store.lang, "⛔ الهاتف متبند حاليًا (متبقي ${ch.banRemainingMinutes} دقيقة)", "⛔ Phone currently banned (${ch.banRemainingMinutes}m left)")
+                    text = Strings.tr(store.appLanguage, "⛔ الهاتف متبند حاليًا (متبقي ${ch.banRemainingMinutes} دقيقة)", "⛔ Phone currently banned (${ch.banRemainingMinutes}m left)")
                     textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F87171"))
                 })
             }
@@ -353,7 +353,7 @@ class MainActivity : AppCompatActivity() {
             // Remote Control Buttons (Unban + Add 30m)
             val ctrlRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) } }
             ctrlRow.addView(TextView(this@MainActivity).apply {
-                text = Strings.tr(store.lang, "🔓 فك التبنيد عن بُعد", "🔓 Remote Unban")
+                text = Strings.tr(store.appLanguage, "🔓 فك التبنيد عن بُعد", "🔓 Remote Unban")
                 gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                 background = gradientBg("#059669", "#10B981", 12); setPadding(dp(10), dp(8), dp(10), dp(8))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
@@ -365,7 +365,7 @@ class MainActivity : AppCompatActivity() {
                 }
             })
             ctrlRow.addView(TextView(this@MainActivity).apply {
-                text = Strings.tr(store.lang, "⏱️ +30 دقيقة", "⏱️ +30 Min")
+                text = Strings.tr(store.appLanguage, "⏱️ +30 دقيقة", "⏱️ +30 Min")
                 gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                 background = gradientBg("#0284C7", "#0EA5E9", 12); setPadding(dp(10), dp(8), dp(10), dp(8))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -378,15 +378,15 @@ class MainActivity : AppCompatActivity() {
             })
             cCard.addView(ctrlRow)
             cCard.addView(TextView(this@MainActivity).apply {
-                text = Strings.tr(store.lang, "🌐 تحديد باقة الإنترنت للابن عن بُعد (MB)", "🌐 Set Remote Internet Quota (MB)")
+                text = Strings.tr(store.appLanguage, "🌐 تحديد باقة الإنترنت للابن عن بُعد (MB)", "🌐 Set Remote Internet Quota (MB)")
                 gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                 background = gradientBg("#7C3AED", "#8B5CF6", 12); setPadding(dp(10), dp(8), dp(10), dp(8))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                 setOnClickListener {
-                    val opts = arrayOf("200 MB", "500 MB", "1000 MB (1 GB)", "2000 MB (2 GB)", Strings.tr(store.lang, "إلغاء حد الإنترنت", "Remove Limit"))
+                    val opts = arrayOf("200 MB", "500 MB", "1000 MB (1 GB)", "2000 MB (2 GB)", Strings.tr(store.appLanguage, "إلغاء حد الإنترنت", "Remove Limit"))
                     val vals = intArrayOf(200, 500, 1000, 2000, 0)
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle(Strings.tr(store.lang, "🌐 حد الإنترنت اليومي لـ ${ch.name}", "🌐 Daily Data Quota"))
+                        .setTitle(Strings.tr(store.appLanguage, "🌐 حد الإنترنت اليومي لـ ${ch.name}", "🌐 Daily Data Quota"))
                         .setItems(opts) { _, which ->
                             val mb = vals[which]
                             Thread {
@@ -402,9 +402,9 @@ class MainActivity : AppCompatActivity() {
             val childExamOn = sessionExamByChild[ch.childId] ?: ch.examModeActive
             cCard.addView(TextView(this@MainActivity).apply {
                 text = if (childExamOn) {
-                    Strings.tr(store.lang, "📚 وضع الامتحان: مفعّل على هاتف ${ch.name} ✅ (اضغط لإيقافه عن بعد)", "📚 Exam Mode: ACTIVE on ${ch.name} (Tap to Turn Off)")
+                    Strings.tr(store.appLanguage, "📚 وضع الامتحان: مفعّل على هاتف ${ch.name} ✅ (اضغط لإيقافه عن بعد)", "📚 Exam Mode: ACTIVE on ${ch.name} (Tap to Turn Off)")
                 } else {
-                    Strings.tr(store.lang, "📚 تفعيل وضع الامتحان عن بعد لهاتف ${ch.name}", "📚 Activate Exam Mode Remotely for ${ch.name}")
+                    Strings.tr(store.appLanguage, "📚 تفعيل وضع الامتحان عن بعد لهاتف ${ch.name}", "📚 Activate Exam Mode Remotely for ${ch.name}")
                 }
                 textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                 background = if (childExamOn) gradientBg("#B91C1C", "#EF4444", 12) else gradientBg("#7C3AED", "#6366F1", 12)
@@ -420,7 +420,7 @@ class MainActivity : AppCompatActivity() {
                                 if (ok) {
                                     sessionExamByChild[ch.childId] = false
                                     renderSelectedChild()
-                                    Toast.makeText(this@MainActivity, Strings.tr(store.lang, "🔓 تم إرسال أمر إيقاف وضع الامتحان لهاتف ${ch.name}!", "🔓 Sent Exam Mode OFF!"), Toast.LENGTH_LONG).show()
+                                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🔓 تم إرسال أمر إيقاف وضع الامتحان لهاتف ${ch.name}!", "🔓 Sent Exam Mode OFF!"), Toast.LENGTH_LONG).show()
                                 }
                             }
                         }.start()
@@ -429,19 +429,19 @@ class MainActivity : AppCompatActivity() {
                             orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(10), dp(18), dp(4))
                         }
                         val daysIn = EditText(this@MainActivity).apply {
-                            hint = Strings.tr(store.lang, "عدد أيام الامتحان (مثلاً: 7)", "Exam days (e.g. 7)")
+                            hint = Strings.tr(store.appLanguage, "عدد أيام الامتحان (مثلاً: 7)", "Exam days (e.g. 7)")
                             setText("7"); inputType = InputType.TYPE_CLASS_NUMBER
                         }
                         val gradeIn = EditText(this@MainActivity).apply {
-                            hint = Strings.tr(store.lang, "الصف الدراسي (اختياري، مثلاً: ثالثة إعدادي)", "Grade (optional)")
+                            hint = Strings.tr(store.appLanguage, "الصف الدراسي (اختياري، مثلاً: ثالثة إعدادي)", "Grade (optional)")
                             setText(ch.examGrade)
                         }
                         boxIn.addView(daysIn); boxIn.addView(gradeIn)
                         AlertDialog.Builder(this@MainActivity)
-                            .setTitle(Strings.tr(store.lang, "📚 تفعيل وضع الامتحان عن بعد لـ ${ch.name}", "📚 Remote Exam Mode for ${ch.name}"))
-                            .setMessage(Strings.tr(store.lang, "سيتم قفل الألعاب وتحديد ساعة للفيسبوك تلقائياً على هاتف ابنك طوال مدة الامتحانات.", "Games will be locked and Facebook limited to 60m/day on your child's phone."))
+                            .setTitle(Strings.tr(store.appLanguage, "📚 تفعيل وضع الامتحان عن بعد لـ ${ch.name}", "📚 Remote Exam Mode for ${ch.name}"))
+                            .setMessage(Strings.tr(store.appLanguage, "سيتم قفل الألعاب وتحديد ساعة للفيسبوك تلقائياً على هاتف ابنك طوال مدة الامتحانات.", "Games will be locked and Facebook limited to 60m/day on your child's phone."))
                             .setView(boxIn)
-                            .setPositiveButton(Strings.tr(store.lang, "تفعيل الآن", "Activate Now")) { _, _ ->
+                            .setPositiveButton(Strings.tr(store.appLanguage, "تفعيل الآن", "Activate Now")) { _, _ ->
                                 val d = (daysIn.text.toString().trim().toIntOrNull() ?: 7).coerceIn(1, 30)
                                 val gr = gradeIn.text.toString().trim()
                                 Thread {
@@ -452,12 +452,12 @@ class MainActivity : AppCompatActivity() {
                                         if (ok) {
                                             sessionExamByChild[ch.childId] = true
                                             renderSelectedChild()
-                                            Toast.makeText(this@MainActivity, Strings.tr(store.lang, "✅ تم تفعيل وضع الامتحان ($d أيام) على هاتف ${ch.name}!", "✅ Exam Mode ($d days) sent!"), Toast.LENGTH_LONG).show()
+                                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "✅ تم تفعيل وضع الامتحان ($d أيام) على هاتف ${ch.name}!", "✅ Exam Mode ($d days) sent!"), Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 }.start()
                             }
-                            .setNegativeButton(Strings.tr(store.lang, "إلغاء", "Cancel"), null)
+                            .setNegativeButton(Strings.tr(store.appLanguage, "إلغاء", "Cancel"), null)
                             .show()
                     }
                 }
@@ -475,9 +475,9 @@ class MainActivity : AppCompatActivity() {
                             sessionUnblockedByChild.getOrPut(ch.childId) { mutableSetOf() }.add(key)
                             sessionBlockedByChild[ch.childId]?.remove(key)
                             renderSelectedChild()
-                            Toast.makeText(this@MainActivity, Strings.tr(store.lang, "🔓 تم إرسال أمر فتح تطبيق $appName لهاتف ${ch.name}!", "🔓 Sent unblock for $appName!"), Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🔓 تم إرسال أمر فتح تطبيق $appName لهاتف ${ch.name}!", "🔓 Sent unblock for $appName!"), Toast.LENGTH_LONG).show()
                         } else {
-                            Toast.makeText(this@MainActivity, Strings.tr(store.lang, "⚠️ تعذر الإرسال", "⚠️ Failed to send"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "⚠️ تعذر الإرسال", "⚠️ Failed to send"), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }.start()
@@ -492,7 +492,7 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                 }
                 blkBox.addView(TextView(this@MainActivity).apply {
-                    text = Strings.tr(store.lang, "🔒 التطبيقات المحظورة / المقيّدة لدى ${ch.name} (اضغط لفتحها):", "🔒 Blocked / Restricted Apps for ${ch.name}:")
+                    text = Strings.tr(store.appLanguage, "🔒 التطبيقات المحظورة / المقيّدة لدى ${ch.name} (اضغط لفتحها):", "🔒 Blocked / Restricted Apps for ${ch.name}:")
                     textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F87171"))
                     setPadding(0, 0, 0, dp(6))
                 })
@@ -502,9 +502,9 @@ class MainActivity : AppCompatActivity() {
                         setPadding(0, dp(3), 0, dp(3))
                     }
                     val statusLbl = if (rApp.isFullyBlocked) {
-                        Strings.tr(store.lang, "محظور بالكامل", "Blocked")
+                        Strings.tr(store.appLanguage, "محظور بالكامل", "Blocked")
                     } else {
-                        Strings.tr(store.lang, "حد ${rApp.limitMinutes} د", "${rApp.limitMinutes}m limit")
+                        Strings.tr(store.appLanguage, "حد ${rApp.limitMinutes} د", "${rApp.limitMinutes}m limit")
                     }
                     rRow.addView(TextView(this@MainActivity).apply {
                         text = "• ${rApp.appName} ($statusLbl)"
@@ -512,7 +512,7 @@ class MainActivity : AppCompatActivity() {
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     })
                     rRow.addView(TextView(this@MainActivity).apply {
-                        text = Strings.tr(store.lang, "🔓 فتح التطبيق", "🔓 Unblock")
+                        text = Strings.tr(store.appLanguage, "🔓 فتح التطبيق", "🔓 Unblock")
                         textSize = 10.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                         background = gradientBg("#059669", "#10B981", 10)
                         setPadding(dp(10), dp(5), dp(10), dp(5))
@@ -525,7 +525,7 @@ class MainActivity : AppCompatActivity() {
 
             // Detailed Per-App Usage Breakdown (Today & Week) with Block + Unblock!
             cCard.addView(TextView(this@MainActivity).apply {
-                text = Strings.tr(store.lang, "📱 التطبيقات التي فتحها ${ch.name} اليوم والأسبوع:", "📱 Apps Used by ${ch.name} Today & This Week:")
+                text = Strings.tr(store.appLanguage, "📱 التطبيقات التي فتحها ${ch.name} اليوم والأسبوع:", "📱 Apps Used by ${ch.name} Today & This Week:")
                 textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); setPadding(0, dp(2), 0, dp(4))
             })
             val maxMin = maxOf(1, ch.apps.maxOfOrNull { it.todayMinutes } ?: 1)
@@ -540,24 +540,24 @@ class MainActivity : AppCompatActivity() {
                 })
                 aHdr.addView(TextView(this@MainActivity).apply {
                     text = if (isRestrictedNow) {
-                        Strings.tr(store.lang, "🔓 فتح / تعديل", "🔓 Unblock")
+                        Strings.tr(store.appLanguage, "🔓 فتح / تعديل", "🔓 Unblock")
                     } else {
-                        Strings.tr(store.lang, "🚫 قفل/تقييد", "🚫 Block")
+                        Strings.tr(store.appLanguage, "🚫 قفل/تقييد", "🚫 Block")
                     }
                     textSize = 10.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                     background = if (isRestrictedNow) gradientBg("#059669", "#10B981", 10) else gradientBg("#DC2626", "#EF4444", 10)
                     setPadding(dp(8), dp(4), dp(8), dp(4))
                     setOnClickListener {
                         val opts = arrayOf(
-                            Strings.tr(store.lang, "🔓 فتح التطبيق وإلغاء الحظر", "🔓 Unblock / Allow App"),
-                            Strings.tr(store.lang, "🚫 حظر كامل اليوم", "🚫 Block All Day"),
+                            Strings.tr(store.appLanguage, "🔓 فتح التطبيق وإلغاء الحظر", "🔓 Unblock / Allow App"),
+                            Strings.tr(store.appLanguage, "🚫 حظر كامل اليوم", "🚫 Block All Day"),
                             "⏱️ 15 دقيقة",
                             "⏱️ 30 دقيقة",
                             "⏱️ 60 دقيقة"
                         )
                         val minsArr = intArrayOf(-1, 0, 15, 30, 60)
                         AlertDialog.Builder(this@MainActivity)
-                            .setTitle(Strings.tr(store.lang, "التحكم في ${ap.appName} على هاتف ${ch.name}", "Control ${ap.appName}"))
+                            .setTitle(Strings.tr(store.appLanguage, "التحكم في ${ap.appName} على هاتف ${ch.name}", "Control ${ap.appName}"))
                             .setItems(opts) { _, which ->
                                 val lim = minsArr[which]
                                 if (lim == -1) {
@@ -579,9 +579,9 @@ class MainActivity : AppCompatActivity() {
                                                         isFullyBlocked = (lim == 0)
                                                     )
                                                 renderSelectedChild()
-                                                Toast.makeText(this@MainActivity, Strings.tr(store.lang, "✅ تم إرسال أمر تقييد ${ap.appName}!", "✅ Sent restriction for ${ap.appName}!"), Toast.LENGTH_LONG).show()
+                                                Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "✅ تم إرسال أمر تقييد ${ap.appName}!", "✅ Sent restriction for ${ap.appName}!"), Toast.LENGTH_LONG).show()
                                             } else {
-                                                Toast.makeText(this@MainActivity, Strings.tr(store.lang, "⚠️ تعذر الإرسال", "⚠️ Failed to send"), Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "⚠️ تعذر الإرسال", "⚠️ Failed to send"), Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     }.start()
@@ -603,7 +603,7 @@ class MainActivity : AppCompatActivity() {
         fun fetchChildrenLive() {
             listCol.removeAllViews()
             listCol.addView(TextView(this@MainActivity).apply {
-                text = Strings.tr(store.lang, "⏳ جاري تحديث تقارير الأبناء من السحابة...", "⏳ Refreshing live child reports...")
+                text = Strings.tr(store.appLanguage, "⏳ جاري تحديث تقارير الأبناء من السحابة...", "⏳ Refreshing live child reports...")
                 textSize = 13f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(20))
             })
             Thread {
@@ -693,18 +693,18 @@ class MainActivity : AppCompatActivity() {
             background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 26)
         }
         box.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "👥 اختر الفئة العمرية ونوع الحساب", "👥 Choose Age Group & Role")
+            text = Strings.tr(store.appLanguage, "👥 اختر الفئة العمرية ونوع الحساب", "👥 Choose Age Group & Role")
             textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
             gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
         })
         box.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "يتم ضبط خصائص التطبيق تلقائيًا حسب العمر:\n• حتى 15 سنة (طفل/طالب): يشمل المراقبة والمؤقتات وحماية الويب والتبنيد.\n• 16 سنة فأكثر (والد/كبير): واجهة عبادة وتنظيم بدون قيود المراقبة.", "App features adapt to your age:\n• Up to 15 (Child/Student): Full timers, Safe DNS & limits.\n• 16+ (Parent/Adult): Clean worship & schedule experience.")
+            text = Strings.tr(store.appLanguage, "يتم ضبط خصائص التطبيق تلقائيًا حسب العمر:\n• حتى 15 سنة (طفل/طالب): يشمل المراقبة والمؤقتات وحماية الويب والتبنيد.\n• 16 سنة فأكثر (والد/كبير): واجهة عبادة وتنظيم بدون قيود المراقبة.", "App features adapt to your age:\n• Up to 15 (Child/Student): Full timers, Safe DNS & limits.\n• 16+ (Parent/Adult): Clean worship & schedule experience.")
             textSize = 12.5f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(14))
         })
         val ageInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             if (store.userAge > 0) setText(store.userAge.toString())
-            hint = Strings.tr(store.lang, "اكتب عمرك بالأرقام (مثال: 15 أو 35)", "Enter your age (e.g. 15 or 35)")
+            hint = Strings.tr(store.appLanguage, "اكتب عمرك بالأرقام (مثال: 15 أو 35)", "Enter your age (e.g. 15 or 35)")
             setTextColor(textPrimary()); setHintTextColor(textMuted())
             background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -716,7 +716,7 @@ class MainActivity : AppCompatActivity() {
         dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
 
         box.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "👦 فئة الأطفال / الطلاب (حتى 15 سنة — وضع المراقبة)", "👦 Child / Student (Up to 15 — Monitored)")
+            text = Strings.tr(store.appLanguage, "👦 فئة الأطفال / الطلاب (حتى 15 سنة — وضع المراقبة)", "👦 Child / Student (Up to 15 — Monitored)")
             gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradientBg("#0284C7", "#0EA5E9", 16)
             setPadding(dp(14), dp(11), dp(14), dp(11))
@@ -731,7 +731,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
         box.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "👨‍👩‍👦 فئة الوالد / الكبار (16 سنة فأكثر — وضع التحكم)", "👨‍👩‍👦 Parent / Adult (16+ — Control Mode)")
+            text = Strings.tr(store.appLanguage, "👨‍👩‍👦 فئة الوالد / الكبار (16 سنة فأكثر — وضع التحكم)", "👨‍👩‍👦 Parent / Adult (16+ — Control Mode)")
             gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradientBg("#059669", "#10B981", 16)
             setPadding(dp(14), dp(11), dp(14), dp(11))
@@ -936,7 +936,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(4))
         })
         box.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "يتوفر تحديث جديد للتطبيق!", "New Update Available!")
+            text = Strings.tr(store.appLanguage, "يتوفر تحديث جديد للتطبيق!", "New Update Available!")
             textSize = 18.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#34D399"))
@@ -944,7 +944,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(6))
         })
         box.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "الإصدار الحالي: v$curVer   ⬅   الجديد: ${rel.versionTag}", "Current: v$curVer  ->  New: ${rel.versionTag}")
+            text = Strings.tr(store.appLanguage, "الإصدار الحالي: v$curVer   ⬅   الجديد: ${rel.versionTag}", "Current: v$curVer  ->  New: ${rel.versionTag}")
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FDE68A"))
@@ -987,7 +987,7 @@ class MainActivity : AppCompatActivity() {
         dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
 
         val installNowBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "🚀 تثبيت الآن", "🚀 Install Now")
+            text = Strings.tr(store.appLanguage, "🚀 تثبيت الآن", "🚀 Install Now")
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -1003,7 +1003,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val installLaterBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "⏳ التثبيت لاحقاً", "⏳ Install Later")
+            text = Strings.tr(store.appLanguage, "⏳ التثبيت لاحقاً", "⏳ Install Later")
             textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(textPrimary())
@@ -1016,7 +1016,7 @@ class MainActivity : AppCompatActivity() {
                 dlg.dismiss()
                 Toast.makeText(
                     this@MainActivity,
-                    Strings.tr(store.lang, "حسناً! يمكنك التحديث يدوياً في أي وقت من الإدارة ← التحديثات", "Got it! You can update anytime from Manage -> Updates"),
+                    Strings.tr(store.appLanguage, "حسناً! يمكنك التحديث يدوياً في أي وقت من الإدارة ← التحديثات", "Got it! You can update anytime from Manage -> Updates"),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -1082,7 +1082,7 @@ class MainActivity : AppCompatActivity() {
         if (UpdateManager.needsInstallPermission(this)) {
             Toast.makeText(
                 this,
-                Strings.tr(store.lang, "يرجى تفعيل إذن (تثبيت التطبيقات غير المعروفة) لـ ميقات المسلم ثم الضغط على تحديث مرة أخرى", "Please allow 'Install unknown apps' for Miqat Al-Muslim, then tap Update again"),
+                Strings.tr(store.appLanguage, "يرجى تفعيل إذن (تثبيت التطبيقات غير المعروفة) لـ ميقات المسلم ثم الضغط على تحديث مرة أخرى", "Please allow 'Install unknown apps' for Miqat Al-Muslim, then tap Update again"),
                 Toast.LENGTH_LONG
             ).show()
             UpdateManager.openInstallPermissionSettings(this)
@@ -1090,7 +1090,7 @@ class MainActivity : AppCompatActivity() {
         }
         updateInProgress = true
         val spinner = showLoadingSpinnerDialog(
-            Strings.tr(store.lang, "جاري تحميل التحديث الآن، يرجى الانتظار...", "Downloading update, please wait...")
+            Strings.tr(store.appLanguage, "جاري تحميل التحديث الآن، يرجى الانتظار...", "Downloading update, please wait...")
         )
         Thread {
             val (ok, err) = UpdateManager.downloadAndInstallApk(this, apkUrl)
@@ -1241,50 +1241,50 @@ class MainActivity : AppCompatActivity() {
         val steps = listOf(
             TourStep(
                 0, -1, "🏠",
-                Strings.tr(store.lang, "1. الشاشة الرئيسية (كارت الوسام ثلاثي الأبعاد)", "1. Home Screen (3D Rank Card)"),
-                Strings.tr(store.lang, "هنا ترى وسامك الحالي ودرعك ومستواك (من 1 إلى 10) ونقاط طاعتك وعدد تسبيحاتك، وتحته بطاقة الترحيب وحالة حماية التطبيقات والويب.", "See your 3D Rank Shield, Level (1–10), Obedience Points, Tasbeeh count, plus your Greeting & Protection status."),
+                Strings.tr(store.appLanguage, "1. الشاشة الرئيسية (كارت الوسام ثلاثي الأبعاد)", "1. Home Screen (3D Rank Card)"),
+                Strings.tr(store.appLanguage, "هنا ترى وسامك الحالي ودرعك ومستواك (من 1 إلى 10) ونقاط طاعتك وعدد تسبيحاتك، وتحته بطاقة الترحيب وحالة حماية التطبيقات والويب.", "See your 3D Rank Shield, Level (1–10), Obedience Points, Tasbeeh count, plus your Greeting & Protection status."),
                 "#0284C7"
             ),
             TourStep(
                 2, -1, "📿",
-                Strings.tr(store.lang, "2. قسم الأذكار وطاعتك والسبحة والدعاء", "2. Adhkar, Ta'atak, Free Tasbeeh & Dua"),
-                Strings.tr(store.lang, "هنا لوحة أوسمتك ومستوياتك، وقسم «طاعتك» للمهام اليومية الثابتة، و«السبحة الحرة» بدون عدد محدد، و«الدعاء» بـ 5 أوراد يومية مع الأجر بالنشر!", "Your 10-level badges, Ta'atak daily missions, Free Prophetic Tasbeeh, 5 Daily Dua Wirds, and Share Reward!"),
+                Strings.tr(store.appLanguage, "2. قسم الأذكار وطاعتك والسبحة والدعاء", "2. Adhkar, Ta'atak, Free Tasbeeh & Dua"),
+                Strings.tr(store.appLanguage, "هنا لوحة أوسمتك ومستوياتك، وقسم «طاعتك» للمهام اليومية الثابتة، و«السبحة الحرة» بدون عدد محدد، و«الدعاء» بـ 5 أوراد يومية مع الأجر بالنشر!", "Your 10-level badges, Ta'atak daily missions, Free Prophetic Tasbeeh, 5 Daily Dua Wirds, and Share Reward!"),
                 "#D97706"
             ),
             TourStep(
                 3, -1, "📅",
-                Strings.tr(store.lang, "3. قسم الجدول اليومي والمهام", "3. Daily Schedule & Tasks"),
-                Strings.tr(store.lang, "رتّب يومك ومذاكرتك وتابع صلواتك الخمس وورد الصلاة على النبي، وكل التزام حقيقي يمنحك +5 نقاط طاعة!", "Organize your daily study schedule and track your 5 daily prayers — every completed item earns +5 pts!"),
+                Strings.tr(store.appLanguage, "3. قسم الجدول اليومي والمهام", "3. Daily Schedule & Tasks"),
+                Strings.tr(store.appLanguage, "رتّب يومك ومذاكرتك وتابع صلواتك الخمس وورد الصلاة على النبي، وكل التزام حقيقي يمنحك +5 نقاط طاعة!", "Organize your daily study schedule and track your 5 daily prayers — every completed item earns +5 pts!"),
                 "#059669"
             ),
             TourStep(
                 4, -1, "🕌",
-                Strings.tr(store.lang, "4. قسم مواقيت الصلاة وبوصلة القبلة", "4. Prayer Times & Qibla Compass"),
-                Strings.tr(store.lang, "مواقيت دقيقة للأذان والإقامة مع إسكات فوري بزر الصوت، وبوصلة قبلة إسلامية فائقة الدقة بتصميم فاخر.", "Accurate Adhan & Iqama alerts with instant volume-key silence, plus the ornate Islamic Qibla compass."),
+                Strings.tr(store.appLanguage, "4. قسم مواقيت الصلاة وبوصلة القبلة", "4. Prayer Times & Qibla Compass"),
+                Strings.tr(store.appLanguage, "مواقيت دقيقة للأذان والإقامة مع إسكات فوري بزر الصوت، وبوصلة قبلة إسلامية فائقة الدقة بتصميم فاخر.", "Accurate Adhan & Iqama alerts with instant volume-key silence, plus the ornate Islamic Qibla compass."),
                 "#0EA5E9"
             ),
             TourStep(
                 6, -1, "🤖",
-                Strings.tr(store.lang, "5. المساعد الذكي «مسلم AI»", "5. Muslim AI Smart Assistant"),
-                Strings.tr(store.lang, "اسأله في أي مسألة دينية أو حديث أو تنظيم وقت — يفهم سياق محادثتك ويجيبك فوراً بوضوح!", "Ask about Islamic rulings, Hadith, or time planning — context-aware and instant!"),
+                Strings.tr(store.appLanguage, "5. المساعد الذكي «مسلم AI»", "5. Muslim AI Smart Assistant"),
+                Strings.tr(store.appLanguage, "اسأله في أي مسألة دينية أو حديث أو تنظيم وقت — يفهم سياق محادثتك ويجيبك فوراً بوضوح!", "Ask about Islamic rulings, Hadith, or time planning — context-aware and instant!"),
                 "#7C3AED"
             ),
             TourStep(
                 5, 0, "🛡️",
-                Strings.tr(store.lang, "6. لوحة الإدارة: حجب التطبيقات والحدود", "6. Admin Panel: App Blocking & Limits"),
-                Strings.tr(store.lang, "هنا تتحكم في كل تطبيق على جهازك: ضع له حداً يومياً أو احجبه وقت الصلاة أو قفله بالكامل لحماية وقتك!", "Control every app on your device: set daily time limits or lock distracting apps during prayers!"),
+                Strings.tr(store.appLanguage, "6. لوحة الإدارة: حجب التطبيقات والحدود", "6. Admin Panel: App Blocking & Limits"),
+                Strings.tr(store.appLanguage, "هنا تتحكم في كل تطبيق على جهازك: ضع له حداً يومياً أو احجبه وقت الصلاة أو قفله بالكامل لحماية وقتك!", "Control every app on your device: set daily time limits or lock distracting apps during prayers!"),
                 "#DC2626"
             ),
             TourStep(
                 5, 1, "👨‍👩‍👦",
-                Strings.tr(store.lang, "7. لوحة الإدارة: الرقابة العائلية والبيانات", "7. Admin Panel: Cloud Family Control"),
-                Strings.tr(store.lang, "اربط جهاز الوالد بجهاز الطفل بكود عائلي آمن لمتابعة استهلاك التطبيقات يومياً، وحظر التطبيقات أو تحديد حد الإنترنت عن بُعد!", "Link Parent & Child devices with a 6-digit Family Code to view live usage, block apps, or set remote data limits!"),
+                Strings.tr(store.appLanguage, "7. لوحة الإدارة: الرقابة العائلية والبيانات", "7. Admin Panel: Cloud Family Control"),
+                Strings.tr(store.appLanguage, "اربط جهاز الوالد بجهاز الطفل بكود عائلي آمن لمتابعة استهلاك التطبيقات يومياً، وحظر التطبيقات أو تحديد حد الإنترنت عن بُعد!", "Link Parent & Child devices with a 6-digit Family Code to view live usage, block apps, or set remote data limits!"),
                 "#0284C7"
             ),
             TourStep(
                 5, 2, "⚙️",
-                Strings.tr(store.lang, "8. لوحة الإدارة: الأمان والنسخ الاحتياطي والتحديث", "8. Admin Panel: Safety, Backup & OTA"),
-                Strings.tr(store.lang, "فعّل حماية الويب الآمن (Safe DNS)، بدّل لثيم رمضان أو العيد، صدّر إعداداتك بملف .mtk، وحدّث التطبيق تلقائياً!", "Enable Safe DNS web protection, switch to Ramadan/Eid theme, export .mtk backups, and auto-update!"),
+                Strings.tr(store.appLanguage, "8. لوحة الإدارة: الأمان والنسخ الاحتياطي والتحديث", "8. Admin Panel: Safety, Backup & OTA"),
+                Strings.tr(store.appLanguage, "فعّل حماية الويب الآمن (Safe DNS)، بدّل لثيم رمضان أو العيد، صدّر إعداداتك بملف .mtk، وحدّث التطبيق تلقائياً!", "Enable Safe DNS web protection, switch to Ramadan/Eid theme, export .mtk backups, and auto-update!"),
                 "#059669"
             )
         )
@@ -1315,14 +1315,14 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
         val prevBtn = Button(this).apply {
-            text = Strings.tr(store.lang, "السابق", "Prev")
+            text = Strings.tr(store.appLanguage, "السابق", "Prev")
             textSize = 12.5f; isAllCaps = false
             background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
             setTextColor(Color.parseColor(btnNeutralFg()))
             layoutParams = LinearLayout.LayoutParams(0, dp(42), 0.9f).apply { marginEnd = dp(6) }
         }
         val skipBtn = Button(this).apply {
-            text = Strings.tr(store.lang, "إنهاء", "Finish")
+            text = Strings.tr(store.appLanguage, "إنهاء", "Finish")
             textSize = 12.5f; isAllCaps = false
             background = gradientBg("#475569", "#334155", 12)
             setTextColor(Color.WHITE)
@@ -1361,12 +1361,12 @@ class MainActivity : AppCompatActivity() {
             renderTab(st.tabIdx)
 
             iconTv.text = st.icon
-            badgeTv.text = Strings.tr(store.lang, "جولة تفاعلية حية • الخطوة ${step + 1} من ${steps.size}", "Live Interactive Tour • Step ${step + 1} of ${steps.size}")
+            badgeTv.text = Strings.tr(store.appLanguage, "جولة تفاعلية حية • الخطوة ${step + 1} من ${steps.size}", "Live Interactive Tour • Step ${step + 1} of ${steps.size}")
             titleTv.text = st.title
             bodyTv.text = st.body
             prevBtn.visibility = if (step > 0) View.VISIBLE else View.GONE
             nextStepBtn.background = gradientBg(st.accent, st.accent, 12)
-            nextStepBtn.text = if (step == steps.lastIndex) (Strings.tr(store.lang, "ابدأ الاستخدام 🚀", "Start Now 🚀")) else (Strings.tr(store.lang, "القسم التالي ←", "Next Section →"))
+            nextStepBtn.text = if (step == steps.lastIndex) (Strings.tr(store.appLanguage, "ابدأ الاستخدام 🚀", "Start Now 🚀")) else (Strings.tr(store.appLanguage, "القسم التالي ←", "Next Section →"))
         }
 
         fun finishTour() {
@@ -1403,14 +1403,14 @@ class MainActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@post
                 val ar = store.isArabic
                 AlertDialog.Builder(this)
-                    .setTitle(Strings.tr(store.lang, "🚀 تحديث جديد متاح (${rel.versionTag})", "🚀 New Update Available (${rel.versionTag})"))
+                    .setTitle(Strings.tr(store.appLanguage, "🚀 تحديث جديد متاح (${rel.versionTag})", "🚀 New Update Available (${rel.versionTag})"))
                     .setMessage(
-                        Strings.tr(store.lang, "يتوفر إصدار أحدث من ميقات المسلم (${rel.versionTag}).\nهل تريد تحميله وتثبيته الآن؟", "A newer version (${rel.versionTag}) is available.\nDownload and install now?")
+                        Strings.tr(store.appLanguage, "يتوفر إصدار أحدث من ميقات المسلم (${rel.versionTag}).\nهل تريد تحميله وتثبيته الآن؟", "A newer version (${rel.versionTag}) is available.\nDownload and install now?")
                     )
-                    .setPositiveButton(Strings.tr(store.lang, "تحديث الآن", "Update Now")) { _, _ ->
+                    .setPositiveButton(Strings.tr(store.appLanguage, "تحديث الآن", "Update Now")) { _, _ ->
                         launchApkUpdate(rel.apkDownloadUrl)
                     }
-                    .setNegativeButton(Strings.tr(store.lang, "لاحقاً", "Later"), null)
+                    .setNegativeButton(Strings.tr(store.appLanguage, "لاحقاً", "Later"), null)
                     .show()
             }
         }.start()
@@ -1424,7 +1424,7 @@ class MainActivity : AppCompatActivity() {
             background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 26)
         }
         box.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "👤 ملفك الشخصي في ميقات المسلم", "👤 Your Profile")
+            text = Strings.tr(store.appLanguage, "👤 ملفك الشخصي في ميقات المسلم", "👤 Your Profile")
             textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
             gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12))
         })
@@ -1433,7 +1433,7 @@ class MainActivity : AppCompatActivity() {
         }
         box.addView(avPreview)
         val pickPhotoBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "📷 اختيار صورة شخصية من المعرض", "📷 Choose Profile Photo")
+            text = Strings.tr(store.appLanguage, "📷 اختيار صورة شخصية من المعرض", "📷 Choose Profile Photo")
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = gradientBg("#0284C7", "#0EA5E9", 14)
             setPadding(dp(14), dp(8), dp(14), dp(8))
@@ -1443,7 +1443,7 @@ class MainActivity : AppCompatActivity() {
 
         val input = EditText(this).apply {
             setText(store.userName)
-            hint = Strings.tr(store.lang, "اكتب اسمك (مثال: أنس)", "Enter your name (e.g. Anas)")
+            hint = Strings.tr(store.appLanguage, "اكتب اسمك (مثال: أنس)", "Enter your name (e.g. Anas)")
             setTextColor(textPrimary()); setHintTextColor(textMuted())
             background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -1460,13 +1460,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         val saveBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "💾 حفظ الاسم والصورة", "💾 Save Profile")
+            text = Strings.tr(store.appLanguage, "💾 حفظ الاسم والصورة", "💾 Save Profile")
             textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = gradientBg("#059669", "#10B981", 16)
             setPadding(dp(16), dp(11), dp(16), dp(11))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             setOnClickListener {
-                store.userName = input.text.toString().trim().ifEmpty { Strings.tr(store.lang, "أنس", "Anas") }
+                store.userName = input.text.toString().trim().ifEmpty { Strings.tr(store.appLanguage, "أنس", "Anas") }
                 dlg.dismiss()
                 if (store.userRole.isBlank()) {
                     promptAgeAndRole()
@@ -1711,16 +1711,16 @@ class MainActivity : AppCompatActivity() {
             val locName = PrayerCalculator.localizedName(selK, ar)
             sky.skyPhase = skyPhaseForKey(selK)
             if (targetMs >= now) {
-                sky.nextPrayerLabel = Strings.tr(store.lang, "$locName بعد", "$locName in")
+                sky.nextPrayerLabel = Strings.tr(store.appLanguage, "$locName بعد", "$locName in")
                 sky.countdownHms = PrayerCalculator.formatCountdownHms(targetMs - now)
             } else {
-                sky.nextPrayerLabel = Strings.tr(store.lang, "$locName منذ", "$locName ago")
+                sky.nextPrayerLabel = Strings.tr(store.appLanguage, "$locName منذ", "$locName ago")
                 sky.countdownHms = PrayerCalculator.formatCountdownHms(now - targetMs)
             }
         } else {
             val nxt = PrayerCalculator.getNextPrayer(store.latitude, store.longitude, store.timezoneOffset, ar)
             sky.skyPhase = PrayerCalculator.getCurrentSkyPhase(store.latitude, store.longitude, store.timezoneOffset)
-            sky.nextPrayerLabel = Strings.tr(store.lang, "${nxt.first} بعد", "${nxt.first} in")
+            sky.nextPrayerLabel = Strings.tr(store.appLanguage, "${nxt.first} بعد", "${nxt.first} in")
             sky.countdownHms = PrayerCalculator.formatCountdownHms(nxt.second - now)
         }
         sky.locationLabel = "📍 ${store.cityName}"
@@ -1757,11 +1757,11 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         hdrText.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "مسلم AI — المساعد الشرعي", "Muslim AI — Islamic Assistant")
+            text = Strings.tr(store.appLanguage, "مسلم AI — المساعد الشرعي", "Muslim AI — Islamic Assistant")
             textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
         })
         hdrText.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "اسأل أي سؤال ديني أو تحقق من صحة حديث بالأدلة ✨", "Ask any Islamic question or verify Hadith with evidence ✨")
+            text = Strings.tr(store.appLanguage, "اسأل أي سؤال ديني أو تحقق من صحة حديث بالأدلة ✨", "Ask any Islamic question or verify Hadith with evidence ✨")
             textSize = 11.5f; setTextColor(textMuted())
         })
         val avatarEditBtn = makeSenderAvatarView(true, 38).apply {
@@ -1819,7 +1819,7 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             bubble.addView(TextView(this).apply {
-                text = if (isUser) store.userName.ifBlank { Strings.tr(store.lang, "أنت", "You") } else (Strings.tr(store.lang, "مسلم AI", "Muslim AI"))
+                text = if (isUser) store.userName.ifBlank { Strings.tr(store.appLanguage, "أنت", "You") } else (Strings.tr(store.appLanguage, "مسلم AI", "Muslim AI"))
                 textSize = 11f; setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor(if (isUser) "#34D399" else "#38BDF8"))
                 setPadding(0, 0, 0, dp(3))
@@ -1841,7 +1841,7 @@ class MainActivity : AppCompatActivity() {
 
         if (muslimAiHistory.isEmpty()) {
             muslimAiHistory.add(
-                false to (Strings.tr(store.lang, "السلام عليكم ورحمة الله وبركاته 👋\nأنا مسلم AI — اسألني أي سؤال شرعي أو تحقق من صحة أي حديث بالأدلة والمصادر الموثّقة.", "Assalamu Alaikum 👋\nI am Muslim AI — ask any Islamic question or verify a Hadith with authentic references."))
+                false to (Strings.tr(store.appLanguage, "السلام عليكم ورحمة الله وبركاته 👋\nأنا مسلم AI — اسألني أي سؤال شرعي أو تحقق من صحة أي حديث بالأدلة والمصادر الموثّقة.", "Assalamu Alaikum 👋\nI am Muslim AI — ask any Islamic question or verify a Hadith with authentic references."))
             )
         }
         muslimAiHistory.forEach { (isU, msg) -> addChatBubble(isU, msg) }
@@ -1854,13 +1854,13 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
         }
         val inputEt = EditText(this).apply {
-            hint = Strings.tr(store.lang, "اكتب سؤالك الشرعي أو الحديث هنا...", "Ask your question here...")
+            hint = Strings.tr(store.appLanguage, "اكتب سؤالك الشرعي أو الحديث هنا...", "Ask your question here...")
             setTextColor(textPrimary()); setHintTextColor(textMuted())
             background = null; textSize = 13.5f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
         }
         val sendBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "إرسال 🚀", "Send 🚀")
+            text = Strings.tr(store.appLanguage, "إرسال 🚀", "Send 🚀")
             textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = gradientBg("#059669", "#10B981", 16)
             setPadding(dp(14), dp(9), dp(14), dp(9))
@@ -1975,24 +1975,24 @@ class MainActivity : AppCompatActivity() {
         }
 
         addBubble(
-            Strings.tr(store.lang, "🤖 مسلم AI", "🤖 Muslim AI"),
-            Strings.tr(store.lang, "السلام عليكم! أنا «مسلم AI» — اسألني أي سؤال ديني أو تحقق من دليل وصحة الأحاديث المشهورة.", "Assalamu Alaikum! I am Muslim AI. Ask me any Islamic question or verify famous Hadiths."),
+            Strings.tr(store.appLanguage, "🤖 مسلم AI", "🤖 Muslim AI"),
+            Strings.tr(store.appLanguage, "السلام عليكم! أنا «مسلم AI» — اسألني أي سؤال ديني أو تحقق من دليل وصحة الأحاديث المشهورة.", "Assalamu Alaikum! I am Muslim AI. Ask me any Islamic question or verify famous Hadiths."),
             isUser = false
         )
 
         val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val qInput = EditText(this).apply {
-            hint = Strings.tr(store.lang, "اكتب سؤالك أو الحديث هنا...", "Type your question...")
+            hint = Strings.tr(store.appLanguage, "اكتب سؤالك أو الحديث هنا...", "Type your question...")
             textSize = 13.5f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         }
         fun sendQ(q: String) {
             val clean = q.trim()
             if (clean.isEmpty()) return
-            addBubble(Strings.tr(store.lang, "👤 أنت", "👤 You"), clean, isUser = true)
+            addBubble(Strings.tr(store.appLanguage, "👤 أنت", "👤 You"), clean, isUser = true)
             qInput.text.clear()
             val loadingTv = TextView(this).apply {
-                text = Strings.tr(store.lang, "⏳ جاري البحث على الإنترنت عن الإجابة والدليل...", "⏳ Searching online for verified answer...")
+                text = Strings.tr(store.appLanguage, "⏳ جاري البحث على الإنترنت عن الإجابة والدليل...", "⏳ Searching online for verified answer...")
                 textSize = 13f; setTextColor(Color.parseColor("#38BDF8")); setPadding(dp(8), dp(6), dp(8), dp(6))
             }
             chatCol.addView(loadingTv)
@@ -2001,12 +2001,12 @@ class MainActivity : AppCompatActivity() {
                 val ans = MuslimAiEngine.answerOnline(clean, ar)
                 uiHandler.post {
                     chatCol.removeView(loadingTv)
-                    addBubble(Strings.tr(store.lang, "🤖 مسلم AI", "🤖 Muslim AI"), ans, isUser = false)
+                    addBubble(Strings.tr(store.appLanguage, "🤖 مسلم AI", "🤖 Muslim AI"), ans, isUser = false)
                 }
             }.start()
         }
         val sendBtn = Button(this).apply {
-            text = Strings.tr(store.lang, "إرسال", "Ask")
+            text = Strings.tr(store.appLanguage, "إرسال", "Ask")
             isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradientBg("#059669", "#10B981", 10)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40))
@@ -2030,9 +2030,9 @@ class MainActivity : AppCompatActivity() {
         box.addView(inputRow)
 
         AlertDialog.Builder(this)
-            .setTitle(Strings.tr(store.lang, "🤖 مسلم AI — المساعد الديني والحديثي", "🤖 Muslim AI Assistant"))
+            .setTitle(Strings.tr(store.appLanguage, "🤖 مسلم AI — المساعد الديني والحديثي", "🤖 Muslim AI Assistant"))
             .setView(box)
-            .setPositiveButton(Strings.tr(store.lang, "إغلاق", "Close"), null)
+            .setPositiveButton(Strings.tr(store.appLanguage, "إغلاق", "Close"), null)
             .show()
     }
 
@@ -2333,12 +2333,12 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
         }
         hdr.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "🛡️ لوحة تفعيل صلاحيات الحماية الإجبارية", "🛡️ Mandatory Protection Permissions")
+            text = Strings.tr(store.appLanguage, "🛡️ لوحة تفعيل صلاحيات الحماية الإجبارية", "🛡️ Mandatory Protection Permissions")
             textSize = 17.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
             gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
         })
         hdr.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "لن يعمل التطبيق إلا بعد تفعيل جميع الصلاحيات التالية، لضمان عمل قفل الصلاة، والتبنيد، والصامت التلقائي وإلغائه، والتذكيرات بدقة 100%.", "Please enable all required permissions below so Prayer Lock, 4h Ban, Auto-Silent, and Reminders work reliably.")
+            text = Strings.tr(store.appLanguage, "لن يعمل التطبيق إلا بعد تفعيل جميع الصلاحيات التالية، لضمان عمل قفل الصلاة، والتبنيد، والصامت التلقائي وإلغائه، والتذكيرات بدقة 100%.", "Please enable all required permissions below so Prayer Lock, 4h Ban, Auto-Silent, and Reminders work reliably.")
             textSize = 13f; setTextColor(textPrimary()); gravity = Gravity.CENTER
             setLineSpacing(dp(3).toFloat(), 1.0f)
         })
@@ -2347,8 +2347,8 @@ class MainActivity : AppCompatActivity() {
         data class PermRow(val title: String, val desc: String, val granted: Boolean, val onGrant: () -> Unit)
         val rows = listOf(
             PermRow(
-                Strings.tr(store.lang, "1. الظهور فوق التطبيقات", "1. Display Over Other Apps"),
-                Strings.tr(store.lang, "ضروري لقفل الشاشة وقت الصلاة وتبنيد الـ 4 ساعات.", "Required for Prayer Lock & 4-Hour Ban."),
+                Strings.tr(store.appLanguage, "1. الظهور فوق التطبيقات", "1. Display Over Other Apps"),
+                Strings.tr(store.appLanguage, "ضروري لقفل الشاشة وقت الصلاة وتبنيد الـ 4 ساعات.", "Required for Prayer Lock & 4-Hour Ban."),
                 hasOverlayPerm()
             ) {
                 try {
@@ -2356,22 +2356,22 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: Exception) { }
             },
             PermRow(
-                Strings.tr(store.lang, "2. الوصول لإحصائيات الاستخدام", "2. Usage Access"),
-                Strings.tr(store.lang, "لو ظهر «إعداد محظور»: اضغط زر (فك الحظر) أسفل ← الثلاث نقاط (⋮) ← السماح بالإعدادات المحظورة، ثم ارجع وفعّله.", "If Restricted: tap Unlock below → 3 dots (⋮) → Allow restricted settings, then enable."),
+                Strings.tr(store.appLanguage, "2. الوصول لإحصائيات الاستخدام", "2. Usage Access"),
+                Strings.tr(store.appLanguage, "لو ظهر «إعداد محظور»: اضغط زر (فك الحظر) أسفل ← الثلاث نقاط (⋮) ← السماح بالإعدادات المحظورة، ثم ارجع وفعّله.", "If Restricted: tap Unlock below → 3 dots (⋮) → Allow restricted settings, then enable."),
                 hasUsagePerm()
             ) {
                 try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { }
             },
             PermRow(
-                Strings.tr(store.lang, "3. صلاحية عدم الإزعاج والصامت", "3. Do Not Disturb Access"),
-                Strings.tr(store.lang, "ضروري لكتم الهاتف وقت الإقامة وإلغاء الصامت تلقائيًا بعد الصلاة.", "Required to mute during Iqama & auto-unmute after prayer."),
+                Strings.tr(store.appLanguage, "3. صلاحية عدم الإزعاج والصامت", "3. Do Not Disturb Access"),
+                Strings.tr(store.appLanguage, "ضروري لكتم الهاتف وقت الإقامة وإلغاء الصامت تلقائيًا بعد الصلاة.", "Required to mute during Iqama & auto-unmute after prayer."),
                 hasDndPerm()
             ) {
                 try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) { }
             },
             PermRow(
-                Strings.tr(store.lang, "4. استثناء البطارية في الخلفية (اختياري)", "4. Battery Optimization (Optional)"),
-                Strings.tr(store.lang, "اختياري (لا يمنع فتح التطبيق) — يُنصح بتفعيله إن أمكن لثبات التذكير.", "Optional (not required to enter) — recommended for 24/7 alerts."),
+                Strings.tr(store.appLanguage, "4. استثناء البطارية في الخلفية (اختياري)", "4. Battery Optimization (Optional)"),
+                Strings.tr(store.appLanguage, "اختياري (لا يمنع فتح التطبيق) — يُنصح بتفعيله إن أمكن لثبات التذكير.", "Optional (not required to enter) — recommended for 24/7 alerts."),
                 hasBatteryIgnorePerm()
             ) {
                 try {
@@ -2412,7 +2412,7 @@ class MainActivity : AppCompatActivity() {
 
             if (!r.granted) {
                 card.addView(TextView(this).apply {
-                    text = Strings.tr(store.lang, "تفعيل", "Enable")
+                    text = Strings.tr(store.appLanguage, "تفعيل", "Enable")
                     textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                     background = gradientBg("#DC2626", "#EF4444", 14)
                     setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -2421,7 +2421,7 @@ class MainActivity : AppCompatActivity() {
                 })
             } else {
                 card.addView(TextView(this).apply {
-                    text = Strings.tr(store.lang, "مفعّل ✓", "Active ✓")
+                    text = Strings.tr(store.appLanguage, "مفعّل ✓", "Active ✓")
                     textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
                     setPadding(dp(8), dp(6), dp(8), dp(6))
                 })
@@ -2430,17 +2430,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         val checkBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "🔄 التحقق من الصلاحيات والدخول للتطبيق", "🔄 Verify Permissions & Enter App")
+            text = Strings.tr(store.appLanguage, "🔄 التحقق من الصلاحيات والدخول للتطبيق", "🔄 Verify Permissions & Enter App")
             textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = gradientBg("#0284C7", "#10B981", 18)
             setPadding(dp(16), dp(13), dp(16), dp(13))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
             setOnClickListener {
                 if (areAllRequiredPermissionsGranted()) {
-                    Toast.makeText(this@MainActivity, Strings.tr(store.lang, "✅ تم تفعيل جميع الصلاحيات بنجاح!", "✅ All permissions granted!"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "✅ تم تفعيل جميع الصلاحيات بنجاح!", "✅ All permissions granted!"), Toast.LENGTH_SHORT).show()
                     renderTab(0)
                 } else {
-                    Toast.makeText(this@MainActivity, Strings.tr(store.lang, "⚠️ يرجى تفعيل جميع الصلاحيات التي بجانبها ❌ أولًا", "⚠️ Please enable all ❌ permissions first"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "⚠️ يرجى تفعيل جميع الصلاحيات التي بجانبها ❌ أولًا", "⚠️ Please enable all ❌ permissions first"), Toast.LENGTH_SHORT).show()
                     renderTab(currentTab)
                 }
             }
@@ -2448,7 +2448,7 @@ class MainActivity : AppCompatActivity() {
         col.addView(checkBtn)
 
         val appInfoBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "🔓 فك حظر الإعدادات المحظورة (معلومات التطبيق ← ⋮)", "🔓 Unlock Restricted Settings (App Info → ⋮)")
+            text = Strings.tr(store.appLanguage, "🔓 فك حظر الإعدادات المحظورة (معلومات التطبيق ← ⋮)", "🔓 Unlock Restricted Settings (App Info → ⋮)")
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = gradientBg("#D97706", "#F59E0B", 16)
             setPadding(dp(14), dp(11), dp(14), dp(11))
@@ -2462,7 +2462,7 @@ class MainActivity : AppCompatActivity() {
         col.addView(appInfoBtn)
 
         val guideBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "📖 دليل فك حظر «الإعداد المقيد» على كل الهواتف (تكنو / شاومي / سامسونج...)", "📖 How to Unlock Restricted Settings (Tecno / Xiaomi / Samsung...)")
+            text = Strings.tr(store.appLanguage, "📖 دليل فك حظر «الإعداد المقيد» على كل الهواتف (تكنو / شاومي / سامسونج...)", "📖 How to Unlock Restricted Settings (Tecno / Xiaomi / Samsung...)")
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = gradientBg("#0284C7", "#0EA5E9", 16)
             setPadding(dp(14), dp(11), dp(14), dp(11))
@@ -2489,11 +2489,11 @@ class MainActivity : AppCompatActivity() {
                     "📱 Xiaomi / Redmi / Poco:\n" +
                     "Open App Info → scroll to bottom → enable 'Allow restricted settings'."
                 showCurvedNeonDialog(
-                    title = Strings.tr(store.lang, "📖 دليل فك حظر الإعدادات المقيدة", "📖 Restricted Settings Guide"),
+                    title = Strings.tr(store.appLanguage, "📖 دليل فك حظر الإعدادات المقيدة", "📖 Restricted Settings Guide"),
                     message = guideMsg,
                     neonHex = "#38BDF8",
-                    positiveText = Strings.tr(store.lang, "🔓 افتح معلومات التطبيق الآن", "🔓 Open App Info Now"),
-                    negativeText = Strings.tr(store.lang, "إغلاق", "Close")
+                    positiveText = Strings.tr(store.appLanguage, "🔓 افتح معلومات التطبيق الآن", "🔓 Open App Info Now"),
+                    negativeText = Strings.tr(store.appLanguage, "إغلاق", "Close")
                 ) {
                     try {
                         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -2504,7 +2504,7 @@ class MainActivity : AppCompatActivity() {
         col.addView(guideBtn)
 
         val skipBtn = TextView(this).apply {
-            text = Strings.tr(store.lang, "⏭️ دخول للتطبيق الآن (تفعيل الباقي لاحقًا)", "⏭️ Enter App Now (Enable Rest Later)")
+            text = Strings.tr(store.appLanguage, "⏭️ دخول للتطبيق الآن (تفعيل الباقي لاحقًا)", "⏭️ Enter App Now (Enable Rest Later)")
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textMuted()); gravity = Gravity.CENTER
             background = gradientBg(btnNeutralBg(), btnNeutralBg(), 16)
             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -3263,12 +3263,12 @@ class MainActivity : AppCompatActivity() {
         })
 
         col.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "📱 أكثر التطبيقات استخداماً اليوم:", "📱 Top Apps Used Today:")
+            text = Strings.tr(store.appLanguage, "📱 أكثر التطبيقات استخداماً اليوم:", "📱 Top Apps Used Today:")
             textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, 0, 0, dp(6))
         })
         if (topApps.isEmpty()) {
             col.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "لا يوجد استهلاك مسجّل حتى الآن اليوم.", "No app usage recorded yet today.")
+                text = Strings.tr(store.appLanguage, "لا يوجد استهلاك مسجّل حتى الآن اليوم.", "No app usage recorded yet today.")
                 textSize = 13f; setTextColor(textMuted())
             })
         } else {
@@ -3277,17 +3277,17 @@ class MainActivity : AppCompatActivity() {
                 val appName = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg.substringAfterLast('.') }
                 val mins = (ms / 60_000L).toInt()
                 col.addView(TextView(this).apply {
-                    text = "• $appName — ${Strings.tr(store.lang, "$mins دقيقة", "$mins min")}"
+                    text = "• $appName — ${Strings.tr(store.appLanguage, "$mins دقيقة", "$mins min")}"
                     textSize = 13f; setTextColor(textPrimary()); setPadding(0, dp(3), 0, dp(3))
                 })
             }
         }
         scroll.addView(col)
         AlertDialog.Builder(this)
-            .setTitle(Strings.tr(store.lang, "📅 تقرير الاستهلاك اليومي", "📅 Daily Usage Report"))
+            .setTitle(Strings.tr(store.appLanguage, "📅 تقرير الاستهلاك اليومي", "📅 Daily Usage Report"))
             .setView(scroll)
-            .setPositiveButton(Strings.tr(store.lang, "إغلاق", "Close"), null)
-            .setNeutralButton(Strings.tr(store.lang, "🔄 تصفير اليوم", "🔄 Reset Today")) { _, _ ->
+            .setPositiveButton(Strings.tr(store.appLanguage, "إغلاق", "Close"), null)
+            .setNeutralButton(Strings.tr(store.appLanguage, "🔄 تصفير اليوم", "🔄 Reset Today")) { _, _ ->
                 requireParentPin({ store.resetTodayUsageOnly(); renderTab(0) })
             }
             .show()
@@ -3340,13 +3340,13 @@ class MainActivity : AppCompatActivity() {
             val pct = ((thisMin - prevMin) * 100) / prevMin
             if (pct >= 0) "▲ +$pct%" else "▼ $pct%"
         } else {
-            Strings.tr(store.lang, "أول أسبوع", "First week")
+            Strings.tr(store.appLanguage, "أول أسبوع", "First week")
         }
         val diffDataStr = if (prevWeekDataBytes > 0L) {
             val pct = (((thisWeekDataBytes - prevWeekDataBytes) * 100L) / prevWeekDataBytes).toInt()
             if (pct >= 0) "▲ +$pct%" else "▼ $pct%"
         } else {
-            Strings.tr(store.lang, "أول أسبوع", "First week")
+            Strings.tr(store.appLanguage, "أول أسبوع", "First week")
         }
 
         val pm = packageManager
@@ -3379,27 +3379,27 @@ class MainActivity : AppCompatActivity() {
 
         val hThis = thisMin / 60; val mThis = thisMin % 60
         addSummaryLine(
-            Strings.tr(store.lang, "⏱️ إجمالي وقت الشاشة (آخر 7 أيام)", "⏱️ Total Screen Time (Last 7 Days)"),
-            Strings.tr(store.lang, "${hThis}س ${mThis}د", "${hThis}h ${mThis}m"),
+            Strings.tr(store.appLanguage, "⏱️ إجمالي وقت الشاشة (آخر 7 أيام)", "⏱️ Total Screen Time (Last 7 Days)"),
+            Strings.tr(store.appLanguage, "${hThis}س ${mThis}د", "${hThis}h ${mThis}m"),
             diffTimeStr,
             "#10B981"
         )
         addSummaryLine(
-            Strings.tr(store.lang, "📶 إجمالي استهلاك الإنترنت (آخر 7 أيام)", "📶 Total Internet Usage (Last 7 Days)"),
+            Strings.tr(store.appLanguage, "📶 إجمالي استهلاك الإنترنت (آخر 7 أيام)", "📶 Total Internet Usage (Last 7 Days)"),
             formatDataMb(thisWeekDataBytes),
             diffDataStr,
             "#0284C7"
         )
 
         box.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "\n🏆 أكثر 5 تطبيقات استخداماً هذا الأسبوع:", "\n🏆 Top 5 Most Used Apps This Week:")
+            text = Strings.tr(store.appLanguage, "\n🏆 أكثر 5 تطبيقات استخداماً هذا الأسبوع:", "\n🏆 Top 5 Most Used Apps This Week:")
             textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
             setPadding(0, dp(4), 0, dp(8))
         })
 
         if (topApps.isEmpty()) {
             box.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "لا توجد بيانات كافية بعد — تأكد من تفعيل صلاحية تتبع التطبيقات (Usage Access).", "No usage data yet — make sure Usage Access permission is granted.")
+                text = Strings.tr(store.appLanguage, "لا توجد بيانات كافية بعد — تأكد من تفعيل صلاحية تتبع التطبيقات (Usage Access).", "No usage data yet — make sure Usage Access permission is granted.")
                 textSize = 12.5f; setTextColor(textMuted())
             })
         } else {
@@ -3426,9 +3426,9 @@ class MainActivity : AppCompatActivity() {
 
         scroll.addView(box)
         AlertDialog.Builder(this)
-            .setTitle(Strings.tr(store.lang, "📊 التقرير الأسبوعي السريع", "📊 Quick Weekly Report"))
+            .setTitle(Strings.tr(store.appLanguage, "📊 التقرير الأسبوعي السريع", "📊 Quick Weekly Report"))
             .setView(scroll)
-            .setPositiveButton(Strings.tr(store.lang, "إغلاق", "Close"), null)
+            .setPositiveButton(Strings.tr(store.appLanguage, "إغلاق", "Close"), null)
             .show()
     }
 
@@ -3615,14 +3615,14 @@ class MainActivity : AppCompatActivity() {
         stripCard.addView(stripRow)
         if (selectedPrayerKey != null) {
             stripCard.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "🔄 اضغط هنا للعودة للصلاة القادمة الحالية", "🔄 Tap to return to live next prayer")
+                text = Strings.tr(store.appLanguage, "🔄 اضغط هنا للعودة للصلاة القادمة الحالية", "🔄 Tap to return to live next prayer")
                 textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
                 gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(2))
                 setOnClickListener { selectedPrayerKey = null; renderTab(4) }
             })
         }
         stripCard.addView(makeBtn(
-            Strings.tr(store.lang, "📍 تحديد موقعي وتوقيت بلدي تلقائياً (GPS)", "📍 Auto-Detect My Country & Prayer Times (GPS)"),
+            Strings.tr(store.appLanguage, "📍 تحديد موقعي وتوقيت بلدي تلقائياً (GPS)", "📍 Auto-Detect My Country & Prayer Times (GPS)"),
             "#0284C7", "#0EA5E9"
         ) {
             store.autoLocationEnabled = true
@@ -3853,7 +3853,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         val statusTv = TextView(this).apply {
-            text = Strings.tr(store.lang, "ضع الهاتف أفقيًا تمامًا وأدره حتى يصبح السهم أخضر للأعلى", "Hold phone flat and rotate until arrow turns green pointing up")
+            text = Strings.tr(store.appLanguage, "ضع الهاتف أفقيًا تمامًا وأدره حتى يصبح السهم أخضر للأعلى", "Hold phone flat and rotate until arrow turns green pointing up")
             textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(6))
         }
@@ -3868,7 +3868,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(260), dp(260))
         }
         val degTv = TextView(this).apply {
-            text = Strings.tr(store.lang, "زاوية القبلة الحقيقية: ${qiblaBearing.toInt()}°", "True Qibla Bearing: ${qiblaBearing.toInt()}°")
+            text = Strings.tr(store.appLanguage, "زاوية القبلة الحقيقية: ${qiblaBearing.toInt()}°", "True Qibla Bearing: ${qiblaBearing.toInt()}°")
             textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
         }
@@ -3888,9 +3888,9 @@ class MainActivity : AppCompatActivity() {
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
                 if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD) {
                     val calMsg = when (accuracy) {
-                        SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> Strings.tr(store.lang, "✅ دقة البوصلة: عالية جدًا", "✅ Compass Accuracy: High")
-                        SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> Strings.tr(store.lang, "ℹ️ دقة البوصلة: متوسطة", "ℹ️ Compass Accuracy: Medium")
-                        else -> Strings.tr(store.lang, "⚠️ حرّك الهاتف على شكل ∞ في الهواء لمعايرة البوصلة", "⚠️ Move phone in a figure-8 (∞) to calibrate")
+                        SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> Strings.tr(store.appLanguage, "✅ دقة البوصلة: عالية جدًا", "✅ Compass Accuracy: High")
+                        SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> Strings.tr(store.appLanguage, "ℹ️ دقة البوصلة: متوسطة", "ℹ️ Compass Accuracy: Medium")
+                        else -> Strings.tr(store.appLanguage, "⚠️ حرّك الهاتف على شكل ∞ في الهواء لمعايرة البوصلة", "⚠️ Move phone in a figure-8 (∞) to calibrate")
                     }
                     accTv.text = calMsg
                 }
@@ -3935,7 +3935,7 @@ class MainActivity : AppCompatActivity() {
 
                 val aligned = compass.isAlignedToQibla()
                 if (aligned) {
-                    statusTv.text = Strings.tr(store.lang, "✅ ممتاز! أنت متجه الآن نحو القبلة بدقة", "✅ Aligned with Qibla!")
+                    statusTv.text = Strings.tr(store.appLanguage, "✅ ممتاز! أنت متجه الآن نحو القبلة بدقة", "✅ Aligned with Qibla!")
                     statusTv.setTextColor(Color.parseColor("#10B981"))
                     if (!lastAlignedVibrated) {
                         lastAlignedVibrated = true
@@ -3943,24 +3943,24 @@ class MainActivity : AppCompatActivity() {
                     }
                 } else {
                     lastAlignedVibrated = false
-                    statusTv.text = Strings.tr(store.lang, "أدِر الهاتف أفقيًا حتى يشير السهم الأخضر للأعلى", "Rotate flat until green arrow points up")
+                    statusTv.text = Strings.tr(store.appLanguage, "أدِر الهاتف أفقيًا حتى يشير السهم الأخضر للأعلى", "Rotate flat until green arrow points up")
                     statusTv.setTextColor(accentCol())
                 }
-                degTv.text = Strings.tr(store.lang, "اتجاهك الحقيقي: ${nextAz.toInt()}°  •  القبلة: ${qiblaBearing.toInt()}°", "True Heading: ${nextAz.toInt()}° • Qibla: ${qiblaBearing.toInt()}°")
+                degTv.text = Strings.tr(store.appLanguage, "اتجاهك الحقيقي: ${nextAz.toInt()}°  •  القبلة: ${qiblaBearing.toInt()}°", "True Heading: ${nextAz.toInt()}° • Qibla: ${qiblaBearing.toInt()}°")
             }
         }
 
         val dlg = AlertDialog.Builder(this)
-            .setTitle(Strings.tr(store.lang, "🧭 بوصلة القبلة الدقيقة", "🧭 Accurate Qibla Compass"))
+            .setTitle(Strings.tr(store.appLanguage, "🧭 بوصلة القبلة الدقيقة", "🧭 Accurate Qibla Compass"))
             .setView(box)
-            .setPositiveButton(Strings.tr(store.lang, "إغلاق", "Close"), null)
+            .setPositiveButton(Strings.tr(store.appLanguage, "إغلاق", "Close"), null)
             .create()
         dlg.setOnDismissListener { sm.unregisterListener(listener) }
         if (accelSensor != null && magSensor != null) {
             sm.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_GAME)
             sm.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_GAME)
         } else {
-            statusTv.text = Strings.tr(store.lang, "⚠️ هذا الهاتف لا يحتوي على حساس بوصلة مغناطيسية — زاوية القبلة ${qiblaBearing.toInt()}° (جنوب شرق)", "No magnetic compass sensor — Qibla is ${qiblaBearing.toInt()}°")
+            statusTv.text = Strings.tr(store.appLanguage, "⚠️ هذا الهاتف لا يحتوي على حساس بوصلة مغناطيسية — زاوية القبلة ${qiblaBearing.toInt()}° (جنوب شرق)", "No magnetic compass sensor — Qibla is ${qiblaBearing.toInt()}°")
         }
         dlg.show()
     }
@@ -4002,11 +4002,11 @@ class MainActivity : AppCompatActivity() {
         }
         val qSubBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val qTabs = buildList {
-            add(0 to (Strings.tr(store.lang, "📖 المصحف", "📖 Mushaf")))
-            add(2 to (Strings.tr(store.lang, "🎙️ الحفظ", "🎙️ Memorize")))
-            add(3 to (Strings.tr(store.lang, "📜 الأحاديث النبوية", "📜 Sahih Hadith")))
+            add(0 to (Strings.tr(store.appLanguage, "📖 المصحف", "📖 Mushaf")))
+            add(2 to (Strings.tr(store.appLanguage, "🎙️ الحفظ", "🎙️ Memorize")))
+            add(3 to (Strings.tr(store.appLanguage, "📜 الأحاديث النبوية", "📜 Sahih Hadith")))
             if (store.khatmahSystemEnabled) {
-                add(1 to (Strings.tr(store.lang, "📅 الختمات", "📅 Khatmah")))
+                add(1 to (Strings.tr(store.appLanguage, "📅 الختمات", "📅 Khatmah")))
             }
         }
         for ((tabId, lbl) in qTabs) {
@@ -4037,14 +4037,14 @@ class MainActivity : AppCompatActivity() {
         if (store.khatmahSystemEnabled) {
             if (quranSubTab == 1) {
             if (!store.khatmahActive) {
-                val setupCard = makeCard(Strings.tr(store.lang, "📖 إنشاء ختمة جديدة للقرآن الكريم", "📖 Create New Quran Khatmah"), "#D97706")
+                val setupCard = makeCard(Strings.tr(store.appLanguage, "📖 إنشاء ختمة جديدة للقرآن الكريم", "📖 Create New Quran Khatmah"), "#D97706")
                 setupCard.addView(TextView(this).apply {
-                    text = Strings.tr(store.lang, "حدد عدد الختمات التي تريد إنجازها وعدد الأيام، وسيحسب التطبيق تلقائياً وبدقة عدد الصفحات اليومية المطلوبة (المصحف 604 صفحات).", "Choose how many Khatmahs and in how many days — the app automatically calculates your exact daily pages (604 pages/Mushaf).")
+                    text = Strings.tr(store.appLanguage, "حدد عدد الختمات التي تريد إنجازها وعدد الأيام، وسيحسب التطبيق تلقائياً وبدقة عدد الصفحات اليومية المطلوبة (المصحف 604 صفحات).", "Choose how many Khatmahs and in how many days — the app automatically calculates your exact daily pages (604 pages/Mushaf).")
                     textSize = 13f; setTextColor(textMuted()); setPadding(0, 0, 0, dp(10))
                 })
 
                 val countIn = EditText(this).apply {
-                    hint = Strings.tr(store.lang, "عدد الختمات (مثلاً: 1 أو 2 أو 3)", "Number of Khatmahs (e.g. 1)")
+                    hint = Strings.tr(store.appLanguage, "عدد الختمات (مثلاً: 1 أو 2 أو 3)", "Number of Khatmahs (e.g. 1)")
                     inputType = InputType.TYPE_CLASS_NUMBER
                     setText(store.khatmahTargetCount.toString())
                     setTextColor(textPrimary()); setHintTextColor(textMuted())
@@ -4053,7 +4053,7 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                 }
                 val daysIn = EditText(this).apply {
-                    hint = Strings.tr(store.lang, "عدد الأيام (مثلاً: 5 أو 7 أو 15 أو 30)", "Number of Days (e.g. 30)")
+                    hint = Strings.tr(store.appLanguage, "عدد الأيام (مثلاً: 5 أو 7 أو 15 أو 30)", "Number of Days (e.g. 30)")
                     inputType = InputType.TYPE_CLASS_NUMBER
                     setText(store.khatmahTargetDays.toString())
                     setTextColor(textPrimary()); setHintTextColor(textMuted())
@@ -4071,7 +4071,7 @@ class MainActivity : AppCompatActivity() {
                     val tot = c * 604
                     val perDay = (tot + d - 1) / d
                     val perPrayer = (perDay + 4) / 5
-                    previewTv.text = Strings.tr(store.lang, "📊 الحساب التلقائي الدقيق: $perDay صفحة يومياً (≈ $perPrayer صفحات بعد كل صلاة)\nالإجمالي: $tot صفحة في $d يوم", "📊 Auto-Plan: $perDay pages/day (≈ $perPrayer pages/prayer) • Total: $tot pages in $d days")
+                    previewTv.text = Strings.tr(store.appLanguage, "📊 الحساب التلقائي الدقيق: $perDay صفحة يومياً (≈ $perPrayer صفحات بعد كل صلاة)\nالإجمالي: $tot صفحة في $d يوم", "📊 Auto-Plan: $perDay pages/day (≈ $perPrayer pages/prayer) • Total: $tot pages in $d days")
                 }
                 val watcher = object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
@@ -4096,14 +4096,14 @@ class MainActivity : AppCompatActivity() {
                     })
                 }
 
-                setupCard.addView(TextView(this).apply { text = Strings.tr(store.lang, "خطط سريعة جاهزة:", "Quick Presets:"); textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
+                setupCard.addView(TextView(this).apply { text = Strings.tr(store.appLanguage, "خطط سريعة جاهزة:", "Quick Presets:"); textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
                 setupCard.addView(preRow)
-                setupCard.addView(TextView(this).apply { text = Strings.tr(store.lang, "عدد الختمات:", "Khatmahs:"); textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
+                setupCard.addView(TextView(this).apply { text = Strings.tr(store.appLanguage, "عدد الختمات:", "Khatmahs:"); textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
                 setupCard.addView(countIn)
-                setupCard.addView(TextView(this).apply { text = Strings.tr(store.lang, "عدد الأيام:", "Days:"); textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
+                setupCard.addView(TextView(this).apply { text = Strings.tr(store.appLanguage, "عدد الأيام:", "Days:"); textSize = 12f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(4)) })
                 setupCard.addView(daysIn)
                 setupCard.addView(previewTv)
-                setupCard.addView(makeBtn(Strings.tr(store.lang, "🚀 ابدأ الختمة الآن", "🚀 Start Khatmah Plan"), "#059669", "#10B981") {
+                setupCard.addView(makeBtn(Strings.tr(store.appLanguage, "🚀 ابدأ الختمة الآن", "🚀 Start Khatmah Plan"), "#059669", "#10B981") {
                     store.khatmahTargetCount = (countIn.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20)
                     store.khatmahTargetDays = (daysIn.text.toString().toIntOrNull() ?: 30).coerceIn(1, 365)
                     store.khatmahPagesRead = 0
@@ -4129,10 +4129,10 @@ class MainActivity : AppCompatActivity() {
                 val todayRem = (fixedDailyGoal - todayRead).coerceAtLeast(0)
                 val todayPct = ((todayRead * 100f) / fixedDailyGoal.toFloat()).toInt().coerceIn(0, 100)
 
-                val progCard = makeCard(Strings.tr(store.lang, "📖 خطة ختمتك الحالية (${store.khatmahTargetCount} ختمة في ${store.khatmahTargetDays} يوم)", "📖 Active Khatmah Plan"), "#D97706")
+                val progCard = makeCard(Strings.tr(store.appLanguage, "📖 خطة ختمتك الحالية (${store.khatmahTargetCount} ختمة في ${store.khatmahTargetDays} يوم)", "📖 Active Khatmah Plan"), "#D97706")
                 progCard.addView(TextView(this).apply {
-                    text = if (todayRem == 0) (Strings.tr(store.lang, "✅ ما شاء الله! أتممت ورد اليوم بالكامل ($todayRead / $fixedDailyGoal صفحة — 100%)!", "✅ Today's Wird Completed (100%)!"))
-                    else (Strings.tr(store.lang, "🔥 تقدم ورد اليوم (تلقائي من قراءتك): قرأت $todayRead من $fixedDailyGoal صفحة ($todayPct%) • متبقي $todayRem صفحة", "🔥 Today's Progress: $todayRead / $fixedDailyGoal pages ($todayPct%) • $todayRem left"))
+                    text = if (todayRem == 0) (Strings.tr(store.appLanguage, "✅ ما شاء الله! أتممت ورد اليوم بالكامل ($todayRead / $fixedDailyGoal صفحة — 100%)!", "✅ Today's Wird Completed (100%)!"))
+                    else (Strings.tr(store.appLanguage, "🔥 تقدم ورد اليوم (تلقائي من قراءتك): قرأت $todayRead من $fixedDailyGoal صفحة ($todayPct%) • متبقي $todayRem صفحة", "🔥 Today's Progress: $todayRead / $fixedDailyGoal pages ($todayPct%) • $todayRem left"))
                     textSize = 13.5f; setTypeface(null, Typeface.BOLD)
                     setTextColor(if (todayRem == 0) Color.parseColor("#10B981") else Color.parseColor("#F59E0B"))
                     setPadding(0, 0, 0, dp(6))
@@ -4142,8 +4142,8 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)).apply { bottomMargin = dp(10) }
                 })
                 progCard.addView(TextView(this).apply {
-                    text = if (remPages == 0) (Strings.tr(store.lang, "🎉 ما شاء الله! أتممت الختمة بالكامل! تقبل الله منك!", "🎉 Khatmah Completed!"))
-                    else (Strings.tr(store.lang, "📌 الورد اليومي: $fixedDailyGoal صفحة (≈ $perPrayer صفحات بعد كل صلاة)\n📖 التقدم الكلي: $readPages / $totalPages صفحة ($pct%)  •  المتبقي: $remPages صفحة في $remDays يوم\n🎯 ابدأ القراءة من صفحة $nextStartPage (يحسب التطبيق كل صفحة تقرأها تلقائياً)", "📌 Daily Goal: $fixedDailyGoal pages (≈ $perPrayer/prayer)\nTotal: $readPages / $totalPages ($pct%) • Remaining: $remPages pages"))
+                    text = if (remPages == 0) (Strings.tr(store.appLanguage, "🎉 ما شاء الله! أتممت الختمة بالكامل! تقبل الله منك!", "🎉 Khatmah Completed!"))
+                    else (Strings.tr(store.appLanguage, "📌 الورد اليومي: $fixedDailyGoal صفحة (≈ $perPrayer صفحات بعد كل صلاة)\n📖 التقدم الكلي: $readPages / $totalPages صفحة ($pct%)  •  المتبقي: $remPages صفحة في $remDays يوم\n🎯 ابدأ القراءة من صفحة $nextStartPage (يحسب التطبيق كل صفحة تقرأها تلقائياً)", "📌 Daily Goal: $fixedDailyGoal pages (≈ $perPrayer/prayer)\nTotal: $readPages / $totalPages ($pct%) • Remaining: $remPages pages"))
                     textSize = 13f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(6))
                 })
                 progCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -4151,24 +4151,24 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10)).apply { bottomMargin = dp(12) }
                 })
                 if (remPages > 0) {
-                    progCard.addView(makeBtn(Strings.tr(store.lang, "📖 افتح المصحف لورد اليوم (صفحة $nextStartPage)", "📖 Open Mushaf at p.$nextStartPage"), "#0284C7", "#0EA5E9") {
+                    progCard.addView(makeBtn(Strings.tr(store.appLanguage, "📖 افتح المصحف لورد اليوم (صفحة $nextStartPage)", "📖 Open Mushaf at p.$nextStartPage"), "#0284C7", "#0EA5E9") {
                         store.lastMushafPage = nextStartPage
                         quranSubTab = 0
                         renderTab(1)
                     })
-                    progCard.addView(makeBtn(Strings.tr(store.lang, "✅ سجّل إتمام ورد اليوم (+$dailyPages صفحة • +5 نقاط)", "✅ Mark Today's Wird Done (+$dailyPages pages)"), "#059669", "#10B981") {
+                    progCard.addView(makeBtn(Strings.tr(store.appLanguage, "✅ سجّل إتمام ورد اليوم (+$dailyPages صفحة • +5 نقاط)", "✅ Mark Today's Wird Done (+$dailyPages pages)"), "#059669", "#10B981") {
                         store.khatmahPagesRead = (readPages + dailyPages).coerceAtMost(totalPages)
                         val ptsOk = store.completeDailyMissionOnce("khatmah_daily", 5)
                         Toast.makeText(
                             this,
-                            if (ptsOk) (Strings.tr(store.lang, "🎉 تقبل الله! تم تسجيل $dailyPages صفحة وإضافة +5 نقاط طاعة", "🎉 Recorded $dailyPages pages +5 pts!"))
-                            else (Strings.tr(store.lang, "✅ تم تحديث تقدم الختمة (+$dailyPages صفحة)", "✅ Khatmah progress updated!")),
+                            if (ptsOk) (Strings.tr(store.appLanguage, "🎉 تقبل الله! تم تسجيل $dailyPages صفحة وإضافة +5 نقاط طاعة", "🎉 Recorded $dailyPages pages +5 pts!"))
+                            else (Strings.tr(store.appLanguage, "✅ تم تحديث تقدم الختمة (+$dailyPages صفحة)", "✅ Khatmah progress updated!")),
                             Toast.LENGTH_LONG
                         ).show()
                         quranSubTab = 1; renderTab(1)
                     })
                 }
-                progCard.addView(makeBtn(Strings.tr(store.lang, "🔄 تعديل الخطة أو بدء ختمة جديدة", "🔄 Reset / New Khatmah Plan"), "#475569", "#334155") {
+                progCard.addView(makeBtn(Strings.tr(store.appLanguage, "🔄 تعديل الخطة أو بدء ختمة جديدة", "🔄 Reset / New Khatmah Plan"), "#475569", "#334155") {
                     store.khatmahActive = false
                     quranSubTab = 1; renderTab(1)
                 })
@@ -4186,9 +4186,9 @@ class MainActivity : AppCompatActivity() {
         val juz = QuranData.getJuzForPage(curPage)
 
         // 1. Mushaf Header Bar (Surah Index + Juz Jump + Page Jump + Night Mode)
-        val barCard = makeCard(Strings.tr(store.lang, "📖 مصحف المدينة المنورة الأصلي", "📖 Al-Mushaf Al-Madani"))
+        val barCard = makeCard(Strings.tr(store.appLanguage, "📖 مصحف المدينة المنورة الأصلي", "📖 Al-Mushaf Al-Madani"))
         barCard.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "سورة ${surah.nameAr}  •  الجزء $juz  •  صفحة $curPage / 604", "Surah ${surah.nameEn}  •  Juz $juz  •  Page $curPage / 604")
+            text = Strings.tr(store.appLanguage, "سورة ${surah.nameAr}  •  الجزء $juz  •  صفحة $curPage / 604", "Surah ${surah.nameEn}  •  Juz $juz  •  Page $curPage / 604")
             textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(8))
         })
@@ -4205,16 +4205,16 @@ class MainActivity : AppCompatActivity() {
             toolsRow.addView(b)
         }
 
-        addTool(Strings.tr(store.lang, "📚 السور", "📚 Surahs")) {
+        addTool(Strings.tr(store.appLanguage, "📚 السور", "📚 Surahs")) {
             val dlgCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)) }
-            val searchIn = EditText(this).apply { hint = Strings.tr(store.lang, "ابحث باسم السورة...", "Search Surah...") }
+            val searchIn = EditText(this).apply { hint = Strings.tr(store.appLanguage, "ابحث باسم السورة...", "Search Surah...") }
             val lv = ListView(this).apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(380)) }
             dlgCol.addView(searchIn); dlgCol.addView(lv)
-            val dlg = AlertDialog.Builder(this).setTitle(Strings.tr(store.lang, "فهرس السور (114 سورة)", "Surah Index (114)")).setView(dlgCol).setNegativeButton(s("cancel"), null).create()
+            val dlg = AlertDialog.Builder(this).setTitle(Strings.tr(store.appLanguage, "فهرس السور (114 سورة)", "Surah Index (114)")).setView(dlgCol).setNegativeButton(s("cancel"), null).create()
             fun fill(q: String) {
                 val list = if (q.isBlank()) QuranData.surahs else QuranData.surahs.filter { it.nameAr.contains(q) || it.nameEn.contains(q, true) || it.number.toString() == q }
                 lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, list.map {
-                    Strings.tr(store.lang, "${it.number}. سورة ${it.nameAr}  (ص ${it.startPage} • ${it.ayahs} آية)", "${it.number}. ${it.nameEn} (p.${it.startPage})")
+                    Strings.tr(store.appLanguage, "${it.number}. سورة ${it.nameAr}  (ص ${it.startPage} • ${it.ayahs} آية)", "${it.number}. ${it.nameEn} (p.${it.startPage})")
                 })
                 lv.setOnItemClickListener { _, _, pos, _ ->
                     store.lastMushafPage = list[pos].startPage
@@ -4231,17 +4231,17 @@ class MainActivity : AppCompatActivity() {
             dlg.show()
         }
 
-        addTool(Strings.tr(store.lang, "📑 الأجزاء", "📑 Juz")) {
-            val items = (1..30).map { Strings.tr(store.lang, "الجزء $it  (صفحة ${QuranData.juzStartPages[it - 1]})", "Juz $it (p.${QuranData.juzStartPages[it - 1]})") }.toTypedArray()
-            AlertDialog.Builder(this).setTitle(Strings.tr(store.lang, "اختر الجزء", "Select Juz")).setItems(items) { _, which ->
+        addTool(Strings.tr(store.appLanguage, "📑 الأجزاء", "📑 Juz")) {
+            val items = (1..30).map { Strings.tr(store.appLanguage, "الجزء $it  (صفحة ${QuranData.juzStartPages[it - 1]})", "Juz $it (p.${QuranData.juzStartPages[it - 1]})") }.toTypedArray()
+            AlertDialog.Builder(this).setTitle(Strings.tr(store.appLanguage, "اختر الجزء", "Select Juz")).setItems(items) { _, which ->
                 store.lastMushafPage = QuranData.juzStartPages[which]
                 renderTab(1)
             }.show()
         }
 
-        addTool(Strings.tr(store.lang, "🔢 صفحة", "🔢 Page")) {
+        addTool(Strings.tr(store.appLanguage, "🔢 صفحة", "🔢 Page")) {
             val pin = EditText(this).apply { setText(curPage.toString()); inputType = InputType.TYPE_CLASS_NUMBER }
-            AlertDialog.Builder(this).setTitle(Strings.tr(store.lang, "انتقال إلى صفحة (1 - 604)", "Go to Page (1 - 604)")).setView(pin)
+            AlertDialog.Builder(this).setTitle(Strings.tr(store.appLanguage, "انتقال إلى صفحة (1 - 604)", "Go to Page (1 - 604)")).setView(pin)
                 .setPositiveButton(s("save")) { _, _ ->
                     val p = (pin.text.toString().toIntOrNull() ?: curPage).coerceIn(1, 604)
                     store.lastMushafPage = p
@@ -4249,7 +4249,7 @@ class MainActivity : AppCompatActivity() {
                 }.setNegativeButton(s("cancel"), null).show()
         }
 
-        addTool(if (store.mushafNightMode) (Strings.tr(store.lang, "☀️ نهار", "☀️ Day")) else (Strings.tr(store.lang, "🌙 ليل", "🌙 Night"))) {
+        addTool(if (store.mushafNightMode) (Strings.tr(store.appLanguage, "☀️ نهار", "☀️ Day")) else (Strings.tr(store.appLanguage, "🌙 ليل", "🌙 Night"))) {
             store.mushafNightMode = !store.mushafNightMode
             renderTab(1)
         }
@@ -4262,7 +4262,7 @@ class MainActivity : AppCompatActivity() {
         val isBookmarkedHere = (bmP == curPage)
         // Auto-complete Daily Quran Wird (+5 pts) when reading a Mushaf page!
         if (store.completeDailyMissionOnce("quran_wird", 5)) {
-            Toast.makeText(this, Strings.tr(store.lang, "📖 ما شاء الله! أتممت مهمة ورد القرآن اليومي (+5 نقاط طاعة)", "📖 Daily Quran Wird complete! (+5 pts)"), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, Strings.tr(store.appLanguage, "📖 ما شاء الله! أتممت مهمة ورد القرآن اليومي (+5 نقاط طاعة)", "📖 Daily Quran Wird complete! (+5 pts)"), Toast.LENGTH_SHORT).show()
         }
         // Auto-record current page for active Khatmah plan!
         if (store.recordKhatmahPageRead(curPage)) {
@@ -4272,7 +4272,7 @@ class MainActivity : AppCompatActivity() {
             val dTarget = ((totP + store.khatmahTargetDays - 1) / store.khatmahTargetDays).coerceAtLeast(1)
             if (store.khatmahTodayPagesRead >= dTarget && store.completeDailyMissionOnce("khatmah_daily", 5)) {
                 if (activeSeason() == "RAMADAN") store.addRamadanGmPoints(80)
-                Toast.makeText(this, Strings.tr(store.lang, "🎉 ما شاء الله! أتممت ورد الختمة اليومي ($dTarget صفحة) +5 نقاط طاعة", "🎉 Daily Khatmah Wird complete! +5 pts"), Toast.LENGTH_LONG).show()
+                Toast.makeText(this, Strings.tr(store.appLanguage, "🎉 ما شاء الله! أتممت ورد الختمة اليومي ($dTarget صفحة) +5 نقاط طاعة", "🎉 Daily Khatmah Wird complete! +5 pts"), Toast.LENGTH_LONG).show()
             }
         }
         val bmRow = LinearLayout(this).apply {
@@ -4281,9 +4281,9 @@ class MainActivity : AppCompatActivity() {
         }
         bmRow.addView(Button(this).apply {
             text = when {
-                bmP == 0 -> Strings.tr(store.lang, "🔖 وضع علامة هنا (ص $curPage)", "🔖 Set Bookmark (p.$curPage)")
-                isBookmarkedHere -> Strings.tr(store.lang, "🔖 إزالة العلامة (العلامة هنا ✓)", "🔖 Remove Bookmark (Here ✓)")
-                else -> Strings.tr(store.lang, "📌 الذهاب للعلامة (ص $bmP)", "📌 Return to Bookmark (p.$bmP)")
+                bmP == 0 -> Strings.tr(store.appLanguage, "🔖 وضع علامة هنا (ص $curPage)", "🔖 Set Bookmark (p.$curPage)")
+                isBookmarkedHere -> Strings.tr(store.appLanguage, "🔖 إزالة العلامة (العلامة هنا ✓)", "🔖 Remove Bookmark (Here ✓)")
+                else -> Strings.tr(store.appLanguage, "📌 الذهاب للعلامة (ص $bmP)", "📌 Return to Bookmark (p.$bmP)")
             }
             textSize = 12.5f; isAllCaps = false; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = when {
@@ -4296,12 +4296,12 @@ class MainActivity : AppCompatActivity() {
                 when {
                     bmP == 0 -> {
                         store.mushafBookmarkPage = curPage
-                        Toast.makeText(this@MainActivity, Strings.tr(store.lang, "🔖 تم حفظ العلامة عند صفحة $curPage", "🔖 Bookmarked p.$curPage"), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🔖 تم حفظ العلامة عند صفحة $curPage", "🔖 Bookmarked p.$curPage"), Toast.LENGTH_SHORT).show()
                         renderTab(1)
                     }
                     isBookmarkedHere -> {
                         store.mushafBookmarkPage = 0
-                        Toast.makeText(this@MainActivity, Strings.tr(store.lang, "تمت إزالة العلامة — انتقل لأي صفحة وضعها من جديد", "Bookmark removed"), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "تمت إزالة العلامة — انتقل لأي صفحة وضعها من جديد", "Bookmark removed"), Toast.LENGTH_SHORT).show()
                         renderTab(1)
                     }
                     else -> {
@@ -4312,7 +4312,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
         barCard.addView(bmRow)
-        barCard.addView(makeBtn(Strings.tr(store.lang, "⛶ فتح المصحف بوضع ملء الشاشة", "⛶ Open Fullscreen Reader"), "#0284C7", "#0EA5E9") {
+        barCard.addView(makeBtn(Strings.tr(store.appLanguage, "⛶ فتح المصحف بوضع ملء الشاشة", "⛶ Open Fullscreen Reader"), "#0284C7", "#0EA5E9") {
             openMushafFullscreen()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(8) }
@@ -4325,13 +4325,13 @@ class MainActivity : AppCompatActivity() {
         val dlCard = makeCard()
         if (cachedNow >= 604) {
             dlCard.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "✅ المصحف الشريف محمّل بالكامل (604/604) ويعمل أوفلاين بدون إنترنت!", "✅ Full Madinah Mushaf downloaded (604/604) — Ready 100% Offline!")
+                text = Strings.tr(store.appLanguage, "✅ المصحف الشريف محمّل بالكامل (604/604) ويعمل أوفلاين بدون إنترنت!", "✅ Full Madinah Mushaf downloaded (604/604) — Ready 100% Offline!")
                 textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981")); gravity = Gravity.CENTER
             })
         } else {
             val initPct = (cachedNow * 100) / 604
             val dlStatusTv = TextView(this).apply {
-                text = Strings.tr(store.lang, "📥 تحميل المصحف للعمل بدون نت: $cachedNow / 604 صفحة ($initPct%)", "📥 Offline Mushaf Download: $cachedNow / 604 pages ($initPct%)")
+                text = Strings.tr(store.appLanguage, "📥 تحميل المصحف للعمل بدون نت: $cachedNow / 604 صفحة ($initPct%)", "📥 Offline Mushaf Download: $cachedNow / 604 pages ($initPct%)")
                 textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
             }
             val dlBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -4343,21 +4343,21 @@ class MainActivity : AppCompatActivity() {
             }
             lateinit var dlBtn: Button
             dlBtn = makeBtn(
-                if (mushafDownloading) (Strings.tr(store.lang, "⏹️ إيقاف التحميل مؤقتاً", "⏹️ Pause Download"))
-                else if (cachedNow > 0) (Strings.tr(store.lang, "⬇️ استكمال تحميل المصحف كاملاً ($initPct%)", "⬇️ Resume Full Mushaf Download ($initPct%)"))
-                else (Strings.tr(store.lang, "⬇️ تحميل المصحف كاملاً مرة واحدة (604 صفحة)", "⬇️ Download Full Mushaf Once (604 Pages)")),
+                if (mushafDownloading) (Strings.tr(store.appLanguage, "⏹️ إيقاف التحميل مؤقتاً", "⏹️ Pause Download"))
+                else if (cachedNow > 0) (Strings.tr(store.appLanguage, "⬇️ استكمال تحميل المصحف كاملاً ($initPct%)", "⬇️ Resume Full Mushaf Download ($initPct%)"))
+                else (Strings.tr(store.appLanguage, "⬇️ تحميل المصحف كاملاً مرة واحدة (604 صفحة)", "⬇️ Download Full Mushaf Once (604 Pages)")),
                 if (mushafDownloading) "#D97706" else "#059669",
                 if (mushafDownloading) "#F59E0B" else "#10B981"
             ) {
                 if (mushafDownloading) {
                     mushafDownloadCancelled = true
                     mushafDownloading = false
-                    dlBtn.text = Strings.tr(store.lang, "⬇️ استكمال تحميل المصحف كاملاً", "⬇️ Resume Full Mushaf Download")
-                    Toast.makeText(this, Strings.tr(store.lang, "تم إيقاف التحميل مؤقتاً — يمكنك الاستكمال لاحقاً!", "Download paused — you can resume anytime!"), Toast.LENGTH_SHORT).show()
+                    dlBtn.text = Strings.tr(store.appLanguage, "⬇️ استكمال تحميل المصحف كاملاً", "⬇️ Resume Full Mushaf Download")
+                    Toast.makeText(this, Strings.tr(store.appLanguage, "تم إيقاف التحميل مؤقتاً — يمكنك الاستكمال لاحقاً!", "Download paused — you can resume anytime!"), Toast.LENGTH_SHORT).show()
                 } else {
                     mushafDownloading = true
                     mushafDownloadCancelled = false
-                    dlBtn.text = Strings.tr(store.lang, "⏹️ إيقاف التحميل مؤقتاً", "⏹️ Pause Download")
+                    dlBtn.text = Strings.tr(store.appLanguage, "⏹️ إيقاف التحميل مؤقتاً", "⏹️ Pause Download")
                     dlBtn.background = gradientBg("#D97706", "#F59E0B", 12)
                     Thread {
                         val completed = QuranData.downloadAllPages(
@@ -4367,17 +4367,17 @@ class MainActivity : AppCompatActivity() {
                                 val pct = (done * 100) / total
                                 uiHandler.post {
                                     dlBar.progress = pct
-                                    dlStatusTv.text = Strings.tr(store.lang, "📥 جاري التحميل: $done / $total صفحة ($pct%)", "📥 Downloading: $done / $total pages ($pct%)")
+                                    dlStatusTv.text = Strings.tr(store.appLanguage, "📥 جاري التحميل: $done / $total صفحة ($pct%)", "📥 Downloading: $done / $total pages ($pct%)")
                                 }
                             }
                         )
                         mushafDownloading = false
                         uiHandler.post {
                             if (completed) {
-                                Toast.makeText(this, Strings.tr(store.lang, "ما شاء الله! اكتمل تحميل المصحف كاملاً (100%) ويعمل الآن بدون إنترنت!", "Full Mushaf downloaded (100%) — Now works offline!"), Toast.LENGTH_LONG).show()
+                                Toast.makeText(this, Strings.tr(store.appLanguage, "ما شاء الله! اكتمل تحميل المصحف كاملاً (100%) ويعمل الآن بدون إنترنت!", "Full Mushaf downloaded (100%) — Now works offline!"), Toast.LENGTH_LONG).show()
                                 if (currentTab == 1) renderTab(1)
                             } else if (!mushafDownloadCancelled) {
-                                dlBtn.text = Strings.tr(store.lang, "⬇️ استكمال تحميل المصحف كاملاً", "⬇️ Resume Download")
+                                dlBtn.text = Strings.tr(store.appLanguage, "⬇️ استكمال تحميل المصحف كاملاً", "⬇️ Resume Download")
                                 dlBtn.background = gradientBg("#059669", "#10B981", 12)
                             }
                         }
@@ -4402,7 +4402,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
         }
         val statusTv = TextView(this).apply {
-            text = Strings.tr(store.lang, "جاري تحميل صفحة $curPage من مصحف المدينة...", "Loading Madinah Mushaf page $curPage...")
+            text = Strings.tr(store.appLanguage, "جاري تحميل صفحة $curPage من مصحف المدينة...", "Loading Madinah Mushaf page $curPage...")
             textSize = 13f; setTextColor(if (store.mushafNightMode) Color.parseColor("#CBD5E1") else Color.parseColor("#475569"))
             gravity = Gravity.CENTER; setPadding(dp(8), dp(20), dp(8), dp(20))
         }
@@ -4439,7 +4439,7 @@ class MainActivity : AppCompatActivity() {
                 statusTv.gravity = Gravity.CENTER
                 statusTv.setPadding(dp(12), dp(14), dp(12), dp(14))
             } else {
-                statusTv.text = Strings.tr(store.lang, "تعذّر تحميل الصفحة — تأكد من اتصال الإنترنت لأول مرة (يتم حفظ كل صفحة تلقائياً للقراءة بدون إنترنت لاحقاً).", "Could not load page — check internet connection for first-time download (pages are cached offline automatically).")
+                statusTv.text = Strings.tr(store.appLanguage, "تعذّر تحميل الصفحة — تأكد من اتصال الإنترنت لأول مرة (يتم حفظ كل صفحة تلقائياً للقراءة بدون إنترنت لاحقاً).", "Could not load page — check internet connection for first-time download (pages are cached offline automatically).")
             }
         }
 
@@ -4459,14 +4459,14 @@ class MainActivity : AppCompatActivity() {
         // 3. Previous / Next Page Navigation Row
         val navRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val btnPrev = Button(this).apply {
-            text = Strings.tr(store.lang, "◀ الصفحة السابقة", "◀ Prev Page")
+            text = Strings.tr(store.appLanguage, "◀ الصفحة السابقة", "◀ Prev Page")
             isAllCaps = false; textSize = 13.5f; setTypeface(null, Typeface.BOLD)
             background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12); setTextColor(Color.parseColor(btnNeutralFg()))
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) }
             setOnClickListener { if (curPage > 1) { store.lastMushafPage = curPage - 1; renderTab(1) } }
         }
         val btnNext = Button(this).apply {
-            text = Strings.tr(store.lang, "الصفحة التالية ▶", "Next Page ▶")
+            text = Strings.tr(store.appLanguage, "الصفحة التالية ▶", "Next Page ▶")
             isAllCaps = false; textSize = 13.5f; setTypeface(null, Typeface.BOLD)
             background = gradientBg("#059669", "#10B981", 12); setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
@@ -4535,7 +4535,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply { marginEnd = dp(5) }
         }
         val btnExit = Button(this).apply {
-            text = Strings.tr(store.lang, "✕ خروج", "✕ Exit")
+            text = Strings.tr(store.appLanguage, "✕ خروج", "✕ Exit")
             isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradientBg("#DC2626", "#EF4444", 10)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
@@ -4551,13 +4551,13 @@ class MainActivity : AppCompatActivity() {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
         }
         val btnPrev = Button(this).apply {
-            text = Strings.tr(store.lang, "◀ السابقة", "◀ Prev")
+            text = Strings.tr(store.appLanguage, "◀ السابقة", "◀ Prev")
             isAllCaps = false; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradientBg("#334155", "#475569", 10)
             layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
         }
         val btnNext = Button(this).apply {
-            text = Strings.tr(store.lang, "التالية ▶", "Next ▶")
+            text = Strings.tr(store.appLanguage, "التالية ▶", "Next ▶")
             isAllCaps = false; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradientBg("#059669", "#10B981", 10)
             layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(8) }
@@ -4568,7 +4568,7 @@ class MainActivity : AppCompatActivity() {
             val nm = store.mushafNightMode
             root.setBackgroundColor(if (nm) Color.parseColor("#0B101A") else Color.parseColor("#FCF8EC"))
             fsStatus.setTextColor(if (nm) Color.parseColor("#CBD5E1") else Color.parseColor("#475569"))
-            btnNight.text = if (nm) (Strings.tr(store.lang, "☀️ نهاري", "☀️ Day")) else (Strings.tr(store.lang, "🌙 ليلي", "🌙 Night"))
+            btnNight.text = if (nm) (Strings.tr(store.appLanguage, "☀️ نهاري", "☀️ Day")) else (Strings.tr(store.appLanguage, "🌙 ليلي", "🌙 Night"))
             if (nm) {
                 val inv = ColorMatrix(floatArrayOf(
                     -1f, 0f, 0f, 0f, 255f,
@@ -4587,7 +4587,7 @@ class MainActivity : AppCompatActivity() {
             store.lastMushafPage = target
             val surah = QuranData.getSurahForPage(target)
             val juz = QuranData.getJuzForPage(target)
-            titleTv.text = Strings.tr(store.lang, "سورة ${surah.nameAr} • ج $juz • ص $target/604", "${surah.nameEn} • J$juz • $target/604")
+            titleTv.text = Strings.tr(store.appLanguage, "سورة ${surah.nameAr} • ج $juz • ص $target/604", "${surah.nameEn} • J$juz • $target/604")
             val instant = QuranData.getCachedPageInstant(this, target)
             if (instant?.bitmap != null) {
                 fsImg.setImageBitmap(instant.bitmap)
@@ -4596,7 +4596,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 fsImg.visibility = View.GONE
                 fsStatus.visibility = View.VISIBLE
-                fsStatus.text = Strings.tr(store.lang, "⏳ جاري تحميل صفحة $target...", "⏳ Loading page $target...")
+                fsStatus.text = Strings.tr(store.appLanguage, "⏳ جاري تحميل صفحة $target...", "⏳ Loading page $target...")
                 Thread {
                     val res = QuranData.loadMushafPage(this, target)
                     uiHandler.post {
@@ -4606,7 +4606,7 @@ class MainActivity : AppCompatActivity() {
                                 fsImg.visibility = View.VISIBLE
                                 fsStatus.visibility = View.GONE
                             } else {
-                                fsStatus.text = Strings.tr(store.lang, "⚠️ تعذّر تحميل الصفحة — تأكد من الإنترنت", "⚠️ Could not load page")
+                                fsStatus.text = Strings.tr(store.appLanguage, "⚠️ تعذّر تحميل الصفحة — تأكد من الإنترنت", "⚠️ Could not load page")
                             }
                         }
                     }
@@ -4620,9 +4620,9 @@ class MainActivity : AppCompatActivity() {
             val here = (bmP == curP)
             btnBmJump.visibility = View.GONE
             btnBmToggle.text = when {
-                bmP == 0 -> Strings.tr(store.lang, "🔖 علامة", "🔖 Mark")
-                here -> Strings.tr(store.lang, "🔖 إزالة ✓", "🔖 Unpin ✓")
-                else -> Strings.tr(store.lang, "📌 ص $bmP", "📌 p.$bmP")
+                bmP == 0 -> Strings.tr(store.appLanguage, "🔖 علامة", "🔖 Mark")
+                here -> Strings.tr(store.appLanguage, "🔖 إزالة ✓", "🔖 Unpin ✓")
+                else -> Strings.tr(store.appLanguage, "📌 ص $bmP", "📌 p.$bmP")
             }
             btnBmToggle.background = when {
                 bmP == 0 -> gradientBg("#059669", "#10B981", 10)
@@ -4631,7 +4631,7 @@ class MainActivity : AppCompatActivity() {
             }
             // Auto-complete Daily Quran Wird (+5 pts) in Fullscreen Mushaf!
             if (store.completeDailyMissionOnce("quran_wird", 5)) {
-                Toast.makeText(this, Strings.tr(store.lang, "📖 ما شاء الله! أتممت مهمة ورد القرآن اليومي (+5 نقاط طاعة)", "📖 Daily Quran Wird complete! (+5 pts)"), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, Strings.tr(store.appLanguage, "📖 ما شاء الله! أتممت مهمة ورد القرآن اليومي (+5 نقاط طاعة)", "📖 Daily Quran Wird complete! (+5 pts)"), Toast.LENGTH_SHORT).show()
             }
             // Auto-track page read for active Khatmah plan!
             if (store.recordKhatmahPageRead(curP)) {
@@ -4639,7 +4639,7 @@ class MainActivity : AppCompatActivity() {
                 val dTarget = ((totP + store.khatmahTargetDays - 1) / store.khatmahTargetDays).coerceAtLeast(1)
                 if (store.khatmahTodayPagesRead >= dTarget && store.completeDailyMissionOnce("khatmah_daily", 5)) {
                     if (activeSeason() == "RAMADAN") store.addRamadanGmPoints(80)
-                    Toast.makeText(this, Strings.tr(store.lang, "🎉 أتممت ورد الختمة اليومي ($dTarget صفحة) +5 نقاط!", "🎉 Daily Khatmah complete! +5 pts"), Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, Strings.tr(store.appLanguage, "🎉 أتممت ورد الختمة اليومي ($dTarget صفحة) +5 نقاط!", "🎉 Daily Khatmah complete! +5 pts"), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -4675,12 +4675,12 @@ class MainActivity : AppCompatActivity() {
             when {
                 bmP == 0 -> {
                     store.mushafBookmarkPage = curP
-                    Toast.makeText(this, Strings.tr(store.lang, "🔖 تم حفظ العلامة عند ص $curP", "🔖 Bookmarked p.$curP"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, Strings.tr(store.appLanguage, "🔖 تم حفظ العلامة عند ص $curP", "🔖 Bookmarked p.$curP"), Toast.LENGTH_SHORT).show()
                     refreshFsBookmarkUi()
                 }
                 bmP == curP -> {
                     store.mushafBookmarkPage = 0
-                    Toast.makeText(this, Strings.tr(store.lang, "تمت إزالة العلامة — يمكنك وضعها في أي صفحة أخرى", "Bookmark removed"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, Strings.tr(store.appLanguage, "تمت إزالة العلامة — يمكنك وضعها في أي صفحة أخرى", "Bookmark removed"), Toast.LENGTH_SHORT).show()
                     refreshFsBookmarkUi()
                 }
                 else -> {
@@ -4762,12 +4762,12 @@ class MainActivity : AppCompatActivity() {
         try {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, Strings.tr(store.lang, "تطبيق ميقات المسلم", "Miqat Al-Muslim"))
+                putExtra(Intent.EXTRA_SUBJECT, Strings.tr(store.appLanguage, "تطبيق ميقات المسلم", "Miqat Al-Muslim"))
                 putExtra(Intent.EXTRA_TEXT, shareText)
             }
-            startActivity(Intent.createChooser(sendIntent, Strings.tr(store.lang, "شارك التطبيق واكسب الأجر", "Share Miqat Al-Muslim")))
+            startActivity(Intent.createChooser(sendIntent, Strings.tr(store.appLanguage, "شارك التطبيق واكسب الأجر", "Share Miqat Al-Muslim")))
             if (store.completeDailyMissionOnce("share_reward", 5)) {
-                Toast.makeText(this, Strings.tr(store.lang, "🎉 جزاك الله خيراً! +5 نقاط للأجر بالنشر", "🎉 Thank you for sharing! +5 pts"), Toast.LENGTH_LONG).show()
+                Toast.makeText(this, Strings.tr(store.appLanguage, "🎉 جزاك الله خيراً! +5 نقاط للأجر بالنشر", "🎉 Thank you for sharing! +5 pts"), Toast.LENGTH_LONG).show()
                 renderTab(2)
             }
         } catch (_: Exception) { }
@@ -4821,11 +4821,11 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 wTxt.addView(TextView(this).apply {
-                    text = Strings.tr(store.lang, "📖 الورد اليومي:", "📖 Daily Quran Wird:")
+                    text = Strings.tr(store.appLanguage, "📖 الورد اليومي:", "📖 Daily Quran Wird:")
                     textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                 })
                 wTxt.addView(TextView(this).apply {
-                    text = Strings.tr(store.lang, "متابعة القراءة من صفحة ${store.lastMushafPage} في المصحف الشريف", "Continue reading from Page ${store.lastMushafPage}")
+                    text = Strings.tr(store.appLanguage, "متابعة القراءة من صفحة ${store.lastMushafPage} في المصحف الشريف", "Continue reading from Page ${store.lastMushafPage}")
                     textSize = 11.5f; setTextColor(Color.parseColor("#CBD5E1"))
                 })
                 wirdRow.addView(wTxt)
@@ -4848,7 +4848,7 @@ class MainActivity : AppCompatActivity() {
                     textSize = 16.5f; setTypeface(Typeface.SERIF, Typeface.BOLD); setTextColor(Color.parseColor("#F5D061")); gravity = Gravity.CENTER
                 })
                 versePlaque.addView(TextView(this).apply {
-                    text = Strings.tr(store.lang, "سورة الرعد - آية 28", "Surah Ar-Ra'd • Verse 28")
+                    text = Strings.tr(store.appLanguage, "سورة الرعد - آية 28", "Surah Ar-Ra'd • Verse 28")
                     textSize = 11f; setTextColor(Color.parseColor("#CBD5E1")); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0)
                 })
                 heroCard.addView(versePlaque)
@@ -4869,8 +4869,8 @@ class MainActivity : AppCompatActivity() {
                         text = title; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0)
                     })
                 }
-                meRow.addView(mkQuickAdhkar("☀️", Strings.tr(store.lang, "أذكار الصباح", "Morning Adhkar"), 1))
-                meRow.addView(mkQuickAdhkar("🌙", Strings.tr(store.lang, "أذكار المساء", "Evening Adhkar"), 2))
+                meRow.addView(mkQuickAdhkar("☀️", Strings.tr(store.appLanguage, "أذكار الصباح", "Morning Adhkar"), 1))
+                meRow.addView(mkQuickAdhkar("🌙", Strings.tr(store.appLanguage, "أذكار المساء", "Evening Adhkar"), 2))
                 heroCard.addView(meRow)
 
                 // 4. Embedded Live Electronic Tasbeeh Card (المسبحة الإلكترونية — matches Right Phone!)
@@ -4881,7 +4881,7 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                 }
                 miniTasbeehCard.addView(TextView(this).apply {
-                    text = Strings.tr(store.lang, "📿 المسبحة الإلكترونية", "📿 Electronic Tasbeeh")
+                    text = Strings.tr(store.appLanguage, "📿 المسبحة الإلكترونية", "📿 Electronic Tasbeeh")
                     textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F5D061"))
                     gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(6))
                 })
@@ -4901,13 +4901,13 @@ class MainActivity : AppCompatActivity() {
                         if (mod100 == 0) {
                             store.addObediencePoints(5)
                             store.completeDailyMissionOnce("tasbeeh_100", 0)
-                            Toast.makeText(this@MainActivity, Strings.tr(store.lang, "🎉 ما شاء الله! أتممت 100 تسبيحة (+5 نقاط)", "🎉 100 Tasbeeh complete! (+5 pts)"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🎉 ما شاء الله! أتممت 100 تسبيحة (+5 نقاط)", "🎉 100 Tasbeeh complete! (+5 pts)"), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
                 miniTasbeehCard.addView(miniRing)
                 miniTasbeehCard.addView(Button(this).apply {
-                    text = Strings.tr(store.lang, "سبحان الله وبحمده  (فتح السبحة الحرة)", "SubhanAllah wa Bihamdihi (Open Full)")
+                    text = Strings.tr(store.appLanguage, "سبحان الله وبحمده  (فتح السبحة الحرة)", "SubhanAllah wa Bihamdihi (Open Full)")
                     isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#0A1124"))
                     background = gradientBg("#E8C068", "#B87E25", 20)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38))
@@ -4917,18 +4917,18 @@ class MainActivity : AppCompatActivity() {
                 heroCard.addView(miniTasbeehCard)
             }
             heroCard.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "📿 قائمة الأذكار ووردك اليومي", "📿 Adhkar Library & Daily Wird")
+                text = Strings.tr(store.appLanguage, "📿 قائمة الأذكار ووردك اليومي", "📿 Adhkar Library & Daily Wird")
                 textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             })
             heroCard.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "🗓️ ${PrayerCalculator.formatHijriDate(true, store.hijriOffsetDays)}  •  إجمالي تسبيحاتك: ${store.totalTasbeehCount}", "🗓️ ${PrayerCalculator.formatHijriDate(false, store.hijriOffsetDays)} • Total Tasbeeh: ${store.totalTasbeehCount}")
+                text = Strings.tr(store.appLanguage, "🗓️ ${PrayerCalculator.formatHijriDate(true, store.hijriOffsetDays)}  •  إجمالي تسبيحاتك: ${store.totalTasbeehCount}", "🗓️ ${PrayerCalculator.formatHijriDate(false, store.hijriOffsetDays)} • Total Tasbeeh: ${store.totalTasbeehCount}")
                 textSize = 12.5f; setTextColor(Color.parseColor("#E0F2FE")); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(4))
             })
             heroCard.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "اختر قسم الأذكار للبدء بالقراءة بخط كبير وواضح مع السبحة", "Choose an Adhkar category to start reading with beads")
+                text = Strings.tr(store.appLanguage, "اختر قسم الأذكار للبدء بالقراءة بخط كبير وواضح مع السبحة", "Choose an Adhkar category to start reading with beads")
                 textSize = 12f; setTextColor(Color.parseColor("#BAE6FD")); gravity = Gravity.CENTER
             })
-            heroCard.addView(makeBtn(Strings.tr(store.lang, "🤖 اسأل مسلم AI عن أي دليل أو حديث", "🤖 Ask Muslim AI about any Hadith"), "#059669", "#10B981") {
+            heroCard.addView(makeBtn(Strings.tr(store.appLanguage, "🤖 اسأل مسلم AI عن أي دليل أو حديث", "🤖 Ask Muslim AI about any Hadith"), "#059669", "#10B981") {
                 openMuslimAiDialog()
             }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(8) }; textSize = 12.5f })
             col.addView(heroCard)
@@ -4966,7 +4966,7 @@ class MainActivity : AppCompatActivity() {
                             setPadding(0, dp(8), 0, dp(2))
                         })
                         tile.addView(TextView(this).apply {
-                            text = Strings.tr(store.lang, "${meta.count} ذكر", "${meta.count}")
+                            text = Strings.tr(store.appLanguage, "${meta.count} ذكر", "${meta.count}")
                             textSize = 10.5f; setTextColor(textMuted()); gravity = Gravity.CENTER
                         })
                         row.addView(tile)
@@ -4982,7 +4982,7 @@ class MainActivity : AppCompatActivity() {
 
         // === SCREEN B-0: 🏆 خانة الإنجازات والأوسمة المستقلة (بتصميم الشاشة الوسطى: وسام كبير بالأعلى + شبكة 3 أعمدة مصغرة للأوسمة) ===
         if (adhkarCategory == 13) {
-            col.addView(makeBtn(Strings.tr(store.lang, "← العودة لقائمة الأذكار", "← Back to Adhkar Menu"), "#334155", "#1E293B") {
+            col.addView(makeBtn(Strings.tr(store.appLanguage, "← العودة لقائمة الأذكار", "← Back to Adhkar Menu"), "#334155", "#1E293B") {
                 adhkarMenuOpen = true; renderTab(2)
             }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
 
@@ -5011,13 +5011,13 @@ class MainActivity : AppCompatActivity() {
 
             // Header: الإنجازات والأوسمة + counter + golden progress bar
             achCard.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "🏆 الإنجازات والأوسمة", "🏆 Achievements & Badges")
+                text = Strings.tr(store.appLanguage, "🏆 الإنجازات والأوسمة", "🏆 Achievements & Badges")
                 textSize = 18.5f; setTypeface(null, Typeface.BOLD)
                 setTextColor(if (activeSeason() == "RAMADAN" || showGmHero) Color.WHITE else textPrimary())
                 gravity = Gravity.CENTER
             })
             achCard.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "$totalUnlocked / $totalPossible وسام", "$totalUnlocked / $totalPossible Badges")
+                text = Strings.tr(store.appLanguage, "$totalUnlocked / $totalPossible وسام", "$totalUnlocked / $totalPossible Badges")
                 textSize = 12.5f; setTextColor(Color.parseColor("#F5D061")); gravity = Gravity.CENTER
                 setPadding(0, dp(3), 0, dp(8))
             })
@@ -5041,7 +5041,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 val rl = RanksManager.getCurrentLevel(totalPts)
                 val rd = RanksManager.levels[rl - 1]
-                Strings.tr(store.lang, "المستوى $rl • ${rd.nameAr}", "Level $rl • ${rd.nameEn}")
+                Strings.tr(store.appLanguage, "المستوى $rl • ${rd.nameAr}", "Level $rl • ${rd.nameEn}")
             }
 
             val heroFrameBox = LinearLayout(this).apply {
@@ -5080,7 +5080,7 @@ class MainActivity : AppCompatActivity() {
                     zBox.addView(TextView(this@MainActivity).apply {
                         text = heroLvlTitle; textSize = 13f; setTextColor(Color.parseColor("#F5D061")); gravity = Gravity.CENTER
                     })
-                    AlertDialog.Builder(this@MainActivity).setView(zBox).setPositiveButton(Strings.tr(store.lang, "إغلاق", "Close"), null).show()
+                    AlertDialog.Builder(this@MainActivity).setView(zBox).setPositiveButton(Strings.tr(store.appLanguage, "إغلاق", "Close"), null).show()
                 }
             })
             heroFrameBox.addView(spot)
@@ -5112,7 +5112,7 @@ class MainActivity : AppCompatActivity() {
                 for (dl in 1..RanksManager.MAX_LEVEL) {
                     val isSel = (curLvl == dl)
                     devRow.addView(Button(this).apply {
-                        text = Strings.tr(store.lang, "م$dl", "L$dl")
+                        text = Strings.tr(store.appLanguage, "م$dl", "L$dl")
                         textSize = 11f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
                         setTextColor(if (isSel) Color.WHITE else Color.parseColor("#FDE68A"))
                         background = if (isSel) gradientBg("#D97706", "#F59E0B", 10) else solidBg("#1E293B", 10, "#D97706")
@@ -5182,7 +5182,7 @@ class MainActivity : AppCompatActivity() {
 
             // Bottom Brushed-Gold Pill: المستوى والنقاط (matches Middle Phone bottom bar!)
             achCard.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "🏅 نقاط الإنجاز • $totalPts نقطة  (اليوم +${store.todayObediencePoints})", "🏅 Achievement Points • $totalPts pts (+${store.todayObediencePoints} today)")
+                text = Strings.tr(store.appLanguage, "🏅 نقاط الإنجاز • $totalPts نقطة  (اليوم +${store.todayObediencePoints})", "🏅 Achievement Points • $totalPts pts (+${store.todayObediencePoints} today)")
                 textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
                 gravity = Gravity.CENTER
                 background = gradientBg("#66B47B19", "#446B4910", 18).apply { setStroke(dp(1), Color.parseColor("#CCD4AF37")) }
@@ -5196,7 +5196,7 @@ class MainActivity : AppCompatActivity() {
                 val gmLvl = if (store.isDeveloperMode && devPreviewGmLevel in 1..5) devPreviewGmLevel else RanksManager.getCurrentRamadanGmLevel(gmPts)
                 val gmDef = RanksManager.ramadanGrandMasterLevels[gmLvl - 1]
                 val gmCard = makeCard(
-                    Strings.tr(store.lang, "🌙 أوسمة جراند ماستر الرمضانية • ${gmDef.nameAr}", "🌙 Ramadan Grand Master • ${gmDef.nameEn}"),
+                    Strings.tr(store.appLanguage, "🌙 أوسمة جراند ماستر الرمضانية • ${gmDef.nameAr}", "🌙 Ramadan Grand Master • ${gmDef.nameEn}"),
                     "#D4AF37"
                 )
                 if (store.isDeveloperMode) {
@@ -5207,7 +5207,7 @@ class MainActivity : AppCompatActivity() {
                     for (gl in 1..5) {
                         val isSel = (gmLvl == gl)
                         gmDevRow.addView(Button(this).apply {
-                            text = Strings.tr(store.lang, "ج$gl", "GM$gl")
+                            text = Strings.tr(store.appLanguage, "ج$gl", "GM$gl")
                             textSize = 11f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
                             setTextColor(if (isSel) Color.WHITE else Color.parseColor("#FDE68A"))
                             background = if (isSel) gradientBg("#D97706", "#F59E0B", 10) else solidBg("#2E1065", 10, "#F59E0B")
@@ -5218,7 +5218,7 @@ class MainActivity : AppCompatActivity() {
                     gmCard.addView(gmDevRow)
                 }
                 gmCard.addView(TextView(this).apply {
-                    text = Strings.tr(store.lang, "⭐ نقاط رمضان الأسطورية: $gmPts / 10000 (تُحسب تلقائياً بعد 10,000 نقطة)", "⭐ Ramadan GM Points: $gmPts / 10000")
+                    text = Strings.tr(store.appLanguage, "⭐ نقاط رمضان الأسطورية: $gmPts / 10000 (تُحسب تلقائياً بعد 10,000 نقطة)", "⭐ Ramadan GM Points: $gmPts / 10000")
                     textSize = 12f; setTextColor(Color.parseColor("#F5D061")); setPadding(0, 0, 0, dp(8))
                 })
                 for (rs in 0 until gmDef.badges.size step 2) {
@@ -5263,14 +5263,14 @@ class MainActivity : AppCompatActivity() {
                 // === SCREEN B-1: قسم طاعتك (المهام اليومية الثابتة — كل مهمة +5 نقاط) ===
         if (adhkarCategory == 8) {
             checkAndAwardFivePrayersMission(store.todayStr(), false)
-            col.addView(makeBtn(Strings.tr(store.lang, "← العودة لقائمة الأذكار", "← Back to Adhkar Menu"), "#334155", "#1E293B") {
+            col.addView(makeBtn(Strings.tr(store.appLanguage, "← العودة لقائمة الأذكار", "← Back to Adhkar Menu"), "#334155", "#1E293B") {
                 adhkarMenuOpen = true; renderTab(2)
             }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
 
             val doneCount = DuaData.dailyTaatakMissions.count { store.isDailyMissionDone(it.key) }
-            val header = makeCard(Strings.tr(store.lang, "⭐ قسم طاعتك • المهام اليومية الثابتة", "⭐ Your Obedience • Daily Missions"), "#D97706")
+            val header = makeCard(Strings.tr(store.appLanguage, "⭐ قسم طاعتك • المهام اليومية الثابتة", "⭐ Your Obedience • Daily Missions"), "#D97706")
             header.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "التزم بمهامك اليومية، وكل مهمة تكتمل تمنحك +5 نقاط طاعة فوراً!\nإنجازك اليوم: $doneCount / ${DuaData.dailyTaatakMissions.size} مهام  •  نقاطك الإجمالية: ${store.obediencePoints}", "Complete your daily missions (+5 pts each)!\nToday: $doneCount / ${DuaData.dailyTaatakMissions.size}  •  Total Points: ${store.obediencePoints}")
+                text = Strings.tr(store.appLanguage, "التزم بمهامك اليومية، وكل مهمة تكتمل تمنحك +5 نقاط طاعة فوراً!\nإنجازك اليوم: $doneCount / ${DuaData.dailyTaatakMissions.size} مهام  •  نقاطك الإجمالية: ${store.obediencePoints}", "Complete your daily missions (+5 pts each)!\nToday: $doneCount / ${DuaData.dailyTaatakMissions.size}  •  Total Points: ${store.obediencePoints}")
                 textSize = 13f; setTextColor(textPrimary())
             })
             col.addView(header)
@@ -5303,7 +5303,7 @@ class MainActivity : AppCompatActivity() {
                 })
                 row.addView(info)
                 val actBtn = Button(this).apply {
-                    text = if (done) (Strings.tr(store.lang, "✅ مكتمل", "✅ Done")) else (if (m.key == "share_reward") (Strings.tr(store.lang, "مشاركة", "Share")) else (Strings.tr(store.lang, "ابدأ ←", "Start →")))
+                    text = if (done) (Strings.tr(store.appLanguage, "✅ مكتمل", "✅ Done")) else (if (m.key == "share_reward") (Strings.tr(store.appLanguage, "مشاركة", "Share")) else (Strings.tr(store.appLanguage, "ابدأ ←", "Start →")))
                     textSize = 12f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.WHITE)
                     background = if (done) gradientBg("#059669", "#10B981", 10) else gradientBg("#0284C7", "#0EA5E9", 10)
@@ -5331,16 +5331,16 @@ class MainActivity : AppCompatActivity() {
 
         // === SCREEN B-2: قسم السبحة الحرة (كل الأذكار النبوية بدون عدد محدد • كل 100 تسبيحة = +5 نقاط) ===
         if (adhkarCategory == 9) {
-            col.addView(makeBtn(Strings.tr(store.lang, "← العودة لقائمة الأذكار", "← Back to Adhkar Menu"), "#334155", "#1E293B") {
+            col.addView(makeBtn(Strings.tr(store.appLanguage, "← العودة لقائمة الأذكار", "← Back to Adhkar Menu"), "#334155", "#1E293B") {
                 adhkarMenuOpen = true; renderTab(2)
             }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
 
             val selIdx = freeTasbeehSelectedIdx.coerceIn(0, DuaData.propheticFreeTasbeeh.lastIndex)
             val dhikrPair = DuaData.propheticFreeTasbeeh[selIdx]
             val curDhikrCount = store.getFreeTasbeehCount(selIdx)
-            val freeCard = makeCard(Strings.tr(store.lang, "📿 السبحة الحرة (أذكار نبوية • عدد مفتوح لكل ذكر)", "📿 Free Prophetic Tasbeeh (Per-Dhikr Unlimited)"), "#0284C7")
+            val freeCard = makeCard(Strings.tr(store.appLanguage, "📿 السبحة الحرة (أذكار نبوية • عدد مفتوح لكل ذكر)", "📿 Free Prophetic Tasbeeh (Per-Dhikr Unlimited)"), "#0284C7")
             freeCard.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "لكل ذكر عداد مستقل لا محدود خاص به، وكل 100 تسبيحة تحصل تلقائياً على +5 نقاط طاعة!", "Each dhikr has its own independent unlimited counter — every 100 tasbeehs awards +5 pts!")
+                text = Strings.tr(store.appLanguage, "لكل ذكر عداد مستقل لا محدود خاص به، وكل 100 تسبيحة تحصل تلقائياً على +5 نقاط طاعة!", "Each dhikr has its own independent unlimited counter — every 100 tasbeehs awards +5 pts!")
                 textSize = 12f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
             })
             val curDhikrTv = TextView(this).apply {
@@ -5353,7 +5353,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 12f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(10))
             }
             val freeCountTv = TextView(this).apply {
-                text = Strings.tr(store.lang, "عداد هذا الذكر: $curDhikrCount  •  التالي للـ +5 نقاط: ${100 - (curDhikrCount % 100)}", "Dhikr Count: $curDhikrCount  •  Next +5 pts in: ${100 - (curDhikrCount % 100)}")
+                text = Strings.tr(store.appLanguage, "عداد هذا الذكر: $curDhikrCount  •  التالي للـ +5 نقاط: ${100 - (curDhikrCount % 100)}", "Dhikr Count: $curDhikrCount  •  Next +5 pts in: ${100 - (curDhikrCount % 100)}")
                 textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981")); gravity = Gravity.CENTER
                 setPadding(0, 0, 0, dp(8))
             }
@@ -5364,7 +5364,7 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
             }
             styleSwitchFree.addView(Button(this).apply {
-                text = Strings.tr(store.lang, "📿 سبحة خرز", "📿 Beads")
+                text = Strings.tr(store.appLanguage, "📿 سبحة خرز", "📿 Beads")
                 textSize = 12f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
                 val sel = store.tasbeehStyleMode == 0
                 background = if (sel) gradientBg("#0284C7", "#0EA5E9", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
@@ -5373,7 +5373,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { store.tasbeehStyleMode = 0; renderTab(2) }
             })
             styleSwitchFree.addView(Button(this).apply {
-                text = Strings.tr(store.lang, "⭕ عداد دائري", "⭕ Circular Ring")
+                text = Strings.tr(store.appLanguage, "⭕ عداد دائري", "⭕ Circular Ring")
                 textSize = 12f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
                 val sel = store.tasbeehStyleMode == 1
                 background = if (sel) gradientBg("#059669", "#10B981", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
@@ -5392,9 +5392,9 @@ class MainActivity : AppCompatActivity() {
                 if (newFree % 100 == 0) {
                     store.addObediencePoints(5)
                     store.completeDailyMissionOnce("tasbeeh_100", 0)
-                    Toast.makeText(this@MainActivity, Strings.tr(store.lang, "🎉 أتممت 100 تسبيحة! +5 نقاط طاعة", "🎉 100 Tasbeehs! +5 Obedience Points"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🎉 أتممت 100 تسبيحة! +5 نقاط طاعة", "🎉 100 Tasbeehs! +5 Obedience Points"), Toast.LENGTH_SHORT).show()
                 }
-                freeCountTv.text = Strings.tr(store.lang, "عداد هذا الذكر: $newFree  •  التالي للـ +5 نقاط: ${100 - (newFree % 100)}", "Dhikr Count: $newFree  •  Next +5 pts in: ${100 - (newFree % 100)}")
+                freeCountTv.text = Strings.tr(store.appLanguage, "عداد هذا الذكر: $newFree  •  التالي للـ +5 نقاط: ${100 - (newFree % 100)}", "Dhikr Count: $newFree  •  Next +5 pts in: ${100 - (newFree % 100)}")
             }
 
             if (store.tasbeehStyleMode == 1) {
@@ -5421,18 +5421,18 @@ class MainActivity : AppCompatActivity() {
             }
 
             val ctrlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
-            ctrlRow.addView(makeBtn(Strings.tr(store.lang, "🔄 تصفير عداد هذا الذكر", "🔄 Reset This Dhikr"), "#475569", "#334155") {
+            ctrlRow.addView(makeBtn(Strings.tr(store.appLanguage, "🔄 تصفير عداد هذا الذكر", "🔄 Reset This Dhikr"), "#475569", "#334155") {
                 store.setFreeTasbeehCount(selIdx, 0); renderTab(2)
             }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f) })
             freeCard.addView(ctrlRow)
             col.addView(freeCard)
 
             val listCard = makeCard(
-                Strings.tr(store.lang, "📜 مكتبة السبحة الحرة (${DuaData.propheticFreeTasbeeh.size} ذكراً نبوياً)", "📜 Free Tasbeeh Library (${DuaData.propheticFreeTasbeeh.size} Adhkar)"),
+                Strings.tr(store.appLanguage, "📜 مكتبة السبحة الحرة (${DuaData.propheticFreeTasbeeh.size} ذكراً نبوياً)", "📜 Free Tasbeeh Library (${DuaData.propheticFreeTasbeeh.size} Adhkar)"),
                 "#059669"
             )
             val searchIn = EditText(this).apply {
-                hint = Strings.tr(store.lang, "🔍 ابحث في الـ ${DuaData.propheticFreeTasbeeh.size} ذكراً (مثلاً: استغفر، صلي، الحمد)...", "🔍 Search adhkar...")
+                hint = Strings.tr(store.appLanguage, "🔍 ابحث في الـ ${DuaData.propheticFreeTasbeeh.size} ذكراً (مثلاً: استغفر، صلي، الحمد)...", "🔍 Search adhkar...")
                 setTextColor(textPrimary()); setHintTextColor(textMuted())
                 background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#059669")
                 setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -5476,28 +5476,28 @@ class MainActivity : AppCompatActivity() {
 
         // === SCREEN B-3: قسم الدعاء (5 أوراد يومية × 20-22 دعاء) + الأجر بالنشر ===
         if (adhkarCategory == 10) {
-            col.addView(makeBtn(Strings.tr(store.lang, "← العودة لقائمة الأذكار", "← Back to Adhkar Menu"), "#334155", "#1E293B") {
+            col.addView(makeBtn(Strings.tr(store.appLanguage, "← العودة لقائمة الأذكار", "← Back to Adhkar Menu"), "#334155", "#1E293B") {
                 if (selectedDuaWirdIdx >= 0) { selectedDuaWirdIdx = -1; renderTab(2) }
                 else { adhkarMenuOpen = true; renderTab(2) }
             }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
 
             if (selectedDuaWirdIdx < 0) {
                 // Share for Reward Card (الأجر بالنشر)
-                val shareCard = makeCard(Strings.tr(store.lang, "📢 الأجر بالنشر • شارك الخير واكسب +5 نقاط", "📢 Share & Earn Reward (+5 pts)"), "#059669")
+                val shareCard = makeCard(Strings.tr(store.appLanguage, "📢 الأجر بالنشر • شارك الخير واكسب +5 نقاط", "📢 Share & Earn Reward (+5 pts)"), "#059669")
                 shareCard.addView(TextView(this).apply {
-                    text = Strings.tr(store.lang, "الدال على الخير كفاعله! شارك تطبيق ميقات المسلم مع أصدقائك وأحبائك على واتساب أو فيسبوك واكسب +5 نقاط طاعة يومياً.", "Guide others to good! Share Miqat Al-Muslim on WhatsApp or Facebook and earn +5 daily points.")
+                    text = Strings.tr(store.appLanguage, "الدال على الخير كفاعله! شارك تطبيق ميقات المسلم مع أصدقائك وأحبائك على واتساب أو فيسبوك واكسب +5 نقاط طاعة يومياً.", "Guide others to good! Share Miqat Al-Muslim on WhatsApp or Facebook and earn +5 daily points.")
                     textSize = 13f; setTextColor(textPrimary()); setPadding(0, 0, 0, dp(8))
                 })
                 val sharedToday = store.isDailyMissionDone("share_reward")
                 shareCard.addView(makeBtn(
-                    if (sharedToday) (Strings.tr(store.lang, "✅ تمت المشاركة اليوم (+5 نقاط) • شارك مجدداً", "✅ Shared Today • Share Again"))
-                    else (Strings.tr(store.lang, "📤 شارك التطبيق الآن (+5 نقاط)", "📤 Share App Now (+5 pts)")),
+                    if (sharedToday) (Strings.tr(store.appLanguage, "✅ تمت المشاركة اليوم (+5 نقاط) • شارك مجدداً", "✅ Shared Today • Share Again"))
+                    else (Strings.tr(store.appLanguage, "📤 شارك التطبيق الآن (+5 نقاط)", "📤 Share App Now (+5 pts)")),
                     "#059669", "#10B981"
                 ) { shareAppForReward() })
                 col.addView(shareCard)
 
                 // 5 Daily Dua Wirds List
-                val wirdsCard = makeCard(Strings.tr(store.lang, "🤲 أوراد الدعاء اليومية (5 أوراد • كل ورد +5 نقاط)", "🤲 5 Daily Dua Wirds (+5 pts each)"), "#7C3AED")
+                val wirdsCard = makeCard(Strings.tr(store.appLanguage, "🤲 أوراد الدعاء اليومية (5 أوراد • كل ورد +5 نقاط)", "🤲 5 Daily Dua Wirds (+5 pts each)"), "#7C3AED")
                 DuaData.fiveDuaWirds.forEachIndexed { idx, w ->
                     val doneW = store.isDailyMissionDone("dua_${w.id}")
                     val row = LinearLayout(this).apply {
@@ -5534,14 +5534,14 @@ class MainActivity : AppCompatActivity() {
                 })
                 val navR = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 if (idx > 0) {
-                    navR.addView(makeBtn(Strings.tr(store.lang, "السابق", "Prev"), "#475569", "#334155") {
+                    navR.addView(makeBtn(Strings.tr(store.appLanguage, "السابق", "Prev"), "#475569", "#334155") {
                         selectedDuaItemIdx = idx - 1; renderTab(2)
                     }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) } })
                 }
                 val isLast = idx == w.duas.lastIndex
                 navR.addView(makeBtn(
-                    if (isLast) (Strings.tr(store.lang, "✅ إتمام الورد (+5 نقاط)", "✅ Finish Wird (+5 pts)"))
-                    else (Strings.tr(store.lang, "الدعاء التالي ←", "Next Dua →")),
+                    if (isLast) (Strings.tr(store.appLanguage, "✅ إتمام الورد (+5 نقاط)", "✅ Finish Wird (+5 pts)"))
+                    else (Strings.tr(store.appLanguage, "الدعاء التالي ←", "Next Dua →")),
                     if (isLast) "#059669" else "#7C3AED",
                     if (isLast) "#10B981" else "#6D28D9"
                 ) {
@@ -5550,8 +5550,8 @@ class MainActivity : AppCompatActivity() {
                         store.completeDailyMissionOnce("dua_wird", 0)
                         Toast.makeText(
                             this@MainActivity,
-                            if (awarded) (Strings.tr(store.lang, "🎉 تقبل الله دعاءك! +5 نقاط طاعة", "🎉 Dua Wird complete! +5 pts"))
-                            else (Strings.tr(store.lang, "🤲 تقبل الله دعاءك!", "🤲 May Allah accept your dua!")),
+                            if (awarded) (Strings.tr(store.appLanguage, "🎉 تقبل الله دعاءك! +5 نقاط طاعة", "🎉 Dua Wird complete! +5 pts"))
+                            else (Strings.tr(store.appLanguage, "🤲 تقبل الله دعاءك!", "🤲 May Allah accept your dua!")),
                             Toast.LENGTH_SHORT
                         ).show()
                         selectedDuaWirdIdx = -1; renderTab(2)
@@ -5569,20 +5569,20 @@ class MainActivity : AppCompatActivity() {
         // === SCREEN B-4: نظام الختمات التلقائي (مفعّل من المطور لموسم رمضان) ===
         // === SCREEN B-5: حدث في هذا اليوم في التاريخ الإسلامي (تلقائي بالتاريخ الهجري عبر الإنترنت) ===
         if (adhkarCategory == 12) {
-            col.addView(makeBtn(Strings.tr(store.lang, "← العودة لقائمة الأذكار", "← Back to Adhkar Menu"), "#334155", "#1E293B") {
+            col.addView(makeBtn(Strings.tr(store.appLanguage, "← العودة لقائمة الأذكار", "← Back to Adhkar Menu"), "#334155", "#1E293B") {
                 adhkarMenuOpen = true; renderTab(2)
             }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(10) } })
 
             val hijriToday = PrayerCalculator.formatHijriDate(ar, store.hijriOffsetDays)
-            val hdr = makeCard(Strings.tr(store.lang, "📜 حدث في هذا اليوم في التاريخ الإسلامي", "📜 On This Day in Islamic History"), "#D97706")
+            val hdr = makeCard(Strings.tr(store.appLanguage, "📜 حدث في هذا اليوم في التاريخ الإسلامي", "📜 On This Day in Islamic History"), "#D97706")
             hdr.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "🗓️ التاريخ الهجري اليوم: $hijriToday", "🗓️ Today's Hijri Date: $hijriToday")
+                text = Strings.tr(store.appLanguage, "🗓️ التاريخ الهجري اليوم: $hijriToday", "🗓️ Today's Hijri Date: $hijriToday")
                 textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
                 setPadding(0, 0, 0, dp(8))
             })
             val bodyTv = TextView(this).apply {
                 text = if (cachedOnThisDayDate == hijriToday && cachedOnThisDayText.isNotBlank()) cachedOnThisDayText
-                else (Strings.tr(store.lang, "⏳ جاري البحث في كتب السيرة والتاريخ الإسلامي عن أحداث يوم $hijriToday...", "⏳ Fetching authentic Islamic historical events for $hijriToday..."))
+                else (Strings.tr(store.appLanguage, "⏳ جاري البحث في كتب السيرة والتاريخ الإسلامي عن أحداث يوم $hijriToday...", "⏳ Fetching authentic Islamic historical events for $hijriToday..."))
                 textSize = 14.5f
                 setTextColor(textPrimary())
                 setLineSpacing(dp(5).toFloat(), 1.15f)
@@ -5591,7 +5591,7 @@ class MainActivity : AppCompatActivity() {
             hdr.addView(bodyTv)
             fun loadOnThisDay(forceRefresh: Boolean) {
                 if (!forceRefresh && cachedOnThisDayDate == hijriToday && cachedOnThisDayText.isNotBlank()) return
-                bodyTv.text = Strings.tr(store.lang, "⏳ جاري جلب الأحداث الإسلامية ليوم $hijriToday...", "⏳ Loading Islamic events for $hijriToday...")
+                bodyTv.text = Strings.tr(store.appLanguage, "⏳ جاري جلب الأحداث الإسلامية ليوم $hijriToday...", "⏳ Loading Islamic events for $hijriToday...")
                 Thread {
                     val result = com.muslimtimekeeper.app.core.MuslimAiEngine.fetchOnThisDayIslamicEvent(hijriToday, ar)
                     uiHandler.post {
@@ -5601,7 +5601,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }.start()
             }
-            hdr.addView(makeBtn(Strings.tr(store.lang, "🔄 تحديث أحداث اليوم", "🔄 Refresh Today's Events"), "#0284C7", "#0EA5E9") {
+            hdr.addView(makeBtn(Strings.tr(store.appLanguage, "🔄 تحديث أحداث اليوم", "🔄 Refresh Today's Events"), "#0284C7", "#0EA5E9") {
                 loadOnThisDay(true)
             })
             col.addView(hdr)
@@ -5648,7 +5648,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
         }
         topBarCard.addView(Button(this).apply {
-            text = Strings.tr(store.lang, "◀ القائمة", "◀ Menu")
+            text = Strings.tr(store.appLanguage, "◀ القائمة", "◀ Menu")
             isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradientBg("#0369A1", "#075985", 10)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(6) }
@@ -5676,7 +5676,7 @@ class MainActivity : AppCompatActivity() {
             background = gradientBg("#0369A1", "#075985", 10)
             layoutParams = LinearLayout.LayoutParams(dp(36), dp(34))
             setOnClickListener {
-                val titles = list.map { Strings.tr(store.lang, "${it.titleAr} (${it.target})", "${it.titleEn} (${it.target})") }.toTypedArray()
+                val titles = list.map { Strings.tr(store.appLanguage, "${it.titleAr} (${it.target})", "${it.titleEn} (${it.target})") }.toTypedArray()
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle(if (ar) curMeta.arTitle else curMeta.enTitle)
                     .setItems(titles) { _, which ->
@@ -5731,20 +5731,20 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { onClick() }
             })
         }
-        addAct(Strings.tr(store.lang, "ℹ️ الدليل", "ℹ️ Dalil")) {
+        addAct(Strings.tr(store.appLanguage, "ℹ️ الدليل", "ℹ️ Dalil")) {
             showFadlInTasbeeh = !showFadlInTasbeeh
             fadlTv.visibility = if (showFadlInTasbeeh) View.VISIBLE else View.GONE
         }
-        addAct(Strings.tr(store.lang, "🔊 استماع", "🔊 Listen")) {
+        addAct(Strings.tr(store.appLanguage, "🔊 استماع", "🔊 Listen")) {
             speakTasbeeh(if (ar) item.textAr else item.textEn)
         }
-        addAct(Strings.tr(store.lang, "↩️ السابق", "↩️ Prev")) {
+        addAct(Strings.tr(store.appLanguage, "↩️ السابق", "↩️ Prev")) {
             val prev = if (selIdx > 0) selIdx - 1 else list.lastIndex
             if (adhkarCategory == 0) store.selectedTasbeehIndex = prev else adhkarCatIdx = prev
             tasbeehSessionCount = 0
             renderTab(2)
         }
-        addAct(Strings.tr(store.lang, "التالي ◀", "Next ▶")) {
+        addAct(Strings.tr(store.appLanguage, "التالي ◀", "Next ▶")) {
             val nxt = (selIdx + 1) % list.size
             if (adhkarCategory == 0) store.selectedTasbeehIndex = nxt else adhkarCatIdx = nxt
             tasbeehSessionCount = 0
@@ -5764,18 +5764,18 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(2), 0, dp(2), dp(6))
         }
         val totalAdhkarTv = TextView(this).apply {
-            text = Strings.tr(store.lang, "الذكر: ${selIdx + 1} / ${list.size}", "Dhikr: ${selIdx + 1} / ${list.size}")
+            text = Strings.tr(store.appLanguage, "الذكر: ${selIdx + 1} / ${list.size}", "Dhikr: ${selIdx + 1} / ${list.size}")
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val countTv = TextView(this).apply {
-            text = Strings.tr(store.lang, "التكرار: $tasbeehSessionCount / ${item.target}", "Count: $tasbeehSessionCount / ${item.target}")
+            text = Strings.tr(store.appLanguage, "التكرار: $tasbeehSessionCount / ${item.target}", "Count: $tasbeehSessionCount / ${item.target}")
             textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
             setPadding(0, 0, dp(8), 0)
         }
         // Compact Bead / Circular Mode Toggle right in the stats bar!
         val modeToggleBtn = Button(this).apply {
-            text = if (store.tasbeehStyleMode == 0) (Strings.tr(store.lang, "⭕ دائري", "⭕ Ring")) else (Strings.tr(store.lang, "📿 خرز", "📿 Beads"))
+            text = if (store.tasbeehStyleMode == 0) (Strings.tr(store.appLanguage, "⭕ دائري", "⭕ Ring")) else (Strings.tr(store.appLanguage, "📿 خرز", "📿 Beads"))
             textSize = 11f; isAllCaps = false; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradientBg("#0284C7", "#0EA5E9", 10)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(30))
@@ -5791,7 +5791,7 @@ class MainActivity : AppCompatActivity() {
         val onAdhkarTap: () -> Unit = {
             tasbeehSessionCount++
             store.totalTasbeehCount = store.totalTasbeehCount + 1
-            countTv.text = Strings.tr(store.lang, "التكرار: $tasbeehSessionCount / ${item.target}", "Count: $tasbeehSessionCount / ${item.target}")
+            countTv.text = Strings.tr(store.appLanguage, "التكرار: $tasbeehSessionCount / ${item.target}", "Count: $tasbeehSessionCount / ${item.target}")
             if (tasbeehSessionCount >= item.target) {
                 vibrateDhikr(true)
                 if (adhkarCategory > 0 && selIdx < list.lastIndex) {
@@ -5806,12 +5806,12 @@ class MainActivity : AppCompatActivity() {
                         else -> "adhkar_cat_$adhkarCategory"
                     }
                     if (store.completeDailyMissionOnce(missionKey, 5)) {
-                        Toast.makeText(this@MainActivity, Strings.tr(store.lang, "🎉 أتممت الورد! +5 نقاط طاعة", "🎉 Wird completed! +5 pts"), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🎉 أتممت الورد! +5 نقاط طاعة", "🎉 Wird completed! +5 pts"), Toast.LENGTH_SHORT).show()
                     }
                     if (adhkarCategory == 0) tasbeehSessionCount = 0
                     Toast.makeText(
                         this@MainActivity,
-                        Strings.tr(store.lang, "ما شاء الله! أتممت الأذكار بنجاح", "MashaAllah! Completed!"),
+                        Strings.tr(store.appLanguage, "ما شاء الله! أتممت الأذكار بنجاح", "MashaAllah! Completed!"),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -5862,13 +5862,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun dayLabel(dow: Int, ar: Boolean): String = when (dow) {
-        Calendar.SATURDAY -> Strings.tr(store.lang, "السبت", "Sat")
-        Calendar.SUNDAY -> Strings.tr(store.lang, "الأحد", "Sun")
-        Calendar.MONDAY -> Strings.tr(store.lang, "الإثنين", "Mon")
-        Calendar.TUESDAY -> Strings.tr(store.lang, "الثلاثاء", "Tue")
-        Calendar.WEDNESDAY -> Strings.tr(store.lang, "الأربعاء", "Wed")
-        Calendar.THURSDAY -> Strings.tr(store.lang, "الخميس", "Thu")
-        Calendar.FRIDAY -> Strings.tr(store.lang, "الجمعة", "Fri")
+        Calendar.SATURDAY -> Strings.tr(store.appLanguage, "السبت", "Sat")
+        Calendar.SUNDAY -> Strings.tr(store.appLanguage, "الأحد", "Sun")
+        Calendar.MONDAY -> Strings.tr(store.appLanguage, "الإثنين", "Mon")
+        Calendar.TUESDAY -> Strings.tr(store.appLanguage, "الثلاثاء", "Tue")
+        Calendar.WEDNESDAY -> Strings.tr(store.appLanguage, "الأربعاء", "Wed")
+        Calendar.THURSDAY -> Strings.tr(store.appLanguage, "الخميس", "Thu")
+        Calendar.FRIDAY -> Strings.tr(store.appLanguage, "الجمعة", "Fri")
         else -> ""
     }
 
@@ -5892,7 +5892,7 @@ class MainActivity : AppCompatActivity() {
 
         val dlgBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(12)) }
         val titleIn = EditText(this).apply {
-            hint = Strings.tr(store.lang, "اسم المهمة أو الدرس (مثلاً: درس دراسات / ركوب عربية)", "Task or lesson title")
+            hint = Strings.tr(store.appLanguage, "اسم المهمة أو الدرس (مثلاً: درس دراسات / ركوب عربية)", "Task or lesson title")
             if (existing != null) setText(existing.title)
         }
         fun fmtHm(h: Int, m: Int): String {
@@ -5905,24 +5905,24 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
         }
         val startBtn = Button(this).apply {
-            text = (Strings.tr(store.lang, "من: ", "From: ")) + fmtHm(startH, startM)
+            text = (Strings.tr(store.appLanguage, "من: ", "From: ")) + fmtHm(startH, startM)
             isAllCaps = false; textSize = 12f
             layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
             setOnClickListener {
                 TimePickerDialog(this@MainActivity, { _, h, m ->
                     startH = h; startM = m
-                    text = (Strings.tr(store.lang, "من: ", "From: ")) + fmtHm(h, m)
+                    text = (Strings.tr(store.appLanguage, "من: ", "From: ")) + fmtHm(h, m)
                 }, startH, startM, false).show()
             }
         }
         val endBtn = Button(this).apply {
-            text = (Strings.tr(store.lang, "إلى: ", "To: ")) + fmtHm(endH, endM)
+            text = (Strings.tr(store.appLanguage, "إلى: ", "To: ")) + fmtHm(endH, endM)
             isAllCaps = false; textSize = 12f
             layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
             setOnClickListener {
                 TimePickerDialog(this@MainActivity, { _, h, m ->
                     endH = h; endM = m
-                    text = (Strings.tr(store.lang, "إلى: ", "To: ")) + fmtHm(h, m)
+                    text = (Strings.tr(store.appLanguage, "إلى: ", "To: ")) + fmtHm(h, m)
                 }, endH, endM, false).show()
             }
         }
@@ -5934,12 +5934,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         val daysHeader = TextView(this).apply {
-            text = Strings.tr(store.lang, "📅 أيام المهمة (متاح حتى كل أيام الأسبوع): ${selectedDays.size} / 7", "📅 Task Days (up to all 7 days): ${selectedDays.size} / 7")
+            text = Strings.tr(store.appLanguage, "📅 أيام المهمة (متاح حتى كل أيام الأسبوع): ${selectedDays.size} / 7", "📅 Task Days (up to all 7 days): ${selectedDays.size} / 7")
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
             setPadding(0, dp(10), 0, dp(6))
         }
         fun refreshDayCount() {
-            daysHeader.text = Strings.tr(store.lang, "📅 أيام المهمة (متاح حتى كل أيام الأسبوع): ${selectedDays.size} / 7", "📅 Task Days (up to all 7 days): ${selectedDays.size} / 7")
+            daysHeader.text = Strings.tr(store.appLanguage, "📅 أيام المهمة (متاح حتى كل أيام الأسبوع): ${selectedDays.size} / 7", "📅 Task Days (up to all 7 days): ${selectedDays.size} / 7")
         }
         fun makeDayChip(dow: Int): TextView {
             val isSel = dow in selectedDays
@@ -5972,7 +5972,7 @@ class MainActivity : AppCompatActivity() {
         for (i in 4..6) row2.addView(makeDayChip(allDays[i]))
 
         val allWeekBtn = Button(this).apply {
-            text = Strings.tr(store.lang, "✅ تحديد كل أيام الأسبوع (7 أيام)", "✅ Select All 7 Days")
+            text = Strings.tr(store.appLanguage, "✅ تحديد كل أيام الأسبوع (7 أيام)", "✅ Select All 7 Days")
             isAllCaps = false; textSize = 11.5f
             setOnClickListener {
                 selectedDays.clear(); selectedDays.addAll(allDays)
@@ -5989,7 +5989,7 @@ class MainActivity : AppCompatActivity() {
         dlgBox.addView(titleIn); dlgBox.addView(timeRow); dlgBox.addView(daysHeader); dlgBox.addView(row1); dlgBox.addView(row2); dlgBox.addView(allWeekBtn)
 
         val dlg = AlertDialog.Builder(this)
-            .setTitle(if (existing == null) (Strings.tr(store.lang, "➕ إضافة مهمة جديدة", "➕ New Task")) else (Strings.tr(store.lang, "✏️ تعديل المهمة", "✏️ Edit Task")))
+            .setTitle(if (existing == null) (Strings.tr(store.appLanguage, "➕ إضافة مهمة جديدة", "➕ New Task")) else (Strings.tr(store.appLanguage, "✏️ تعديل المهمة", "✏️ Edit Task")))
             .setView(dlgBox)
             .setPositiveButton(s("save"), null)
             .setNegativeButton(s("cancel"), null)
@@ -5998,11 +5998,11 @@ class MainActivity : AppCompatActivity() {
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val t = titleIn.text.toString().trim()
             if (t.isEmpty()) {
-                Toast.makeText(this, Strings.tr(store.lang, "اكتب اسم المهمة أولاً", "Enter task title"), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, Strings.tr(store.appLanguage, "اكتب اسم المهمة أولاً", "Enter task title"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             if (selectedDays.isEmpty()) {
-                Toast.makeText(this, Strings.tr(store.lang, "اختر يومًا واحدًا على الأقل", "Select at least 1 day"), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, Strings.tr(store.appLanguage, "اختر يومًا واحدًا على الأقل", "Select at least 1 day"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val orderedDays = allDays.filter { it in selectedDays }
@@ -6056,14 +6056,14 @@ class MainActivity : AppCompatActivity() {
 
         val curLead = store.scheduleReminderMinutes
         hdrCard.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "🔔 وقت التذكير (رسالة + هزاز) قبل كل مهمة:", "🔔 Reminder before tasks (Alert + Vibrate):")
+            text = Strings.tr(store.appLanguage, "🔔 وقت التذكير (رسالة + هزاز) قبل كل مهمة:", "🔔 Reminder before tasks (Alert + Vibrate):")
             textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); setPadding(0, dp(2), 0, dp(6))
         })
         val remRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
         }
-        for ((mins, lbl) in listOf(5 to (Strings.tr(store.lang, "5 د", "5m")), 10 to (Strings.tr(store.lang, "10 د", "10m")), 30 to (Strings.tr(store.lang, "نصف ساعة", "30m")), 60 to (Strings.tr(store.lang, "ساعة", "1h")))) {
+        for ((mins, lbl) in listOf(5 to (Strings.tr(store.appLanguage, "5 د", "5m")), 10 to (Strings.tr(store.appLanguage, "10 د", "10m")), 30 to (Strings.tr(store.appLanguage, "نصف ساعة", "30m")), 60 to (Strings.tr(store.appLanguage, "ساعة", "1h")))) {
             val active = (curLead == mins)
             remRow.addView(Button(this).apply {
                 text = lbl; isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
@@ -6076,7 +6076,7 @@ class MainActivity : AppCompatActivity() {
         hdrCard.addView(remRow)
 
         hdrCard.addView(makeBtn(
-            Strings.tr(store.lang, "➕ إضافة مهمة ليوم ${dayLabel(selectedScheduleDay, true)}", "➕ Add Task for ${dayLabel(selectedScheduleDay, false)}"),
+            Strings.tr(store.appLanguage, "➕ إضافة مهمة ليوم ${dayLabel(selectedScheduleDay, true)}", "➕ Add Task for ${dayLabel(selectedScheduleDay, false)}"),
             "#059669", "#10B981"
         ) { openScheduleTaskDialog(null) })
         col.addView(hdrCard)
@@ -6096,9 +6096,9 @@ class MainActivity : AppCompatActivity() {
             store.recordTaskDayPct(today, dayPct)
         }
 
-        val progCard = makeCard(Strings.tr(store.lang, "📊 نسبة إنجاز مهام اليوم ($dayPct%)", "📊 Today's Task Progress ($dayPct%)"))
+        val progCard = makeCard(Strings.tr(store.appLanguage, "📊 نسبة إنجاز مهام اليوم ($dayPct%)", "📊 Today's Task Progress ($dayPct%)"))
         progCard.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "أنجزت $doneDayTasks من $totalDayTasks مهمة ($dayPct%)", "Completed $doneDayTasks of $totalDayTasks tasks ($dayPct%)")
+            text = Strings.tr(store.appLanguage, "أنجزت $doneDayTasks من $totalDayTasks مهمة ($dayPct%)", "Completed $doneDayTasks of $totalDayTasks tasks ($dayPct%)")
             textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
         })
         progCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -6108,7 +6108,7 @@ class MainActivity : AppCompatActivity() {
 
         // 7-Day Vertical Column Bar Chart (Yesterday vs Today vs Last 7 Days!)
         progCard.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "📈 مقارنة الإنجاز خلال آخر 7 أيام (أمس واليوم):", "📈 7-Day Completion History (Columns):")
+            text = Strings.tr(store.appLanguage, "📈 مقارنة الإنجاز خلال آخر 7 أيام (أمس واليوم):", "📈 7-Day Completion History (Columns):")
             textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); setPadding(0, 0, 0, dp(6))
         })
         val chartRow = LinearLayout(this).apply {
@@ -6147,8 +6147,8 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(dp(20), barH).apply { topMargin = dp(2); bottomMargin = dp(3) }
             })
             val lblTxt = when (offset) {
-                0 -> Strings.tr(store.lang, "اليوم", "Today")
-                1 -> Strings.tr(store.lang, "أمس", "Yest")
+                0 -> Strings.tr(store.appLanguage, "اليوم", "Today")
+                1 -> Strings.tr(store.appLanguage, "أمس", "Yest")
                 else -> dayLabel(calIter.get(Calendar.DAY_OF_WEEK), ar).take(3)
             }
             barCol.addView(TextView(this).apply {
@@ -6161,20 +6161,20 @@ class MainActivity : AppCompatActivity() {
         col.addView(progCard)
 
         // 1B. Fixed 5 Daily Prayers Card for EVERY day in the schedule (with customizable duration: 15/20/30/45 min)
-        val fixedPrayersCard = makeCard(Strings.tr(store.lang, "🕌 الصلوات الخمس الثابتة في الجدول", "🕌 Fixed 5 Daily Prayers"))
+        val fixedPrayersCard = makeCard(Strings.tr(store.appLanguage, "🕌 الصلوات الخمس الثابتة في الجدول", "🕌 Fixed 5 Daily Prayers"))
         val pDurRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
         }
         pDurRow.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "⏱️ مدة الصلاة:", "⏱️ Duration:")
+            text = Strings.tr(store.appLanguage, "⏱️ مدة الصلاة:", "⏱️ Duration:")
             textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
         })
         for (pMins in listOf(15, 20, 30, 45)) {
             val active = (store.prayerDurationMinutes == pMins)
             pDurRow.addView(Button(this).apply {
-                text = Strings.tr(store.lang, "$pMins د", "${pMins}m")
+                text = Strings.tr(store.appLanguage, "$pMins د", "${pMins}m")
                 isAllCaps = false; textSize = 11f; setTypeface(null, Typeface.BOLD)
                 background = if (active) gradientBg("#059669", "#10B981", 8) else gradientBg(btnNeutralBg(), btnNeutralBg(), 8)
                 setTextColor(if (active) Color.WHITE else Color.parseColor(btnNeutralFg()))
@@ -6211,10 +6211,10 @@ class MainActivity : AppCompatActivity() {
             }
             pInfo.addView(TextView(this).apply {
                 text = when {
-                    pDone -> "✅ " + (Strings.tr(store.lang, "صلاة $pLoc", "$pLoc Prayer"))
-                    pExcused -> "🟡 " + (Strings.tr(store.lang, "صلاة $pLoc (معذور — لا تنقص نسبتك)", "$pLoc Prayer (Excused)"))
-                    pMissed -> "❌ " + (Strings.tr(store.lang, "صلاة $pLoc", "$pLoc Prayer"))
-                    else -> "🕌 " + (Strings.tr(store.lang, "صلاة $pLoc", "$pLoc Prayer"))
+                    pDone -> "✅ " + (Strings.tr(store.appLanguage, "صلاة $pLoc", "$pLoc Prayer"))
+                    pExcused -> "🟡 " + (Strings.tr(store.appLanguage, "صلاة $pLoc (معذور — لا تنقص نسبتك)", "$pLoc Prayer (Excused)"))
+                    pMissed -> "❌ " + (Strings.tr(store.appLanguage, "صلاة $pLoc", "$pLoc Prayer"))
+                    else -> "🕌 " + (Strings.tr(store.appLanguage, "صلاة $pLoc", "$pLoc Prayer"))
                 }
                 if (pDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
                 textSize = 14f; setTypeface(null, Typeface.BOLD)
@@ -6226,7 +6226,7 @@ class MainActivity : AppCompatActivity() {
                 })
             })
             pInfo.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "⏰ من $pStart إلى $pEnd", "⏰ $pStart - $pEnd")
+                text = Strings.tr(store.appLanguage, "⏰ من $pStart إلى $pEnd", "⏰ $pStart - $pEnd")
                 textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
             })
             pRow.addView(pInfo)
@@ -6238,15 +6238,15 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(5) }
                 setOnClickListener {
                     if (pDone) {
-                        Toast.makeText(this@MainActivity, Strings.tr(store.lang, "تم إنجاز هذه الصلاة وإقفالها ✓", "Already completed & locked ✓"), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "تم إنجاز هذه الصلاة وإقفالها ✓", "Already completed & locked ✓"), Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
                     showCurvedNeonDialog(
-                        title = Strings.tr(store.lang, "🤲 الأمانة والصدق مع الله ✨", "🤲 Honesty Before Allah ✨"),
-                        message = Strings.tr(store.lang, "تذكّر أن الله يراك ويعلم ما في قلبك 🤍\nلا تسجّل أنك صليت «صلاة $pLoc» إلا إذا أدّيتها فعلًا بخشوع وإتقان، ولا تخدع نفسك.", "Remember Allah sees you 🤍 Only mark $pLoc Prayer as done if you truly prayed it."),
+                        title = Strings.tr(store.appLanguage, "🤲 الأمانة والصدق مع الله ✨", "🤲 Honesty Before Allah ✨"),
+                        message = Strings.tr(store.appLanguage, "تذكّر أن الله يراك ويعلم ما في قلبك 🤍\nلا تسجّل أنك صليت «صلاة $pLoc» إلا إذا أدّيتها فعلًا بخشوع وإتقان، ولا تخدع نفسك.", "Remember Allah sees you 🤍 Only mark $pLoc Prayer as done if you truly prayed it."),
                         neonHex = "#10B981",
-                        positiveText = Strings.tr(store.lang, "✅ نعم، صليت بحمد الله", "✅ Yes, I prayed"),
-                        negativeText = Strings.tr(store.lang, "❌ لم أصلِّ بعد", "❌ Not yet")
+                        positiveText = Strings.tr(store.appLanguage, "✅ نعم، صليت بحمد الله", "✅ Yes, I prayed"),
+                        negativeText = Strings.tr(store.appLanguage, "❌ لم أصلِّ بعد", "❌ Not yet")
                     ) {
                         store.setPrayerTaskStatus(statusScopeKey, pKey, "done")
                         store.addObediencePoints(5)
@@ -6263,7 +6263,7 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
                 setOnClickListener {
                     if (pDone) {
-                        Toast.makeText(this@MainActivity, Strings.tr(store.lang, "لا يمكن التغيير بعد إتمام الصلاة ✓", "Locked once completed ✓"), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "لا يمكن التغيير بعد إتمام الصلاة ✓", "Locked once completed ✓"), Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
                     if (pMissed || pExcused) {
@@ -6277,16 +6277,16 @@ class MainActivity : AppCompatActivity() {
                             background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 26)
                         }
                         exBox.addView(TextView(this@MainActivity).apply {
-                            text = Strings.tr(store.lang, "🕌 هل تأخرت عن صلاة $pLoc لعذر؟", "🕌 Excuse for $pLoc Prayer?")
+                            text = Strings.tr(store.appLanguage, "🕌 هل تأخرت عن صلاة $pLoc لعذر؟", "🕌 Excuse for $pLoc Prayer?")
                             textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
                             gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
                         })
                         exBox.addView(TextView(this@MainActivity).apply {
-                            text = Strings.tr(store.lang, "اكتب عذرك ليقيّمه «مسلم AI» (مثل: في الدرس وقت الأذان / مريض / نسيان)، أو اختر عدم وجود عذر لتفعيل التبنيد 4 ساعات فورًا:", "Enter your excuse for Muslim AI to evaluate, or trigger the 4h ban immediately:")
+                            text = Strings.tr(store.appLanguage, "اكتب عذرك ليقيّمه «مسلم AI» (مثل: في الدرس وقت الأذان / مريض / نسيان)، أو اختر عدم وجود عذر لتفعيل التبنيد 4 ساعات فورًا:", "Enter your excuse for Muslim AI to evaluate, or trigger the 4h ban immediately:")
                             textSize = 12.5f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(10))
                         })
                         val exInput = EditText(this@MainActivity).apply {
-                            hint = Strings.tr(store.lang, "اكتب السبب هنا (مثال: كنت في الدرس وقت الأذان)...", "Write your reason...")
+                            hint = Strings.tr(store.appLanguage, "اكتب السبب هنا (مثال: كنت في الدرس وقت الأذان)...", "Write your reason...")
                             setTextColor(textPrimary()); setHintTextColor(textMuted())
                             background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
                             setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -6312,7 +6312,7 @@ class MainActivity : AppCompatActivity() {
                         exDlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
 
                         val bEval = TextView(this@MainActivity).apply {
-                            text = Strings.tr(store.lang, "🤖 تقييم العذر بـ مسلم AI", "🤖 Evaluate Excuse with Muslim AI")
+                            text = Strings.tr(store.appLanguage, "🤖 تقييم العذر بـ مسلم AI", "🤖 Evaluate Excuse with Muslim AI")
                             gravity = Gravity.CENTER; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                             background = gradientBg("#059669", "#10B981", 16)
                             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -6320,7 +6320,7 @@ class MainActivity : AppCompatActivity() {
                             setOnClickListener {
                                 val reasonTxt = exInput.text.toString().trim()
                                 exDlg.dismiss()
-                                Toast.makeText(this@MainActivity, Strings.tr(store.lang, "⏳ مسلم AI يقيّم عذرك...", "⏳ Evaluating excuse..."), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "⏳ مسلم AI يقيّم عذرك...", "⏳ Evaluating excuse..."), Toast.LENGTH_SHORT).show()
                                 Thread {
                                     val (accepted, verdictMsg) = MuslimAiEngine.evaluatePrayerExcuse(reasonTxt, ar)
                                     uiHandler.post {
@@ -6328,10 +6328,10 @@ class MainActivity : AppCompatActivity() {
                                             store.setPrayerTaskStatus(statusScopeKey, pKey, "excused")
                                             renderTab(3)
                                             showCurvedNeonDialog(
-                                                title = Strings.tr(store.lang, "✅ عذر مقبول — معذور", "✅ Excuse Accepted"),
+                                                title = Strings.tr(store.appLanguage, "✅ عذر مقبول — معذور", "✅ Excuse Accepted"),
                                                 message = verdictMsg,
                                                 neonHex = "#10B981",
-                                                positiveText = Strings.tr(store.lang, "🤲 سأصليها فور انتهاء العذر", "🤲 Understood")
+                                                positiveText = Strings.tr(store.appLanguage, "🤲 سأصليها فور انتهاء العذر", "🤲 Understood")
                                             ) { }
                                         } else {
                                             store.setPrayerTaskStatus(statusScopeKey, pKey, "missed")
@@ -6345,7 +6345,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         val bNoExcuse = TextView(this@MainActivity).apply {
-                            text = Strings.tr(store.lang, "⛔ لم أصلِّ بدون عذر (تبنيد 4 ساعات فورًا)", "⛔ No Excuse (Instant 4h Ban)")
+                            text = Strings.tr(store.appLanguage, "⛔ لم أصلِّ بدون عذر (تبنيد 4 ساعات فورًا)", "⛔ No Excuse (Instant 4h Ban)")
                             gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                             background = gradientBg("#DC2626", "#EF4444", 16)
                             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -6387,9 +6387,9 @@ class MainActivity : AppCompatActivity() {
         }
         salInfo.addView(TextView(this).apply {
             text = when {
-                salDone -> "✅ " + (Strings.tr(store.lang, "ورد الصلاة على النبي ﷺ (100 مرة)", "Daily Salawat Wird (100x)"))
-                salMissed -> "❌ " + (Strings.tr(store.lang, "ورد الصلاة على النبي ﷺ (100 مرة)", "Daily Salawat Wird (100x)"))
-                else -> "💚 " + (Strings.tr(store.lang, "ورد الصلاة على النبي ﷺ (100 مرة)", "Daily Salawat Wird (100x)"))
+                salDone -> "✅ " + (Strings.tr(store.appLanguage, "ورد الصلاة على النبي ﷺ (100 مرة)", "Daily Salawat Wird (100x)"))
+                salMissed -> "❌ " + (Strings.tr(store.appLanguage, "ورد الصلاة على النبي ﷺ (100 مرة)", "Daily Salawat Wird (100x)"))
+                else -> "💚 " + (Strings.tr(store.appLanguage, "ورد الصلاة على النبي ﷺ (100 مرة)", "Daily Salawat Wird (100x)"))
             }
             if (salDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             textSize = 14f; setTypeface(null, Typeface.BOLD)
@@ -6400,7 +6400,7 @@ class MainActivity : AppCompatActivity() {
             })
         })
         salInfo.addView(TextView(this).apply {
-            text = Strings.tr(store.lang, "📿 ثابت يومياً • اضغط هنا لفتح السبحة والعدّ", "📿 Daily fixed wird • Tap to open counter")
+            text = Strings.tr(store.appLanguage, "📿 ثابت يومياً • اضغط هنا لفتح السبحة والعدّ", "📿 Daily fixed wird • Tap to open counter")
             textSize = 11f; setTextColor(accentCol())
         })
         salRow.addView(salInfo)
@@ -6411,7 +6411,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(5) }
             setOnClickListener {
                 if (salDone) {
-                    Toast.makeText(this@MainActivity, Strings.tr(store.lang, "تم إنجاز ورد اليوم وإقفاله ✓", "Completed & locked ✓"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "تم إنجاز ورد اليوم وإقفاله ✓", "Completed & locked ✓"), Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 store.setPrayerTaskStatus(statusScopeKey, "Salawat100", "done")
@@ -6427,7 +6427,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
             setOnClickListener {
                 if (salDone) {
-                    Toast.makeText(this@MainActivity, Strings.tr(store.lang, "لا يمكن التغيير بعد إتمام الورد ✓", "Locked once completed ✓"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "لا يمكن التغيير بعد إتمام الورد ✓", "Locked once completed ✓"), Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 store.setPrayerTaskStatus(statusScopeKey, "Salawat100", if (salMissed) "" else "missed")
@@ -6442,7 +6442,7 @@ class MainActivity : AppCompatActivity() {
         if (dayItems.isEmpty()) {
             val emptyCard = makeCard()
             emptyCard.addView(TextView(this).apply {
-                text = Strings.tr(store.lang, "لا توجد مهام مسجلة ليوم ${dayLabel(selectedScheduleDay, true)} — اضغط الزر أعلاه لإضافة أول مهمة!", "No tasks scheduled for ${dayLabel(selectedScheduleDay, false)} — tap above to add one!")
+                text = Strings.tr(store.appLanguage, "لا توجد مهام مسجلة ليوم ${dayLabel(selectedScheduleDay, true)} — اضغط الزر أعلاه لإضافة أول مهمة!", "No tasks scheduled for ${dayLabel(selectedScheduleDay, false)} — tap above to add one!")
                 textSize = 13.5f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(dp(8), dp(18), dp(8), dp(18))
             })
             col.addView(emptyCard)
@@ -6461,7 +6461,7 @@ class MainActivity : AppCompatActivity() {
                 val timeStr = if (item.endHour >= 0 && item.endMinute >= 0) {
                     val cEnd = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, item.endHour); set(Calendar.MINUTE, item.endMinute) }
                     val endStr = PrayerCalculator.formatExactTime(cEnd.timeInMillis, ar)
-                    Strings.tr(store.lang, "⏰ من $startStr إلى $endStr", "⏰ $startStr - $endStr")
+                    Strings.tr(store.appLanguage, "⏰ من $startStr إلى $endStr", "⏰ $startStr - $endStr")
                 } else {
                     "⏰ $startStr"
                 }
@@ -6473,7 +6473,7 @@ class MainActivity : AppCompatActivity() {
                 infoCol.addView(TextView(this).apply {
                     text = when {
                         isDone -> "✅ ${item.title}"
-                        isExcused -> "🟡 ${item.title} " + (Strings.tr(store.lang, "(معذور — المدرس غاب/ظرف)", "(Excused)"))
+                        isExcused -> "🟡 ${item.title} " + (Strings.tr(store.appLanguage, "(معذور — المدرس غاب/ظرف)", "(Excused)"))
                         isMissed -> "❌ ${item.title}"
                         else -> item.title
                     }
@@ -6499,7 +6499,7 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(6) }
                     setOnClickListener {
                         if (isDone) {
-                            Toast.makeText(this@MainActivity, Strings.tr(store.lang, "تم إنجاز هذه المهمة وإقفالها ✓", "Already completed & locked ✓"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "تم إنجاز هذه المهمة وإقفالها ✓", "Already completed & locked ✓"), Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
                         }
                         val updated = store.getScheduleItems().map {
@@ -6517,7 +6517,7 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
                     setOnClickListener {
                         if (isDone) {
-                            Toast.makeText(this@MainActivity, Strings.tr(store.lang, "لا يمكن التغيير بعد إتمام المهمة ✓", "Locked once completed ✓"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "لا يمكن التغيير بعد إتمام المهمة ✓", "Locked once completed ✓"), Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
                         }
                         if (isMissed || isExcused) {
@@ -6534,19 +6534,19 @@ class MainActivity : AppCompatActivity() {
                                 background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 26)
                             }
                             tBox.addView(TextView(this@MainActivity).apply {
-                                text = Strings.tr(store.lang, "📝 سبب عدم إتمام «${item.title}»", "📝 Reason for «${item.title}»")
+                                text = Strings.tr(store.appLanguage, "📝 سبب عدم إتمام «${item.title}»", "📝 Reason for «${item.title}»")
                                 textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
                                 gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
                             })
                             tBox.addView(TextView(this@MainActivity).apply {
-                                text = Strings.tr(store.lang, "اختر السبب بصدق 🤍: إذا كان المدرس غاب أو اعتذر لن تقل نسبتك المئوية أبدًا!", "Choose honestly 🤍: Teacher absence won't lower your percentage!")
+                                text = Strings.tr(store.appLanguage, "اختر السبب بصدق 🤍: إذا كان المدرس غاب أو اعتذر لن تقل نسبتك المئوية أبدًا!", "Choose honestly 🤍: Teacher absence won't lower your percentage!")
                                 textSize = 13f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(14))
                             })
                             val tDlg = AlertDialog.Builder(this@MainActivity).setView(tBox).create()
                             tDlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
 
                             tBox.addView(TextView(this@MainActivity).apply {
-                                text = Strings.tr(store.lang, "🏫 المدرس غاب / اعتذر (عذر — لا يقلّل النسبة)", "🏫 Teacher Absent (Excused)")
+                                text = Strings.tr(store.appLanguage, "🏫 المدرس غاب / اعتذر (عذر — لا يقلّل النسبة)", "🏫 Teacher Absent (Excused)")
                                 gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                                 background = gradientBg("#D97706", "#F59E0B", 16)
                                 setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -6562,7 +6562,7 @@ class MainActivity : AppCompatActivity() {
                                 }
                             })
                             tBox.addView(TextView(this@MainActivity).apply {
-                                text = Strings.tr(store.lang, "❌ لم أذهب / تقصير مني", "❌ I Skipped It")
+                                text = Strings.tr(store.appLanguage, "❌ لم أذهب / تقصير مني", "❌ I Skipped It")
                                 gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                                 background = gradientBg("#DC2626", "#EF4444", 16)
                                 setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -6589,7 +6589,7 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
                 }
                 rowBtns.addView(Button(this).apply {
-                    text = Strings.tr(store.lang, "✏️ تعديل", "✏️ Edit")
+                    text = Strings.tr(store.appLanguage, "✏️ تعديل", "✏️ Edit")
                     isAllCaps = false; textSize = 12f
                     background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10); setTextColor(Color.parseColor(btnNeutralFg()))
                     layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(6) }
@@ -7292,62 +7292,62 @@ class MainActivity : AppCompatActivity() {
                         setPadding(dp(18), dp(14), dp(18), dp(8))
                     }
                     val arNameIn = EditText(this@MainActivity).apply {
-                        hint = Strings.tr(store.lang, "الاسم بالعربية (مثال: أحمد علي)", "Arabic Name")
+                        hint = Strings.tr(store.appLanguage, "الاسم بالعربية (مثال: أحمد علي)", "Arabic Name")
                         setText(existing.nameAr)
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
                     }
                     val enNameIn = EditText(this@MainActivity).apply {
-                        hint = Strings.tr(store.lang, "الاسم بالإنجليزية (مثال: Ahmed Ali)", "English Name")
+                        hint = Strings.tr(store.appLanguage, "الاسم بالإنجليزية (مثال: Ahmed Ali)", "English Name")
                         setText(existing.nameEn)
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
                     }
                     val passIn = EditText(this@MainActivity).apply {
                         hint = if (existing.enabled) {
-                            Strings.tr(store.lang, "كلمة مرور جديدة (اتركها فارغة للإبقاء على الحالية)", "New password (leave blank to keep current)")
+                            Strings.tr(store.appLanguage, "كلمة مرور جديدة (اتركها فارغة للإبقاء على الحالية)", "New password (leave blank to keep current)")
                         } else {
-                            Strings.tr(store.lang, "كلمة المرور (4 أحرف على الأقل)", "Password (min 4 chars)")
+                            Strings.tr(store.appLanguage, "كلمة المرور (4 أحرف على الأقل)", "Password (min 4 chars)")
                         }
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                     }
-                    form.addView(TextView(this@MainActivity).apply { text = Strings.tr(store.lang, "الاسم بالعربية:", "Arabic Name:"); textSize = 12f; setTypeface(null, Typeface.BOLD) })
+                    form.addView(TextView(this@MainActivity).apply { text = Strings.tr(store.appLanguage, "الاسم بالعربية:", "Arabic Name:"); textSize = 12f; setTypeface(null, Typeface.BOLD) })
                     form.addView(arNameIn)
-                    form.addView(TextView(this@MainActivity).apply { text = Strings.tr(store.lang, "الاسم بالإنجليزية:", "English Name:"); textSize = 12f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, 0) })
+                    form.addView(TextView(this@MainActivity).apply { text = Strings.tr(store.appLanguage, "الاسم بالإنجليزية:", "English Name:"); textSize = 12f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, 0) })
                     form.addView(enNameIn)
-                    form.addView(TextView(this@MainActivity).apply { text = Strings.tr(store.lang, "كلمة المرور الخاصة به:", "Developer Password:"); textSize = 12f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, 0) })
+                    form.addView(TextView(this@MainActivity).apply { text = Strings.tr(store.appLanguage, "كلمة المرور الخاصة به:", "Developer Password:"); textSize = 12f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, 0) })
                     form.addView(passIn)
 
                     val b = AlertDialog.Builder(this@MainActivity)
-                        .setTitle(Strings.tr(store.lang, "👤 إعداد المطور رقم $slotNum", "👤 Configure Developer #$slotNum"))
+                        .setTitle(Strings.tr(store.appLanguage, "👤 إعداد المطور رقم $slotNum", "👤 Configure Developer #$slotNum"))
                         .setView(form)
-                        .setPositiveButton(Strings.tr(store.lang, "💾 حفظ", "💾 Save")) { _, _ ->
+                        .setPositiveButton(Strings.tr(store.appLanguage, "💾 حفظ", "💾 Save")) { _, _ ->
                             val nAr = arNameIn.text.toString().trim()
                             val nEn = enNameIn.text.toString().trim()
                             val rawP = passIn.text.toString().trim()
                             if (nAr.isBlank() && nEn.isBlank()) {
-                                Toast.makeText(this@MainActivity, Strings.tr(store.lang, "⚠️ أدخل الاسم بالعربية أو الإنجليزية", "⚠️ Enter a name"), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "⚠️ أدخل الاسم بالعربية أو الإنجليزية", "⚠️ Enter a name"), Toast.LENGTH_SHORT).show()
                                 return@setPositiveButton
                             }
                             val finalHash = when {
                                 rawP.isNotEmpty() && rawP.length < 4 -> {
-                                    Toast.makeText(this@MainActivity, Strings.tr(store.lang, "⚠️ كلمة المرور 4 أحرف على الأقل", "⚠️ Password min 4 chars"), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "⚠️ كلمة المرور 4 أحرف على الأقل", "⚠️ Password min 4 chars"), Toast.LENGTH_SHORT).show()
                                     return@setPositiveButton
                                 }
                                 rawP.isNotEmpty() -> store.sha256DevPass(rawP)
                                 existing.enabled && existing.passHash.isNotBlank() -> existing.passHash
                                 else -> {
-                                    Toast.makeText(this@MainActivity, Strings.tr(store.lang, "⚠️ أدخل كلمة مرور للمطور الجديد", "⚠️ Enter password"), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "⚠️ أدخل كلمة مرور للمطور الجديد", "⚠️ Enter password"), Toast.LENGTH_SHORT).show()
                                     return@setPositiveButton
                                 }
                             }
                             store.saveBackupDevAccount(slotNum, nAr, nEn, finalHash, true)
-                            Toast.makeText(this@MainActivity, Strings.tr(store.lang, "✅ تم حفظ بيانات المطور رقم $slotNum بنجاح!", "✅ Developer #$slotNum saved!"), Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "✅ تم حفظ بيانات المطور رقم $slotNum بنجاح!", "✅ Developer #$slotNum saved!"), Toast.LENGTH_LONG).show()
                             renderTab(currentTab)
                         }
                         .setNegativeButton(s("cancel"), null)
                     if (existing.enabled) {
-                        b.setNeutralButton(Strings.tr(store.lang, "🗑️ حذف المطور", "🗑️ Remove")) { _, _ ->
+                        b.setNeutralButton(Strings.tr(store.appLanguage, "🗑️ حذف المطور", "🗑️ Remove")) { _, _ ->
                             store.clearBackupDevAccount(slotNum)
-                            Toast.makeText(this@MainActivity, Strings.tr(store.lang, "🗑️ تم حذف المطور رقم $slotNum", "🗑️ Developer #$slotNum removed"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🗑️ تم حذف المطور رقم $slotNum", "🗑️ Developer #$slotNum removed"), Toast.LENGTH_SHORT).show()
                             renderTab(currentTab)
                         }
                     }

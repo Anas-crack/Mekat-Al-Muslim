@@ -159,9 +159,9 @@ class LockOverlayActivity : AppCompatActivity() {
         val title = TextView(this).apply {
             text = when (mode) {
                 "PRAYER_LOCK" -> "🕌  $reason"
-                "ADHKAR_LOCK" -> Strings.tr(store.lang, "📿  أذكار بعد الصلاة", "📿  Post-Prayer Adhkar")
-                "BEDTIME_LOCK" -> Strings.tr(store.lang, "🌙  وضع النوم التلقائي", "🌙  Bedtime Lock")
-                "PRAYER_BAN" -> Strings.tr(store.lang, "⛔  تبنيد الهاتف 4 ساعات", "⛔  4-Hour Phone Ban")
+                "ADHKAR_LOCK" -> Strings.tr(store.appLanguage, "📿  أذكار بعد الصلاة", "📿  Post-Prayer Adhkar")
+                "BEDTIME_LOCK" -> Strings.tr(store.appLanguage, "🌙  وضع النوم التلقائي", "🌙  Bedtime Lock")
+                "PRAYER_BAN" -> Strings.tr(store.appLanguage, "⛔  تبنيد الهاتف 4 ساعات", "⛔  4-Hour Phone Ban")
                 "APP_BLOCKED" -> Strings.get(ar, "app_blocked_title")
                 else -> Strings.get(ar, "phone_locked_title")
             }
@@ -180,7 +180,7 @@ class LockOverlayActivity : AppCompatActivity() {
         val sub = TextView(this).apply {
             text = when {
                 isPrayer -> Strings.get(ar, "prayer_verse")
-                isAdhkar -> Strings.tr(store.lang, "يرجى قراءة أذكار بعد الصلاة لفتح الموبايل", "Please read Post-Prayer Adhkar to unlock your phone")
+                isAdhkar -> Strings.tr(store.appLanguage, "يرجى قراءة أذكار بعد الصلاة لفتح الموبايل", "Please read Post-Prayer Adhkar to unlock your phone")
                 else -> reason
             }
             textSize = 14f
@@ -249,7 +249,7 @@ class LockOverlayActivity : AppCompatActivity() {
                 setPadding(0, 10, 0, 10)
             }
             val remTv = TextView(this).apply {
-                text = Strings.tr(store.lang, "المتبقي: $left", "Remaining: $left")
+                text = Strings.tr(store.appLanguage, "المتبقي: $left", "Remaining: $left")
                 textSize = 20f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor("#F59E0B"))
@@ -264,7 +264,7 @@ class LockOverlayActivity : AppCompatActivity() {
                 }
             }
             val btnSpeak = Button(this).apply {
-                text = Strings.tr(store.lang, "🔊 استماع للذكر", "🔊 Listen")
+                text = Strings.tr(store.appLanguage, "🔊 استماع للذكر", "🔊 Listen")
                 background = roundedBg("#0284C7", "#0369A1", 12f)
                 setTextColor(Color.WHITE)
                 isAllCaps = false
@@ -276,7 +276,7 @@ class LockOverlayActivity : AppCompatActivity() {
                 }
             }
             val btnToggleVoice = Button(this).apply {
-                text = Strings.tr(store.lang, "🔇 كتم القراءة", "🔇 Mute Voice")
+                text = Strings.tr(store.appLanguage, "🔇 كتم القراءة", "🔇 Mute Voice")
                 background = roundedBg("#441E293B", "#440F172A", 12f, "#4464748B")
                 setTextColor(Color.WHITE)
                 isAllCaps = false
@@ -285,7 +285,7 @@ class LockOverlayActivity : AppCompatActivity() {
                 setOnClickListener {
                     voiceEnabled = !voiceEnabled
                     if (!voiceEnabled) tts?.stop()
-                    text = if (voiceEnabled) (Strings.tr(store.lang, "🔇 كتم القراءة", "🔇 Mute Voice")) else (Strings.tr(store.lang, "🔊 تفعيل القراءة", "🔊 Unmute Voice"))
+                    text = if (voiceEnabled) (Strings.tr(store.appLanguage, "🔇 كتم القراءة", "🔇 Mute Voice")) else (Strings.tr(store.appLanguage, "🔊 تفعيل القراءة", "🔊 Unmute Voice"))
                 }
             }
             voiceRow.addView(btnSpeak)
@@ -303,7 +303,7 @@ class LockOverlayActivity : AppCompatActivity() {
                     if (idx >= items.size) {
                         Toast.makeText(
                             this@LockOverlayActivity,
-                            Strings.tr(store.lang, "تقبّل الله طاعتك! تم فتح الهاتف.", "May Allah accept your prayers! Phone unlocked."),
+                            Strings.tr(store.appLanguage, "تقبّل الله طاعتك! تم فتح الهاتف.", "May Allah accept your prayers! Phone unlocked."),
                             Toast.LENGTH_LONG
                         ).show()
                         startService(Intent(this@LockOverlayActivity, GuardianService::class.java).apply {
@@ -318,13 +318,13 @@ class LockOverlayActivity : AppCompatActivity() {
                     dhikrTv.text = nextText
                     speakDhikr(nextText)
                 }
-                remTv.text = Strings.tr(store.lang, "المتبقي: $left", "Remaining: $left")
+                remTv.text = Strings.tr(store.appLanguage, "المتبقي: $left", "Remaining: $left")
             }
 
             beadView.onBeadTapped = { advanceDhikr() }
 
             val hintTv = TextView(this).apply {
-                text = Strings.tr(store.lang, "اضغط على حبات السبحة لتنزيل حبة مع كل ذكر", "Tap the prayer beads to drop a bead for each Dhikr")
+                text = Strings.tr(store.appLanguage, "اضغط على حبات السبحة لتنزيل حبة مع كل ذكر", "Tap the prayer beads to drop a bead for each Dhikr")
                 textSize = 11.5f
                 setTextColor(Color.parseColor("#94A3B8"))
                 gravity = Gravity.CENTER
@@ -391,7 +391,7 @@ class LockOverlayActivity : AppCompatActivity() {
                 setPadding(0, (10 * resources.displayMetrics.density).toInt(), 0, (14 * resources.displayMetrics.density).toInt())
             }
             val banSubTv = TextView(this).apply {
-                text = Strings.tr(store.lang, "⏳ المتبقي لفتح الهاتف تلقائيًا (لا يمكن فتحه قبل انتهاء المدة):", "⏳ Time remaining until automatic unlock:")
+                text = Strings.tr(store.appLanguage, "⏳ المتبقي لفتح الهاتف تلقائيًا (لا يمكن فتحه قبل انتهاء المدة):", "⏳ Time remaining until automatic unlock:")
                 textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor("#FDE68A"))

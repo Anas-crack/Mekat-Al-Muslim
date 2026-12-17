@@ -73,15 +73,15 @@ object ParentCommandCenterDialog {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         titleCol.addView(TextView(context).apply {
-            text = Strings.tr(store.lang, "🛡️ مركز القيادة الأبوية", "🛡️ Parental Command Center")
+            text = Strings.tr(store.appLanguage, "🛡️ مركز القيادة الأبوية", "🛡️ Parental Command Center")
             textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
         })
         titleCol.addView(TextView(context).apply {
-            text = Strings.tr(store.lang, "كود العائلة السحابي: $code", "Cloud Family Code: $code")
+            text = Strings.tr(store.appLanguage, "كود العائلة السحابي: $code", "Cloud Family Code: $code")
             textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
         })
         val refreshBtn = TextView(context).apply {
-            text = Strings.tr(store.lang, "🔄 تحديث", "🔄 Sync")
+            text = Strings.tr(store.appLanguage, "🔄 تحديث", "🔄 Sync")
             textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradBtn("#0284C7", "#0EA5E9", 10f)
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -97,7 +97,7 @@ object ParentCommandCenterDialog {
             setOnClickListener { dlg.dismiss() }
         }
         val relockBtn = TextView(context).apply {
-            text = Strings.tr(store.lang, "🔒 إغلاق الخزنة مجدداً", "🔒 Lock Vault")
+            text = Strings.tr(store.appLanguage, "🔒 إغلاق الخزنة مجدداً", "🔒 Lock Vault")
             textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             background = gradBtn("#D97706", "#F59E0B", 10f)
             setPadding(dp(10), dp(8), dp(10), dp(8))
@@ -215,7 +215,7 @@ object ParentCommandCenterDialog {
 
             if (loadedChildren.isEmpty()) {
                 contentCol.addView(TextView(context).apply {
-                    text = Strings.tr(store.lang, "⏳ لا يوجد أبناء مربوطون بهذا الكود ($code) بعد.\nافتح التطبيق على هاتف ابنك وأدخل الكود $code واضغط «مزامنة الآن».", "No linked children yet for code $code.")
+                    text = Strings.tr(store.appLanguage, "⏳ لا يوجد أبناء مربوطون بهذا الكود ($code) بعد.\nافتح التطبيق على هاتف ابنك وأدخل الكود $code واضغط «مزامنة الآن».", "No linked children yet for code $code.")
                     textSize = 14f; setTextColor(Color.parseColor("#CBD5E1")); gravity = Gravity.CENTER
                     setPadding(dp(16), dp(48), dp(16), dp(24))
                 })
@@ -255,7 +255,7 @@ object ParentCommandCenterDialog {
                                     sessionUnblockedByChild.getOrPut(ch.childId) { mutableSetOf() }.add(key)
                                     sessionBlockedByChild[ch.childId]?.remove(key)
                                     renderContent()
-                                    Toast.makeText(context, Strings.tr(store.lang, "🔓 تم فتح تطبيق $appName على هاتف ${ch.name}!", "🔓 Unblocked $appName!"), Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, Strings.tr(store.appLanguage, "🔓 تم فتح تطبيق $appName على هاتف ${ch.name}!", "🔓 Unblocked $appName!"), Toast.LENGTH_LONG).show()
                                 }
                             }
                         }.start()
@@ -302,7 +302,7 @@ object ParentCommandCenterDialog {
                                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                             }
                             lockCard.addView(TextView(context).apply {
-                                text = Strings.tr(store.lang, "🔒 قفل هاتف ${ch.name} بالكامل لمدة مخصصة", "🔒 Lock ${ch.name}'s Phone for Custom Duration")
+                                text = Strings.tr(store.appLanguage, "🔒 قفل هاتف ${ch.name} بالكامل لمدة مخصصة", "🔒 Lock ${ch.name}'s Phone for Custom Duration")
                                 textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5"))
                                 setPadding(0, 0, 0, dp(8))
                             })
@@ -324,13 +324,13 @@ object ParentCommandCenterDialog {
                                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
                                 setOnClickListener {
                                     AlertDialog.Builder(context)
-                                        .setTitle(Strings.tr(store.lang, "اختر وحدة المدة", "Choose Unit"))
+                                        .setTitle(Strings.tr(store.appLanguage, "اختر وحدة المدة", "Choose Unit"))
                                         .setItems(unitLabels) { _, w -> selectedUnitIdx = w; text = "${unitLabels[w]} ▾" }
                                         .show()
                                 }
                             }
                             val lockNowBtn = TextView(context).apply {
-                                text = Strings.tr(store.lang, "🔒 قفل الآن", "🔒 Lock Now")
+                                text = Strings.tr(store.appLanguage, "🔒 قفل الآن", "🔒 Lock Now")
                                 textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                                 background = gradBtn("#B91C1C", "#EF4444", 10f); setPadding(dp(14), dp(10), dp(14), dp(10))
                                 setOnClickListener {
@@ -349,7 +349,7 @@ object ParentCommandCenterDialog {
 
                             val quickRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                             quickRow.addView(TextView(context).apply {
-                                text = Strings.tr(store.lang, "🔓 فك قفل الهاتف", "🔓 Unlock Phone")
+                                text = Strings.tr(store.appLanguage, "🔓 فك قفل الهاتف", "🔓 Unlock Phone")
                                 textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                                 background = gradBtn("#059669", "#10B981", 10f); setPadding(dp(10), dp(10), dp(10), dp(10))
                                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
@@ -361,7 +361,7 @@ object ParentCommandCenterDialog {
                                 }
                             })
                             quickRow.addView(TextView(context).apply {
-                                text = Strings.tr(store.lang, "➕ منح +30 دقيقة", "➕ Grant +30m")
+                                text = Strings.tr(store.appLanguage, "➕ منح +30 دقيقة", "➕ Grant +30m")
                                 textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                                 background = gradBtn("#0284C7", "#0EA5E9", 10f); setPadding(dp(10), dp(10), dp(10), dp(10))
                                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -382,15 +382,15 @@ object ParentCommandCenterDialog {
                                 setPadding(dp(14), dp(14), dp(14), dp(14))
                             }
                             examCard.addView(TextView(context).apply {
-                                text = Strings.tr(store.lang, "📚 وضع الامتحان عن بعد", "📚 Remote Exam Mode")
+                                text = Strings.tr(store.appLanguage, "📚 وضع الامتحان عن بعد", "📚 Remote Exam Mode")
                                 textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#C4B5FD"))
                                 setPadding(0, 0, 0, dp(6))
                             })
                             examCard.addView(TextView(context).apply {
                                 text = if (childExamOn) {
-                                    Strings.tr(store.lang, "📚 وضع الامتحان: مفعّل حالياً ✅ (اضغط لإيقافه عن بعد)", "📚 Exam Mode: ACTIVE (Tap to Turn Off)")
+                                    Strings.tr(store.appLanguage, "📚 وضع الامتحان: مفعّل حالياً ✅ (اضغط لإيقافه عن بعد)", "📚 Exam Mode: ACTIVE (Tap to Turn Off)")
                                 } else {
-                                    Strings.tr(store.lang, "📚 تفعيل وضع الامتحان عن بعد لهاتف ${ch.name}", "📚 Activate Exam Mode Remotely")
+                                    Strings.tr(store.appLanguage, "📚 تفعيل وضع الامتحان عن بعد لهاتف ${ch.name}", "📚 Activate Exam Mode Remotely")
                                 }
                                 textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                                 background = if (childExamOn) gradBtn("#B91C1C", "#EF4444", 12f) else gradBtn("#7C3AED", "#6366F1", 12f)
@@ -446,19 +446,19 @@ object ParentCommandCenterDialog {
                                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                                 }
                                 blkCard.addView(TextView(context).apply {
-                                    text = Strings.tr(store.lang, "🔒 التطبيقات المحظورة / المقيّدة حالياً (${restrictedList.size}):", "🔒 Blocked / Restricted Apps (${restrictedList.size}):")
+                                    text = Strings.tr(store.appLanguage, "🔒 التطبيقات المحظورة / المقيّدة حالياً (${restrictedList.size}):", "🔒 Blocked / Restricted Apps (${restrictedList.size}):")
                                     textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5"))
                                     setPadding(0, 0, 0, dp(8))
                                 })
                                 for (rApp in restrictedList) {
                                     val rRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
-                                    val stTxt = if (rApp.isFullyBlocked) (Strings.tr(store.lang, "محظور بالكامل", "Blocked")) else (Strings.tr(store.lang, "حد ${rApp.limitMinutes} د", "${rApp.limitMinutes}m"))
+                                    val stTxt = if (rApp.isFullyBlocked) (Strings.tr(store.appLanguage, "محظور بالكامل", "Blocked")) else (Strings.tr(store.appLanguage, "حد ${rApp.limitMinutes} د", "${rApp.limitMinutes}m"))
                                     rRow.addView(TextView(context).apply {
                                         text = "• ${rApp.appName} ($stTxt)"; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                                     })
                                     rRow.addView(TextView(context).apply {
-                                        text = Strings.tr(store.lang, "🔓 فتح التطبيق", "🔓 Unblock")
+                                        text = Strings.tr(store.appLanguage, "🔓 فتح التطبيق", "🔓 Unblock")
                                         textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                                         background = gradBtn("#059669", "#10B981", 10f); setPadding(dp(10), dp(6), dp(10), dp(6))
                                         setOnClickListener { sendUnblockApp(rApp.packageName, rApp.appName) }
@@ -473,7 +473,7 @@ object ParentCommandCenterDialog {
                                 setPadding(dp(14), dp(12), dp(14), dp(12))
                             }
                             appsCard.addView(TextView(context).apply {
-                                text = Strings.tr(store.lang, "📱 تطبيقات ${ch.name} (اضغط لتحديد مدة قفل أو تقييد مخصصة):", "📱 ${ch.name}'s Apps (Tap to Set Custom Limit/Lock):")
+                                text = Strings.tr(store.appLanguage, "📱 تطبيقات ${ch.name} (اضغط لتحديد مدة قفل أو تقييد مخصصة):", "📱 ${ch.name}'s Apps (Tap to Set Custom Limit/Lock):")
                                 textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
                                 setPadding(0, 0, 0, dp(8))
                             })
@@ -488,14 +488,14 @@ object ParentCommandCenterDialog {
                                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                                 })
                                 hdr.addView(TextView(context).apply {
-                                    text = if (isRest) (Strings.tr(store.lang, "🔓 فتح / تعديل", "🔓 Edit")) else (Strings.tr(store.lang, "🚫 قفل / تقييد", "🚫 Control"))
+                                    text = if (isRest) (Strings.tr(store.appLanguage, "🔓 فتح / تعديل", "🔓 Edit")) else (Strings.tr(store.appLanguage, "🚫 قفل / تقييد", "🚫 Control"))
                                     textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                                     background = if (isRest) gradBtn("#059669", "#10B981", 10f) else gradBtn("#DC2626", "#EF4444", 10f)
                                     setPadding(dp(10), dp(6), dp(10), dp(6))
                                     setOnClickListener {
                                         val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(10), dp(18), dp(4)) }
                                         val customIn = EditText(context).apply {
-                                            hint = Strings.tr(store.lang, "اكتب المدة المخصصة (مثلاً: 30 أو 2)", "Custom duration")
+                                            hint = Strings.tr(store.appLanguage, "اكتب المدة المخصصة (مثلاً: 30 أو 2)", "Custom duration")
                                             setText("30"); inputType = InputType.TYPE_CLASS_NUMBER
                                         }
                                         val units = if (ar) arrayOf("دقيقة (حد يومي)", "ساعة", "يوم", "شهر", "سنة") else arrayOf("Minutes", "Hours", "Days", "Months", "Years")
@@ -509,10 +509,10 @@ object ParentCommandCenterDialog {
                                         }
                                         box.addView(customIn); box.addView(uSpinner)
                                         AlertDialog.Builder(context)
-                                            .setTitle(Strings.tr(store.lang, "التحكم في ${ap.appName}", "Control ${ap.appName}"))
-                                            .setMessage(Strings.tr(store.lang, "يمكنك حظر التطبيق بالكامل، أو كتابة أي مدة مخصصة، أو فك الحظر عنه.", "Block completely, set custom time, or unblock."))
+                                            .setTitle(Strings.tr(store.appLanguage, "التحكم في ${ap.appName}", "Control ${ap.appName}"))
+                                            .setMessage(Strings.tr(store.appLanguage, "يمكنك حظر التطبيق بالكامل، أو كتابة أي مدة مخصصة، أو فك الحظر عنه.", "Block completely, set custom time, or unblock."))
                                             .setView(box)
-                                            .setPositiveButton(Strings.tr(store.lang, "تطبيق المدة المخصصة", "Apply Custom")) { _, _ ->
+                                            .setPositiveButton(Strings.tr(store.appLanguage, "تطبيق المدة المخصصة", "Apply Custom")) { _, _ ->
                                                 val amt = (customIn.text.toString().toIntOrNull() ?: 30).coerceAtLeast(1)
                                                 val mins = convertToMinutes(amt, uIdx)
                                                 Thread {
@@ -528,7 +528,7 @@ object ParentCommandCenterDialog {
                                                     }
                                                 }.start()
                                             }
-                                            .setNeutralButton(Strings.tr(store.lang, "🚫 حظر كامل", "🚫 Block All")) { _, _ ->
+                                            .setNeutralButton(Strings.tr(store.appLanguage, "🚫 حظر كامل", "🚫 Block All")) { _, _ ->
                                                 Thread {
                                                     val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "LIMIT_APP", pkg = ap.packageName, appName = ap.appName, minutes = 0)
                                                     uiHandler.post {
@@ -542,7 +542,7 @@ object ParentCommandCenterDialog {
                                                     }
                                                 }.start()
                                             }
-                                            .setNegativeButton(Strings.tr(store.lang, "🔓 فتح التطبيق", "🔓 Unblock")) { _, _ ->
+                                            .setNegativeButton(Strings.tr(store.appLanguage, "🔓 فتح التطبيق", "🔓 Unblock")) { _, _ ->
                                                 sendUnblockApp(ap.packageName, ap.appName)
                                             }
                                             .show()
@@ -566,7 +566,7 @@ object ParentCommandCenterDialog {
                                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                             }
                             netCard.addView(TextView(context).apply {
-                                text = Strings.tr(store.lang, "📶 التحكم الكامل بالإنترنت على هاتف ${ch.name}", "📶 Full Internet Control for ${ch.name}")
+                                text = Strings.tr(store.appLanguage, "📶 التحكم الكامل بالإنترنت على هاتف ${ch.name}", "📶 Full Internet Control for ${ch.name}")
                                 textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
                                 setPadding(0, 0, 0, dp(10))
                             })
@@ -577,7 +577,7 @@ object ParentCommandCenterDialog {
                                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
                             }
                             cutRow.addView(TextView(context).apply {
-                                text = Strings.tr(store.lang, "🚫 قفل الإنترنت بالكامل", "🚫 Cut Off Internet")
+                                text = Strings.tr(store.appLanguage, "🚫 قفل الإنترنت بالكامل", "🚫 Cut Off Internet")
                                 textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                                 background = gradBtn("#B91C1C", "#EF4444", 12f); setPadding(dp(10), dp(11), dp(10), dp(11))
                                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
@@ -589,7 +589,7 @@ object ParentCommandCenterDialog {
                                 }
                             })
                             cutRow.addView(TextView(context).apply {
-                                text = Strings.tr(store.lang, "✅ فتح الإنترنت", "✅ Restore Internet")
+                                text = Strings.tr(store.appLanguage, "✅ فتح الإنترنت", "✅ Restore Internet")
                                 textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                                 background = gradBtn("#059669", "#10B981", 12f); setPadding(dp(10), dp(11), dp(10), dp(11))
                                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -604,7 +604,7 @@ object ParentCommandCenterDialog {
 
                             // Custom Quota Builder (Amount + MB/GB + Day/Month/Year)
                             netCard.addView(TextView(context).apply {
-                                text = Strings.tr(store.lang, "📊 تحديد كمية إنترنت مخصصة (بالميجابايت أو الجيجابايت):", "📊 Set Custom Internet Quota (MB or GB):")
+                                text = Strings.tr(store.appLanguage, "📊 تحديد كمية إنترنت مخصصة (بالميجابايت أو الجيجابايت):", "📊 Set Custom Internet Quota (MB or GB):")
                                 textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                                 setPadding(0, 0, 0, dp(8))
                             })
@@ -625,31 +625,31 @@ object ParentCommandCenterDialog {
                                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                             }
                             val unitToggle = TextView(context).apply {
-                                text = Strings.tr(store.lang, "الوحدة: جيجابايت (GB) ▾", "Unit: GB ▾")
+                                text = Strings.tr(store.appLanguage, "الوحدة: جيجابايت (GB) ▾", "Unit: GB ▾")
                                 textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                                 background = cardBg("#38BDF8", "#1E293B"); setPadding(dp(10), dp(10), dp(10), dp(10))
                                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
                                 setOnClickListener {
                                     isGbUnit = !isGbUnit
-                                    text = if (isGbUnit) (Strings.tr(store.lang, "الوحدة: جيجابايت (GB) ▾", "Unit: GB ▾"))
-                                    else (Strings.tr(store.lang, "الوحدة: ميجابايت (MB) ▾", "Unit: MB ▾"))
+                                    text = if (isGbUnit) (Strings.tr(store.appLanguage, "الوحدة: جيجابايت (GB) ▾", "Unit: GB ▾"))
+                                    else (Strings.tr(store.appLanguage, "الوحدة: ميجابايت (MB) ▾", "Unit: MB ▾"))
                                 }
                             }
                             val periodBtn = TextView(context).apply {
-                                text = "${Strings.tr(store.lang, "الفترة", "Period")}: ${periodLabels[0]} ▾"
+                                text = "${Strings.tr(store.appLanguage, "الفترة", "Period")}: ${periodLabels[0]} ▾"
                                 textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                                 background = cardBg("#F59E0B", "#1E293B"); setPadding(dp(10), dp(10), dp(10), dp(10))
                                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                                 setOnClickListener {
                                     periodIdx = (periodIdx + 1) % periodLabels.size
-                                    text = "${Strings.tr(store.lang, "الفترة", "Period")}: ${periodLabels[periodIdx]} ▾"
+                                    text = "${Strings.tr(store.appLanguage, "الفترة", "Period")}: ${periodLabels[periodIdx]} ▾"
                                 }
                             }
                             optRow.addView(unitToggle); optRow.addView(periodBtn)
                             netCard.addView(optRow)
 
                             netCard.addView(TextView(context).apply {
-                                text = Strings.tr(store.lang, "💾 تطبيق حد الإنترنت المخصص على هاتف ${ch.name}", "💾 Apply Custom Internet Quota")
+                                text = Strings.tr(store.appLanguage, "💾 تطبيق حد الإنترنت المخصص على هاتف ${ch.name}", "💾 Apply Custom Internet Quota")
                                 textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                                 background = gradBtn("#0284C7", "#0EA5E9", 12f); setPadding(dp(12), dp(12), dp(12), dp(12))
                                 setOnClickListener {
@@ -679,7 +679,7 @@ object ParentCommandCenterDialog {
         fun loadData() {
             contentCol.removeAllViews()
             contentCol.addView(TextView(context).apply {
-                text = Strings.tr(store.lang, "⏳ جاري الاتصال بالسحابة وجلب بيانات الأبناء...", "⏳ Syncing with cloud...")
+                text = Strings.tr(store.appLanguage, "⏳ جاري الاتصال بالسحابة وجلب بيانات الأبناء...", "⏳ Syncing with cloud...")
                 textSize = 14f; setTextColor(Color.parseColor("#94A3B8")); gravity = Gravity.CENTER
                 setPadding(dp(16), dp(48), dp(16), dp(24))
             })
