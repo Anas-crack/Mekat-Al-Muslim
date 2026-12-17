@@ -4,35 +4,53 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
+import android.text.InputType
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.Window
-import android.view.animation.PathInterpolator
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import com.muslimtimekeeper.app.core.PrefsStore
-import kotlin.math.*
 
 /**
- * Clean, Zero-Overlap Dark Sci-Fi / Cyberpunk Biometric Vault Gate (بوابة الخزنة الرقمية):
- * Exact mechanical timing & motion choreography:
- *   1. gearRotation: 0° -> 180° (900ms, FastOutSlowIn)
- *   2. boltRetract:  0dp -> 18dp (500ms, 4 radial hydraulic bolts retracting inward)
- *   3. doorOpenFraction: 0f -> 1f (1100ms, delay 650ms, CubicBezier(0.77f, 0f, 0.175f, 1f))
- *      Twin #0F172A heavy doors slide apart left & right while the centered cyan/emerald wheel
- *      fades smoothly (alpha = 1f - doorOpenFraction) revealing the Parental Command Center.
+ * Islamic Emerald & Gold Parental Gate (بوابة تسجيل دخول ولي الأمر):
+ * - Matches the refined emerald-and-gold Islamic visual identity:
+ *     Deep emerald header (#0D4A3A -> #073327) with golden mosque domes & minarets silhouette,
+ *     crescent emblem, "ميقات المسلم", "إدارة الأبناء والمتابعة" pill badge,
+ *     graceful Islamic ogee arch curve into warm ivory (#FAF7F0) login panel.
+ * - Supports BOTH:
+ *     1. Parental PIN (with show/hide eye toggle & lock icon)
+ *     2. Exact Voice Passphrase (بصمة الكلمة الصوتية):
+ *        Father records a secret clear word (e.g. "افتح"). When unlocking, spoken text must match
+ *        the saved passphrase EXACTLY (normalized); e.g. "افتح يا سمسم" is rejected if saved word is "افتح".
+ * - Smooth Islamic arch gate opening animation upon verification.
  */
 object ParentVaultDialog {
+
+    private val tashkeelRegex = Regex("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]")
+
+    private fun normalizeSpeechWord(raw: String): String {
+        return tashkeelRegex.replace(raw, "")
+            .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            .replace('ة', 'ه').replace('ى', 'ي')
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .lowercase()
+    }
 
     fun show(
         context: Context,
         store: PrefsStore,
         titleText: String,
         subtitleText: String,
+        onVoiceRequest: (((String) -> Unit) -> Unit)? = null,
         onCancel: (() -> Unit)? = null,
         onUnlocked: () -> Unit
     ) {
@@ -41,66 +59,28 @@ object ParentVaultDialog {
         fun dpf(v: Float): Float = v * dm.density
         val ar = store.isArabic
 
+        val EMERALD_DARK = Color.parseColor("#0B4635")
+        val EMERALD_DEEP = Color.parseColor("#073125")
+        val GOLD = Color.parseColor("#C9A24D")
+        val GOLD_LIGHT = Color.parseColor("#E6C87A")
+        val IVORY = Color.parseColor("#FAF7F0")
+        val INK_EMERALD = Color.parseColor("#0B4635")
+        val INK_MUTED = Color.parseColor("#475569")
+
         val dlg = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.setCancelable(true)
 
         var handled = false
         var isUnlocking = false
-        val enteredPin = StringBuilder()
-
-        // Exact animation properties matching the requested specification
-        var gearRotation = 0f       // 0f -> 180f (900ms)
-        var boltRetractDp = 0f      // 0f -> 18f  (500ms)
-        var doorOpenFraction = 0f   // 0f -> 1f   (1100ms, delay 650ms)
-        var ecgPhase = 0f
-        var hudColor = Color.parseColor("#06B6D4") // Cyan standby -> Emerald #10B981 verified -> Red #EF4444 error
+        var pinVisible = false
 
         val root = FrameLayout(context).apply {
             layoutDirection = if (ar) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-            setBackgroundColor(Color.parseColor("#020617"))
+            setBackgroundColor(EMERALD_DEEP)
         }
 
-        // LAYER 0: Twin Mechanical Sliding Doors (#0F172A) + Subtle Tech Grid
-        val doorsContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        fun makeDoorLeaf(isLeft: Boolean): View = object : View(context) {
-            private val bgPaint = Paint().apply { color = Color.parseColor("#0F172A") }
-            private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#1606B6D4")
-                strokeWidth = dpf(1f)
-            }
-            private val seamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#6606B6D4")
-                strokeWidth = dpf(2.5f)
-            }
-            override fun onDraw(canvas: Canvas) {
-                super.onDraw(canvas)
-                val w = width.toFloat(); val h = height.toFloat()
-                canvas.drawRect(0f, 0f, w, h, bgPaint)
-                val step = dpf(30f)
-                var x = 0f; while (x < w) { canvas.drawLine(x, 0f, x, h, gridPaint); x += step }
-                var y = 0f; while (y < h) { canvas.drawLine(0f, y, w, y, gridPaint); y += step }
-                val seamX = if (isLeft) w - dpf(1.5f) else dpf(1.5f)
-                canvas.drawLine(seamX, 0f, seamX, h, seamPaint)
-            }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-        }
-
-        val leftDoor = makeDoorLeaf(true)
-        val rightDoor = makeDoorLeaf(false)
-        doorsContainer.addView(leftDoor)
-        doorsContainer.addView(rightDoor)
-        root.addView(doorsContainer)
-
-        // LAYER 1: Properly Spaced Scrollable Vertical Layout (ZERO text/element overlap on any screen!)
+        // Scrollable full-screen container for clean proportions on all phones
         val scroll = ScrollView(context).apply {
             isFillViewport = true
             layoutParams = FrameLayout.LayoutParams(
@@ -108,247 +88,231 @@ object ParentVaultDialog {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
-        val uiCol = LinearLayout(context).apply {
+        val mainCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(28), dp(20), dp(20))
+            setBackgroundColor(IVORY)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
             )
         }
 
-        // 1. Clean Header
-        uiCol.addView(TextView(context).apply {
-            text = titleText.ifBlank { if (ar) "🛡️ بوابة الخزنة الرقمية" else "🛡️ Biometric Vault Gate" }
-            textSize = 19f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        })
-        uiCol.addView(TextView(context).apply {
-            text = subtitleText.ifBlank { if (ar) "أدخل رمز الأبوة لفتح لوحة التحكم" else "Enter Parental PIN to open Dashboard" }
-            textSize = 12.5f; setTextColor(Color.parseColor("#94A3B8")); gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(14))
-        })
+        // 1. Emerald & Gold Islamic Mosque Arch Header Canvas
+        val headerFrame = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(250)
+            )
+        }
 
-        // 2. Dedicated Centered Mechanical Wheel, 4 Hydraulic Bolts & Live ECG Canvas (220dp x 220dp — never overlaps text!)
-        val wheelView = object : View(context) {
-            private val outerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = dpf(4.5f)
-            }
-            private val innerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val headerBgCanvas = object : View(context) {
+            private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            private val domePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = dpf(2f)
-                pathEffect = DashPathEffect(floatArrayOf(dpf(8f), dpf(6f)), 0f)
+                color = GOLD_LIGHT
             }
-            private val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-            }
-            private val gearToothPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = dpf(4f)
-                strokeCap = Paint.Cap.ROUND
-            }
-            private val coreBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#091124")
-            }
-            private val fpPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = dpf(2f)
-                strokeCap = Paint.Cap.ROUND
-            }
-            private val ecgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = dpf(2.2f)
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-            }
-            private val ecgPath = Path()
+            private val archPath = Path()
+            private val outerArchPath = Path()
 
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
-                val cx = width / 2f
-                val cy = height / 2f
-                val r = minOf(width, height) * 0.41f
+                val w = width.toFloat()
+                val h = height.toFloat()
+                if (w <= 0f || h <= 0f) return
 
-                // Rotating Mechanical Wheel + Gear Teeth + 4 Hydraulic Bolts
-                canvas.save()
-                canvas.rotate(gearRotation, cx, cy)
+                // Sky-to-Emerald warm cream top corner glow
+                bgPaint.shader = LinearGradient(
+                    0f, 0f, 0f, h,
+                    intArrayOf(Color.parseColor("#E6D8B5"), EMERALD_DARK, EMERALD_DEEP),
+                    floatArrayOf(0f, 0.34f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-                // 16 clean outer mechanical gear teeth
-                gearToothPaint.color = Color.argb(170, Color.red(hudColor), Color.green(hudColor), Color.blue(hudColor))
-                for (i in 0 until 16) {
-                    val a = Math.toRadians(i * 22.5)
-                    val x1 = cx + (cos(a) * (r + dpf(2f))).toFloat()
-                    val y1 = cy + (sin(a) * (r + dpf(2f))).toFloat()
-                    val x2 = cx + (cos(a) * (r + dpf(10f))).toFloat()
-                    val y2 = cy + (sin(a) * (r + dpf(10f))).toFloat()
-                    canvas.drawLine(x1, y1, x2, y2, gearToothPaint)
-                }
+                // Stylized Islamic mosque domes & minarets on left & right sides
+                domePaint.color = Color.parseColor("#660B4635")
+                // Left dome + minaret
+                canvas.drawCircle(w * 0.14f, h * 0.36f, dpf(30f), domePaint)
+                canvas.drawRect(w * 0.04f, h * 0.14f, w * 0.075f, h * 0.56f, domePaint)
+                canvas.drawRect(w * 0.01f, h * 0.36f, w * 0.25f, h * 0.62f, domePaint)
+                // Right dome + minaret
+                domePaint.color = Color.parseColor("#66C9A24D")
+                canvas.drawCircle(w * 0.86f, h * 0.36f, dpf(30f), domePaint)
+                canvas.drawRect(w * 0.925f, h * 0.14f, w * 0.96f, h * 0.56f, domePaint)
+                canvas.drawRect(w * 0.75f, h * 0.36f, w * 0.99f, h * 0.62f, domePaint)
 
-                // Core dark disk & main cyan/emerald ring
-                canvas.drawCircle(cx, cy, r, coreBgPaint)
-                outerRingPaint.color = hudColor
-                canvas.drawCircle(cx, cy, r, outerRingPaint)
+                // Main deep emerald Islamic pointed arch filling center
+                outerArchPath.reset()
+                outerArchPath.moveTo(0f, h)
+                outerArchPath.lineTo(0f, h * 0.42f)
+                outerArchPath.cubicTo(w * 0.18f, h * 0.38f, w * 0.36f, h * 0.16f, w * 0.50f, dpf(14f))
+                outerArchPath.cubicTo(w * 0.64f, h * 0.16f, w * 0.82f, h * 0.38f, w, h * 0.42f)
+                outerArchPath.lineTo(w, h)
+                outerArchPath.close()
 
-                // Dashed inner HUD ring
-                innerRingPaint.color = Color.argb(150, Color.red(hudColor), Color.green(hudColor), Color.blue(hudColor))
-                canvas.drawCircle(cx, cy, r * 0.80f, innerRingPaint)
+                bgPaint.shader = LinearGradient(
+                    0f, 0f, 0f, h,
+                    intArrayOf(Color.parseColor("#0F5742"), EMERALD_DARK, EMERALD_DEEP),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawPath(outerArchPath, bgPaint)
 
-                // 4 Radial Hydraulic Locking Bolts (retract inward 0dp -> 18dp)
-                boltPaint.color = Color.parseColor("#10B981")
-                val boltW = dpf(12f)
-                val boltH = dpf(20f)
-                val retractPx = dpf(boltRetractDp)
-                for (deg in floatArrayOf(0f, 90f, 180f, 270f)) {
-                    canvas.save()
-                    canvas.rotate(deg, cx, cy)
-                    val topY = cy - r - dpf(4f) + retractPx
-                    val rect = RectF(cx - boltW / 2f, topY, cx + boltW / 2f, topY + boltH)
-                    canvas.drawRoundRect(rect, dpf(3f), dpf(3f), boltPaint)
-                    canvas.restore()
-                }
-                canvas.restore()
+                // Gold trimmed arch border
+                linePaint.color = GOLD_LIGHT
+                linePaint.strokeWidth = dpf(2.2f)
+                canvas.drawPath(outerArchPath, linePaint)
 
-                // Static upright Biometric Fingerprint + Live ECG Wave inside center
-                fpPaint.color = hudColor
-                val fpCy = cy - dpf(14f)
-                for (ri in 1..4) {
-                    val rr = dpf(6.5f * ri)
-                    val oval = RectF(cx - rr, fpCy - rr * 1.1f, cx + rr, fpCy + rr * 1.1f)
-                    canvas.drawArc(oval, -150f + ri * 8f, 190f - ri * 6f, false, fpPaint)
-                }
+                // Bottom Ivory Ogee Arch transition curve
+                archPath.reset()
+                archPath.moveTo(0f, h)
+                archPath.lineTo(0f, h * 0.89f)
+                archPath.cubicTo(w * 0.22f, h * 0.89f, w * 0.38f, h * 0.78f, w * 0.50f, h * 0.68f)
+                archPath.cubicTo(w * 0.62f, h * 0.78f, w * 0.78f, h * 0.89f, w, h * 0.89f)
+                archPath.lineTo(w, h)
+                archPath.close()
 
-                // Live ECG heartbeat wave
-                ecgPaint.color = hudColor
-                ecgPath.reset()
-                val waveW = r * 1.32f
-                val waveLeft = cx - waveW / 2f
-                val waveY = cy + dpf(26f)
-                val pts = 56
-                for (i in 0..pts) {
-                    val u = i.toFloat() / pts
-                    val px = waveLeft + u * waveW
-                    val ph = (u * 2.0f + ecgPhase) % 1.0f
-                    val amp = when {
-                        ph in 0.20f..0.26f -> -dpf(3.5f) * sin(((ph - 0.20f) / 0.06f) * PI).toFloat()
-                        ph in 0.30f..0.34f -> dpf(4.5f) * sin(((ph - 0.30f) / 0.04f) * PI).toFloat()
-                        ph in 0.34f..0.40f -> -dpf(18f) * sin(((ph - 0.34f) / 0.06f) * PI).toFloat()
-                        ph in 0.40f..0.45f -> dpf(7.5f) * sin(((ph - 0.40f) / 0.05f) * PI).toFloat()
-                        ph in 0.52f..0.60f -> -dpf(5f) * sin(((ph - 0.52f) / 0.08f) * PI).toFloat()
-                        else -> 0f
-                    }
-                    if (i == 0) ecgPath.moveTo(px, waveY + amp) else ecgPath.lineTo(px, waveY + amp)
-                }
-                canvas.drawPath(ecgPath, ecgPaint)
-            }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(dp(220), dp(220)).apply {
-                bottomMargin = dp(12)
+                val ivoryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = IVORY }
+                canvas.drawPath(archPath, ivoryPaint)
+                linePaint.color = GOLD
+                linePaint.strokeWidth = dpf(2.5f)
+                canvas.drawPath(archPath, linePaint)
             }
         }
-        uiCol.addView(wheelView)
+        headerFrame.addView(headerBgCanvas, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        // 3. Status Indicator Pill
-        val statusTv = TextView(context).apply {
-            text = if (ar) "💠 بانتظار التحقق من الرمز السري" else "💠 Awaiting PIN Verification"
-            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#06B6D4"))
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(6), dp(14), dp(10))
+        // Emblem & Brand Title centered inside the Emerald Arch
+        val brandCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(34), dp(16), dp(12))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP)
         }
-        uiCol.addView(statusTv)
-
-        // 4. Clean PIN Dots Box
-        val dotsTv = TextView(context).apply {
-            text = "○   ○   ○   ○"
-            textSize = 22f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+        val emblemTv = TextView(context).apply {
+            text = "☪"
+            textSize = 36f
+            setTextColor(GOLD_LIGHT)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1E293B"))
-                cornerRadius = dpf(14f)
-                setStroke(dp(1), Color.parseColor("#06B6D4"))
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#083326"))
+                setStroke(dp(2.5f.toInt()), GOLD_LIGHT)
             }
-            setPadding(dp(20), dp(9), dp(20), dp(9))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(66), dp(66)).apply { bottomMargin = dp(8) }
+        }
+        brandCol.addView(emblemTv)
+        brandCol.addView(TextView(context).apply {
+            text = if (ar) "ميقات المسلم" else "Miqat Al-Muslim"
+            textSize = 24f; setTypeface(null, Typeface.BOLD); setTextColor(GOLD_LIGHT); gravity = Gravity.CENTER
+        })
+        brandCol.addView(TextView(context).apply {
+            text = if (ar) "✦ إدارة الأبناء والمتابعة ✦" else "✦ Parental Management ✦"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(IVORY); gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#40000000"))
+                cornerRadius = dpf(20f)
+                setStroke(dp(1), GOLD)
+            }
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+        })
+        headerFrame.addView(brandCol)
+        mainCol.addView(headerFrame)
+
+        // 2. Warm Ivory Login Form Body
+        val formCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(6), dp(24), dp(26))
+        }
+
+        formCol.addView(TextView(context).apply {
+            text = if (ar) "تسجيل دخول ولي الأمر" else "Parent Sign In"
+            textSize = 23f; setTypeface(null, Typeface.BOLD); setTextColor(INK_EMERALD); gravity = Gravity.CENTER
+        })
+        formCol.addView(TextView(context).apply {
+            text = if (ar) "تابع صلوات، أذكار، وحفظ أبنائك بكل يسر" else "Manage prayers, adhkar, and Quran progress easily"
+            textSize = 13f; setTextColor(INK_MUTED); gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(16))
+        })
+
+        // Status Feedback Label
+        val statusTv = TextView(context).apply {
+            text = ""
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(dp(8), dp(2), dp(8), dp(10))
+        }
+        formCol.addView(statusTv)
+
+        fun showStatus(msg: String, colorHex: String) {
+            statusTv.text = msg
+            statusTv.setTextColor(Color.parseColor(colorHex))
+            statusTv.visibility = View.VISIBLE
+        }
+
+        // Gold-Bordered PIN Field with Lock Icon & Eye Toggle
+        val pinBox = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dpf(14f)
+                setStroke(dp(1.5f.toInt()), GOLD)
+            }
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply {
                 bottomMargin = dp(14)
             }
         }
-        uiCol.addView(dotsTv)
-
-        fun refreshDots() {
-            val len = enteredPin.length
-            val count = maxOf(4, len)
-            dotsTv.text = (0 until count).joinToString("   ") { if (it < len) "●" else "○" }
+        pinBox.addView(TextView(context).apply {
+            text = "🔒"; textSize = 18f; setPadding(0, 0, dp(8), 0)
+        })
+        val pinInput = EditText(context).apply {
+            hint = if (ar) "رمز المرور السري (PIN)" else "Parental PIN"
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(INK_EMERALD)
+            textSize = 16f; setTypeface(null, Typeface.BOLD)
+            background = null
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-
-        // Continuous 60fps ECG wave animator
-        val ecgAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 2200L
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener {
-                ecgPhase = (ecgPhase + 0.018f) % 1.0f
-                wheelView.invalidate()
+        val eyeBtn = TextView(context).apply {
+            text = "👁️"; textSize = 18f; setPadding(dp(8), dp(6), dp(4), dp(6))
+            setOnClickListener {
+                pinVisible = !pinVisible
+                pinInput.inputType = if (pinVisible) {
+                    InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_NORMAL
+                } else {
+                    InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                }
+                pinInput.setSelection(pinInput.text.length)
             }
         }
+        pinBox.addView(pinInput)
+        pinBox.addView(eyeBtn)
+        formCol.addView(pinBox)
 
-        val keypadContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        }
-
-        fun playUnlockSequence() {
+        // Smooth Islamic Gate Opening Animation
+        fun playEmeraldGateUnlock(message: String) {
             if (isUnlocking) return
             isUnlocking = true
             handled = true
-            wheelView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-
-            // Phase 1: Turn Biometric & ECG Emerald Green + Confirm Identity
-            hudColor = Color.parseColor("#10B981")
-            statusTv.text = if (ar) "✅ تم التحقق من الهوية — جاري فتح الخزنة..." else "✅ Identity Verified — Opening Vault..."
-            statusTv.setTextColor(Color.parseColor("#10B981"))
-            dotsTv.setTextColor(Color.parseColor("#10B981"))
-            wheelView.invalidate()
-
-            // Fade keypad cleanly out of the way
-            keypadContainer.animate().alpha(0f).setDuration(350L).start()
-            dotsTv.animate().alpha(0f).setDuration(350L).start()
-
-            // 1. Gear rotation: 0 -> 180 deg in 900ms (FastOutSlowIn)
-            ValueAnimator.ofFloat(0f, 180f).apply {
-                duration = 900L
-                interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
-                addUpdateListener {
-                    gearRotation = it.animatedValue as Float
-                    wheelView.invalidate()
-                }
-                start()
-            }
-
-            // 2. Hydraulic bolt retraction: 0dp -> 18dp in 500ms
-            ValueAnimator.ofFloat(0f, 18f).apply {
-                duration = 500L
-                addUpdateListener {
-                    boltRetractDp = it.animatedValue as Float
-                    wheelView.invalidate()
-                }
-                start()
-            }
-
-            // 3. Twin doors slide apart: 0f -> 1f in 1100ms, delay 650ms, CubicBezier(0.77, 0, 0.175, 1)
+            showStatus(message, "#059669")
+            emblemTv.animate().scaleX(1.22f).scaleY(1.22f).rotation(360f).setDuration(550L).start()
             ValueAnimator.ofFloat(0f, 1f).apply {
-                startDelay = 650L
-                duration = 1100L
-                interpolator = PathInterpolator(0.77f, 0f, 0.175f, 1f)
+                startDelay = 280L
+                duration = 620L
+                interpolator = DecelerateInterpolator(1.6f)
                 addUpdateListener { anim ->
-                    doorOpenFraction = anim.animatedValue as Float
-                    val doorW = leftDoor.width.toFloat()
-                    leftDoor.translationX = -doorW * doorOpenFraction
-                    rightDoor.translationX = doorW * doorOpenFraction
-                    wheelView.alpha = (1f - doorOpenFraction).coerceIn(0f, 1f)
-                    statusTv.alpha = (1f - doorOpenFraction * 1.4f).coerceIn(0f, 1f)
+                    val t = anim.animatedValue as Float
+                    headerFrame.translationY = -headerFrame.height * t * 0.85f
+                    formCol.translationY = formCol.height * t * 0.55f
+                    mainCol.alpha = (1f - t).coerceIn(0f, 1f)
                 }
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
-                        ecgAnimator.cancel()
                         if (dlg.isShowing) dlg.dismiss()
                         onUnlocked()
                     }
@@ -357,94 +321,158 @@ object ParentVaultDialog {
             }
         }
 
-        fun playWrongPin() {
-            hudColor = Color.parseColor("#EF4444")
-            statusTv.text = if (ar) "❌ الرمز السري غير صحيح" else "❌ Wrong PIN"
-            statusTv.setTextColor(Color.parseColor("#F87171"))
-            enteredPin.clear()
-            refreshDots()
-            wheelView.invalidate()
-            ObjectAnimator.ofFloat(dotsTv, "translationX", 0f, -dpf(12f), dpf(12f), -dpf(8f), dpf(8f), 0f).apply {
-                duration = 340L
-                start()
+        fun shakePinError(msg: String) {
+            showStatus(msg, "#DC2626")
+            ObjectAnimator.ofFloat(pinBox, "translationX", 0f, -dpf(14f), dpf(14f), -dpf(10f), dpf(10f), 0f).apply {
+                duration = 340L; start()
             }
-            dotsTv.postDelayed({
-                if (!isUnlocking) {
-                    hudColor = Color.parseColor("#06B6D4")
-                    statusTv.text = if (ar) "💠 بانتظار التحقق من الرمز السري" else "💠 Awaiting PIN Verification"
-                    statusTv.setTextColor(Color.parseColor("#06B6D4"))
-                    wheelView.invalidate()
-                }
-            }, 1000L)
         }
 
-        // 5. Clean 3x4 Numeric Keypad
-        val rows = listOf(
-            listOf("1", "2", "3"),
-            listOf("4", "5", "6"),
-            listOf("7", "8", "9"),
-            listOf("⌫", "0", "✓")
-        )
-        for (r in rows) {
-            val rowLayout = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
-                }
+        // Primary Pill Emerald Button ("دخول لإدارة الأبناء")
+        val loginBtn = TextView(context).apply {
+            text = if (ar) "دخول لإدارة الأبناء" else "Enter Parental Dashboard"
+            textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(EMERALD_DARK, Color.parseColor("#0F684E"))
+            ).apply {
+                cornerRadius = dpf(28f)
+                setStroke(dp(2), GOLD)
             }
-            for (key in r) {
-                val isOk = (key == "✓")
-                val isDel = (key == "⌫")
-                rowLayout.addView(TextView(context).apply {
-                    text = key
-                    textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                    background = GradientDrawable().apply {
-                        setColor(when { isOk -> Color.parseColor("#059669"); isDel -> Color.parseColor("#334155"); else -> Color.parseColor("#1E293B") })
-                        cornerRadius = dpf(12f)
-                        setStroke(dp(1), Color.parseColor(if (isOk) "#10B981" else "#334155"))
-                    }
-                    setPadding(0, dp(11), 0, dp(11))
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginStart = dp(4); marginEnd = dp(4)
-                    }
-                    setOnClickListener {
-                        if (isUnlocking) return@setOnClickListener
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        when (key) {
-                            "⌫" -> { if (enteredPin.isNotEmpty()) enteredPin.deleteCharAt(enteredPin.length - 1); refreshDots() }
-                            "✓" -> if (store.verifyPin(enteredPin.toString())) playUnlockSequence() else playWrongPin()
-                            else -> if (enteredPin.length < 8) {
-                                enteredPin.append(key); refreshDots()
-                                if (store.verifyPin(enteredPin.toString())) playUnlockSequence()
-                            }
-                        }
-                    }
-                })
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(18)
             }
-            keypadContainer.addView(rowLayout)
-        }
-
-        // Cancel button
-        keypadContainer.addView(TextView(context).apply {
-            text = if (ar) "✕ إلغاء" else "✕ Cancel"
-            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#94A3B8"))
-            gravity = Gravity.CENTER; setPadding(dp(12), dp(8), dp(12), dp(6))
             setOnClickListener {
                 if (isUnlocking) return@setOnClickListener
-                handled = true; ecgAnimator.cancel(); dlg.dismiss(); onCancel?.invoke()
+                val entered = pinInput.text.toString().trim()
+                if (store.verifyPin(entered)) {
+                    playEmeraldGateUnlock(if (ar) "✅ تم التحقق — جاري فتح لوحة الأبناء..." else "✅ Verified — Opening Dashboard...")
+                } else {
+                    pinInput.text.clear()
+                    shakePinError(if (ar) "❌ رمز المرور غير صحيح، حاول مرة أخرى" else "❌ Wrong PIN, please try again")
+                }
+            }
+        }
+        formCol.addView(loginBtn)
+
+        // Exact Voice Passphrase Login Option (بصمة الكلمة الصوتية)
+        val hasVoicePass = store.parentVoicePassphrase.isNotBlank()
+        val voiceCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F1ECE0"))
+                cornerRadius = dpf(16f)
+                setStroke(dp(1), GOLD)
+            }
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        }
+        voiceCard.addView(TextView(context).apply {
+            text = "🎙️"; textSize = 22f; setPadding(0, 0, dp(10), 0)
+        })
+        val voiceTv = TextView(context).apply {
+            text = if (hasVoicePass) {
+                if (ar) "تسجيل الدخول بالكلمة الصوتية السرية" else "Unlock with Secret Voice Word"
+            } else {
+                if (ar) "إعداد كلمة صوتية سرية للدخول بالميكروفون" else "Set Secret Voice Passphrase"
+            }
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(INK_EMERALD)
+        }
+        voiceCard.addView(voiceTv)
+
+        fun triggerVoiceUnlock() {
+            if (onVoiceRequest == null) {
+                Toast.makeText(context, if (ar) "⚠️ ميزة الصوت غير متاحة حالياً" else "⚠️ Voice unavailable", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val savedNorm = normalizeSpeechWord(store.parentVoicePassphrase)
+            if (savedNorm.isBlank()) {
+                // First-time setup: verify PIN first or let parent record secret word
+                showStatus(if (ar) "🎙️ انطق كلمتك السرية بوضوح الآن لحفظها..." else "🎙️ Speak your secret word clearly to save it...", "#0B4635")
+                onVoiceRequest.invoke { spoken ->
+                    val norm = normalizeSpeechWord(spoken)
+                    if (norm.length < 2) {
+                        showStatus(if (ar) "⚠️ الكلمة غير واضحة — يرجى التسجيل مرة أخرى" else "⚠️ Unclear word — please try again", "#DC2626")
+                    } else {
+                        AlertDialog.Builder(context)
+                            .setTitle(if (ar) "🎙️ تأكيد الكلمة الصوتية السرية" else "🎙️ Confirm Voice Passphrase")
+                            .setMessage(if (ar) "هل تريد حفظ «$spoken» ككلمة سرية صوتية؟\nلن تفتح اللوحة إلا إذا نُطقت نفس هذه الكلمة بالضبط." else "Save \"$spoken\" as your exact secret voice word?")
+                            .setPositiveButton(if (ar) "حفظ وتفعيل" else "Save") { _, _ ->
+                                store.parentVoicePassphrase = norm
+                                voiceTv.text = if (ar) "تسجيل الدخول بالكلمة الصوتية السرية" else "Unlock with Secret Voice Word"
+                                showStatus(if (ar) "✅ تم حفظ الكلمة الصوتية السرية بنجاح!" else "✅ Voice passphrase saved!", "#059669")
+                            }
+                            .setNegativeButton(if (ar) "إعادة التسجيل" else "Retry") { _, _ -> triggerVoiceUnlock() }
+                            .show()
+                    }
+                }
+            } else {
+                // Strict Exact Match verification!
+                showStatus(if (ar) "🎙️ انطق الكلمة السرية بالضبط الآن..." else "🎙️ Speak your exact secret word now...", "#0B4635")
+                onVoiceRequest.invoke { spoken ->
+                    val norm = normalizeSpeechWord(spoken)
+                    when {
+                        norm.length < 2 -> {
+                            showStatus(if (ar) "⚠️ الكلمة غير واضحة — يرجى المحاولة مرة أخرى" else "⚠️ Unclear speech — please try again", "#DC2626")
+                        }
+                        norm == savedNorm -> {
+                            playEmeraldGateUnlock(if (ar) "✅ تطابقت الكلمة الصوتية — جاري فتح اللوحة..." else "✅ Voice word matched — Opening...")
+                        }
+                        else -> {
+                            shakePinError(if (ar) "❌ الكلمة «$spoken» غير مطابقة للكلمة السرية!" else "❌ \"$spoken\" does not match your secret word!")
+                        }
+                    }
+                }
+            }
+        }
+        voiceCard.setOnClickListener { triggerVoiceUnlock() }
+        formCol.addView(voiceCard)
+
+        // Small option to change/reset Voice Passphrase (only after PIN confirmation)
+        if (hasVoicePass) {
+            formCol.addView(TextView(context).apply {
+                text = if (ar) "تغيير الكلمة الصوتية السرية (يتطلب رمز PIN)" else "Change voice passphrase (requires PIN)"
+                textSize = 11.5f; setTextColor(INK_MUTED); gravity = Gravity.CENTER; setPadding(dp(8), dp(2), dp(8), dp(10))
+                setOnClickListener {
+                    if (store.verifyPin(pinInput.text.toString().trim())) {
+                        store.parentVoicePassphrase = ""
+                        voiceTv.text = if (ar) "إعداد كلمة صوتية سرية للدخول بالميكروفون" else "Set Secret Voice Passphrase"
+                        showStatus(if (ar) "اضغط على زر الميكروفون لتسجيل كلمة جديدة" else "Tap the mic button to record a new word", "#0B4635")
+                    } else {
+                        shakePinError(if (ar) "اكتب رمز PIN الصحيح أولاً لتغيير الكلمة الصوتية" else "Enter valid PIN first to reset voice word")
+                    }
+                }
+            })
+        }
+
+        // Bottom Gold Ornament Divider + Cancel Link
+        formCol.addView(TextView(context).apply {
+            text = "──────  ✦  ──────"
+            textSize = 13f; setTextColor(GOLD); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(8))
+        })
+        formCol.addView(TextView(context).apply {
+            text = if (ar) "إلغاء والعودة للتطبيق" else "Cancel & Return"
+            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(INK_EMERALD); gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener {
+                if (isUnlocking) return@setOnClickListener
+                handled = true
+                dlg.dismiss()
+                onCancel?.invoke()
             }
         })
 
-        uiCol.addView(keypadContainer)
-        scroll.addView(uiCol)
+        mainCol.addView(formCol)
+        scroll.addView(mainCol)
         root.addView(scroll)
 
         dlg.setContentView(root)
         dlg.setOnDismissListener {
-            ecgAnimator.cancel()
             if (!handled) onCancel?.invoke()
         }
         dlg.show()
-        ecgAnimator.start()
     }
 }

@@ -4,10 +4,10 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
+import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaPlayer
 import android.media.MediaRecorder
@@ -18,29 +18,26 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
-import android.view.GestureDetector
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
+import android.text.style.ReplacementSpan
+import android.util.JsonReader
+import android.view.*
 import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.core.QuranData
-import android.util.JsonReader
 import java.io.File
 import java.io.InputStreamReader
 import kotlin.math.abs
 
 /**
- * Authentic 604-Page Madinah Mushaf Memorization & Voice Self-Review:
- * - Renders the exact 604 Mushaf pages with ornate Surah headers, Bismillah, and Ayah medallions.
- * - Supports horizontal swipe (left/right) AND ◀ / ▶ buttons to flip pages 1..604 smoothly.
- * - Lets user pick Surah + From Ayah + To Ayah.
- * - When hiding or recording with mic, masks ONLY the selected Ayah range with an opaque
- *   sage-green cover (#CFE0CC) while keeping the Ayah numbers ﴿١﴾ ﴿٢﴾ visible and leaving all
- *   other verses/headers on the page readable.
- * - Stopping recording immediately reveals the masked verses + shows an audio player for self-review.
+ * Full-Screen Madinah Mushaf Memorization & Self-Review (الحفظ والتسميع):
+ * - Opens in true Full-Screen reading mode directly (with a clean inline launcher card inside the tab too).
+ * - Floating bottom control bar (Surah, From/To Ayah, Mask Toggle, Mic Record, Audio Replay)
+ *   auto-hides after 5 seconds of inactivity; tapping the page brings it right back!
+ * - Reliable page flipping: horizontal swipe anywhere on the page OR tap left/right edges!
+ * - Selective opaque sage-green masking (#CFE0CC): ONLY the verse words are hidden —
+ *   every single Ayah medallion (١)(٢)(٣) stays crisp, circular, and 100% VISIBLE inside the block!
  */
 object QuranMemorizationView {
 
@@ -64,10 +61,7 @@ object QuranMemorizationView {
                         jr.beginObject()
                         while (jr.hasNext()) {
                             val pNum = jr.nextName().toIntOrNull()
-                            if (pNum == null) {
-                                jr.skipValue()
-                                continue
-                            }
+                            if (pNum == null) { jr.skipValue(); continue }
                             val list = ArrayList<PageAyah>(16)
                             jr.beginArray()
                             while (jr.hasNext()) {
@@ -105,7 +99,58 @@ object QuranMemorizationView {
         return n.toString().map { if (it in '0'..'9') map[it - '0'] else it }.joinToString("")
     }
 
-    @SuppressLint("ClickableViewAccessibility")
+    /**
+     * Draws a crisp circular Ayah medallion with the Arabic-Indic verse number so it is ALWAYS
+     * 100% legible even when surrounded by the solid sage-green memorization mask!
+     */
+    private class AyahMedallionSpan(
+        private val numberText: String,
+        private val density: Float,
+        private val isMaskedContext: Boolean
+    ) : ReplacementSpan() {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isMaskedContext) Color.parseColor("#E8F2E6") else Color.parseColor("#FAF0D7")
+            style = Paint.Style.FILL
+        }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isMaskedContext) Color.parseColor("#2F5A35") else Color.parseColor("#8C6226")
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f * density
+        }
+        private val bgMaskPaint = Paint().apply {
+            color = Color.parseColor("#CFE0CC")
+        }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isMaskedContext) Color.parseColor("#1B4332") else Color.parseColor("#5C4018")
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 11.5f * density
+        }
+
+        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+            return (30f * density).toInt()
+        }
+
+        override fun draw(
+            canvas: Canvas, text: CharSequence?, start: Int, end: Int,
+            x: Float, top: Int, y: Int, bottom: Int, paint: Paint
+        ) {
+            val slotW = 30f * density
+            if (isMaskedContext) {
+                canvas.drawRect(x, top.toFloat(), x + slotW, bottom.toFloat(), bgMaskPaint)
+            }
+            val cx = x + slotW / 2f
+            val cy = (top + bottom) / 2f
+            val r = 11f * density
+            canvas.drawCircle(cx, cy, r, fillPaint)
+            canvas.drawCircle(cx, cy, r, ringPaint)
+            val fm = textPaint.fontMetrics
+            val ty = cy - (fm.ascent + fm.descent) / 2f
+            canvas.drawText(numberText, cx, ty, textPaint)
+        }
+    }
+
+    /** Inline launcher card inside the Quran tab that opens the Full-Screen Memorization Mushaf. */
     fun build(activity: Activity, store: PrefsStore): View {
         val context: Context = activity
         val dm = context.resources.displayMetrics
@@ -113,17 +158,66 @@ object QuranMemorizationView {
         fun dpf(v: Float): Float = v * dm.density
         val ar = store.isArabic
         val isDark = store.isDarkMode
+        val cardBgCol = if (isDark) "#111C2E" else "#FFFFFF"
         val txtPrimary = if (isDark) Color.parseColor("#F8FAFC") else Color.parseColor("#0F172A")
         val txtMuted = if (isDark) Color.parseColor("#94A3B8") else Color.parseColor("#475569")
-        val cardBgCol = if (isDark) "#111C2E" else "#FFFFFF"
-        val inputBgCol = if (isDark) "#1E293B" else "#F1F5F9"
 
-        fun boxBg(fillHex: String, strokeHex: String, rad: Float = 16f) = GradientDrawable().apply {
-            setColor(Color.parseColor(fillHex)); cornerRadius = dpf(rad); setStroke(dp(1), Color.parseColor(strokeHex))
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(cardBgCol))
+                cornerRadius = dpf(20f)
+                setStroke(dp(1), Color.parseColor("#10B981"))
+            }
+            setPadding(dp(20), dp(26), dp(20), dp(26))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
-        fun gradBtn(c1: String, c2: String, rad: Float = 12f) = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor(c1), Color.parseColor(c2))
-        ).apply { cornerRadius = dpf(rad) }
+
+        card.addView(TextView(context).apply {
+            text = "📖"
+            textSize = 48f
+            gravity = Gravity.CENTER
+        })
+        card.addView(TextView(context).apply {
+            text = if (ar) "وضع الحفظ والتسميع بملء الشاشة" else "Full-Screen Memorization Mode"
+            textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(txtPrimary); gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(6))
+        })
+        card.addView(TextView(context).apply {
+            text = if (ar) "• يفتح المصحف بملء الشاشة لراحة العين والتركيز.\n• شريط التحكم (تحديد الآيات، الإخفاء، التسجيل) يظهر بالأسفل ويختفي تلقائياً بعد 5 ثوانٍ.\n• اضغط في المنتصف لإظهاره، واسحب أو اضغط الحواف لتقليب الصفحات بسلاسة.\n• أرقام الآيات تبقى ظاهرة بوضوح تام داخل الغطاء الأخضر."
+            else "Opens in full-screen with auto-hiding controls (5s), effortless page flipping, and crisp visible Ayah numbers inside the sage-green mask."
+            textSize = 13f; setTextColor(txtMuted); gravity = Gravity.CENTER
+            setLineSpacing(dpf(4f), 1.2f)
+            setPadding(0, 0, 0, dp(18))
+        })
+        card.addView(TextView(context).apply {
+            text = if (ar) "📖 فتح مصحف الحفظ بملء الشاشة الآن" else "📖 Open Full-Screen Memorization"
+            textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#059669"), Color.parseColor("#10B981"))
+            ).apply { cornerRadius = dpf(14f) }
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener { openFullScreen(activity, store) }
+        })
+        return card
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun openFullScreen(activity: Activity, store: PrefsStore) {
+        val context: Context = activity
+        val dm = context.resources.displayMetrics
+        fun dp(v: Int): Int = (v * dm.density).toInt()
+        fun dpf(v: Float): Float = v * dm.density
+        val ar = store.isArabic
+
+        val dlg = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
 
         val uiHandler = Handler(Looper.getMainLooper())
         val recFile = File(context.cacheDir, "mushaf_mem_recitation.3gp")
@@ -139,185 +233,216 @@ object QuranMemorizationView {
         var fromAyah = 1
         var toAyah = minOf(5, QuranData.surahs[selectedSurah - 1].ayahs)
         var maskSelected = false
+        var controlsVisible = true
 
-        val root = LinearLayout(context).apply {
+        val MASK_SAGE = Color.parseColor("#CFE0CC")
+        val INK_DARK = Color.parseColor("#1E293B")
+        val PARCHMENT = Color.parseColor("#FDF8EE")
+
+        fun boxBg(fillHex: String, strokeHex: String, rad: Float = 12f) = GradientDrawable().apply {
+            setColor(Color.parseColor(fillHex)); cornerRadius = dpf(rad); setStroke(dp(1), Color.parseColor(strokeHex))
+        }
+        fun gradBtn(c1: String, c2: String, rad: Float = 12f) = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor(c1), Color.parseColor(c2))
+        ).apply { cornerRadius = dpf(rad) }
+
+        val root = FrameLayout(context).apply {
+            setBackgroundColor(PARCHMENT)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
+        // 1. Full-Screen Parchment Mushaf Reader with Reliable Swipe & Edge-Tap Flipping
+        val pageScroll = ScrollView(context).apply {
+            isFillViewport = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        val pageCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(18), dp(14), dp(120))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val topStrip = TextView(context).apply {
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#785A28"))
+            gravity = Gravity.CENTER
+            background = boxBg("#F3EAD3", "#C7A66B", 10f)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        }
+        val contentCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
+        pageCol.addView(topStrip)
+        pageCol.addView(contentCol)
+        pageScroll.addView(pageCol)
+        root.addView(pageScroll)
 
-        // 1. Controls Card (Surah + From/To Ayah + Mic Record & Selective Hide)
-        val ctrlCard = LinearLayout(context).apply {
+        // 2. Floating Top Minimal Close Button (auto-hides with bottom bar)
+        val topCloseBtn = TextView(context).apply {
+            text = "✕ إغلاق"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = boxBg("#CC0F172A", "#C7A66B", 18f)
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply { topMargin = dp(14); marginEnd = dp(14) }
+            setOnClickListener { dlg.dismiss() }
+        }
+        root.addView(topCloseBtn)
+
+        // 3. Auto-Hiding Floating Bottom Control Bar (auto-hides after 5 seconds!)
+        val bottomBar = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = boxBg(cardBgCol, "#10B981", 18f)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#F00B1628"), Color.parseColor("#F80F172A"))
+            ).apply {
+                cornerRadius = dpf(18f)
+                setStroke(dp(1), Color.parseColor("#C7A66B"))
+            }
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            ).apply {
+                marginStart = dp(10); marginEnd = dp(10); bottomMargin = dp(12)
+            }
         }
-        ctrlCard.addView(TextView(context).apply {
-            text = if (ar) "🎙️ الحفظ والتسميع على المصحف الشريف" else "🎙️ Mushaf Memorization & Voice Review"
-            textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
-        })
-        ctrlCard.addView(TextView(context).apply {
-            text = if (ar) "حدد السورة والآيات (من – إلى)، ثم اضغط «ابدأ التسميع» لتُظلَّل الآيات المحددة فقط بلون أخضر هادئ مع بقاء أرقامها ظاهرة، وعند الإيقاف تظهر فوراً لتسمع تسجيلك."
-            else "Select Surah & Ayah range (From–To), tap Record to mask only those verses while keeping numbers visible, then stop to review your voice."
-            textSize = 12f; setTextColor(txtMuted); setPadding(0, dp(3), 0, dp(10))
-        })
 
-        // Surah + Page flip row
-        val navRow = LinearLayout(context).apply {
+        // Row 1: Prev | Surah | Next
+        val row1 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
         }
-        val prevPageBtn = TextView(context).apply {
-            text = "◀"; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = gradBtn("#334155", "#475569", 10f); setPadding(dp(14), dp(9), dp(14), dp(9))
+        val prevBtn = TextView(context).apply {
+            text = "◀"; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradBtn("#334155", "#475569", 10f); setPadding(dp(13), dp(7), dp(13), dp(7))
         }
         val surahBtn = TextView(context).apply {
-            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(txtPrimary); gravity = Gravity.CENTER
-            background = boxBg(inputBgCol, "#38BDF8", 10f); setPadding(dp(10), dp(9), dp(10), dp(9))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6); marginEnd = dp(6) }
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = boxBg("#1E293B", "#38BDF8", 10f); setPadding(dp(8), dp(7), dp(8), dp(7))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5); marginEnd = dp(5) }
         }
-        val nextPageBtn = TextView(context).apply {
-            text = "▶"; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = gradBtn("#334155", "#475569", 10f); setPadding(dp(14), dp(9), dp(14), dp(9))
+        val nextBtn = TextView(context).apply {
+            text = "▶"; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradBtn("#334155", "#475569", 10f); setPadding(dp(13), dp(7), dp(13), dp(7))
         }
-        navRow.addView(prevPageBtn); navRow.addView(surahBtn); navRow.addView(nextPageBtn)
-        ctrlCard.addView(navRow)
+        row1.addView(prevBtn); row1.addView(surahBtn); row1.addView(nextBtn)
+        bottomBar.addView(row1)
 
-        // From Ayah -> To Ayah Selector Row
-        val rangeRow = LinearLayout(context).apply {
+        // Row 2: From Ayah | To Ayah
+        val row2 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
         }
         val fromAyahBtn = TextView(context).apply {
             text = "من آية: $fromAyah ▾"
-            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(txtPrimary); gravity = Gravity.CENTER
-            background = boxBg(inputBgCol, "#10B981", 10f); setPadding(dp(10), dp(9), dp(10), dp(9))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = boxBg("#1E293B", "#10B981", 10f); setPadding(dp(8), dp(7), dp(8), dp(7))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) }
         }
         val toAyahBtn = TextView(context).apply {
             text = "إلى آية: $toAyah ▾"
-            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(txtPrimary); gravity = Gravity.CENTER
-            background = boxBg(inputBgCol, "#10B981", 10f); setPadding(dp(10), dp(9), dp(10), dp(9))
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = boxBg("#1E293B", "#10B981", 10f); setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        rangeRow.addView(fromAyahBtn); rangeRow.addView(toAyahBtn)
-        ctrlCard.addView(rangeRow)
+        row2.addView(fromAyahBtn); row2.addView(toAyahBtn)
+        bottomBar.addView(row2)
 
-        // Record & Selective Hide Toggle Row
-        val actionRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        }
+        // Row 3: Record | Mask Toggle | Replay
+        val row3 = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val recBtn = TextView(context).apply {
-            text = if (ar) "🎙️ ابدأ التسميع (إخفاء المحدد)" else "🎙️ Record (Mask Range)"
-            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = gradBtn("#059669", "#10B981", 12f); setPadding(dp(12), dp(11), dp(12), dp(11))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.45f).apply { marginEnd = dp(6) }
-        }
-        val hideToggleBtn = TextView(context).apply {
-            text = if (ar) "👁️ إخفاء المحدد" else "👁️ Mask"
+            text = if (ar) "🎙️ تسميع" else "🎙️ Record"
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = gradBtn("#D97706", "#F59E0B", 12f); setPadding(dp(10), dp(11), dp(10), dp(11))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f)
+            background = gradBtn("#059669", "#10B981", 10f); setPadding(dp(8), dp(9), dp(8), dp(9))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f).apply { marginEnd = dp(5) }
         }
-        actionRow.addView(recBtn); actionRow.addView(hideToggleBtn)
-        ctrlCard.addView(actionRow)
-
-        val recTimerTv = TextView(context).apply {
-            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F87171"))
-            gravity = Gravity.CENTER; visibility = View.GONE; setPadding(0, dp(6), 0, 0)
-        }
-        ctrlCard.addView(recTimerTv)
-
-        // Inline Self-Review Audio Player
-        val playBar = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = boxBg(if (isDark) "#0B2938" else "#E0F2FE", "#38BDF8", 12f)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            visibility = if (recFile.exists() && recFile.length() > 300L) View.VISIBLE else View.GONE
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+        val hideBtn = TextView(context).apply {
+            text = if (ar) "👁️ إخفاء" else "👁️ Mask"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradBtn("#D97706", "#F59E0B", 10f); setPadding(dp(8), dp(9), dp(8), dp(9))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) }
         }
         val playBtn = TextView(context).apply {
-            text = if (ar) "▶️ استمع لتسميعك وراجع أخطاءك" else "▶️ Play Recitation & Review"
-            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = gradBtn("#0284C7", "#38BDF8", 10f); setPadding(dp(10), dp(10), dp(10), dp(10))
+            text = if (ar) "▶️ استماع" else "▶️ Play"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradBtn("#0284C7", "#38BDF8", 10f); setPadding(dp(8), dp(9), dp(8), dp(9))
+            visibility = if (recFile.exists() && recFile.length() > 300L) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val playProgress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100; progress = 0
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)).apply { topMargin = dp(6) }
-        }
-        playBar.addView(playBtn); playBar.addView(playProgress)
-        ctrlCard.addView(playBar)
-        root.addView(ctrlCard)
+        row3.addView(recBtn); row3.addView(hideBtn); row3.addView(playBtn)
+        bottomBar.addView(row3)
 
-        // 2. Authentic Cream Parchment Mushaf Page Container (Swipeable Left/Right!)
-        val mushafPageCard = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FDF8EE"))
-                cornerRadius = dpf(16f)
-                setStroke(dp(2), Color.parseColor("#C7A66B"))
+        val recTimerTv = TextView(context).apply {
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5"))
+            gravity = Gravity.CENTER; visibility = View.GONE; setPadding(0, dp(4), 0, 0)
+        }
+        bottomBar.addView(recTimerTv)
+        root.addView(bottomBar)
+
+        // Auto-Hide Controls Runnable (5 seconds after last interaction, unless recording or playing!)
+        val autoHideRunnable = Runnable {
+            if (!isRecording && !isPlaying && controlsVisible) {
+                controlsVisible = false
+                bottomBar.animate().alpha(0f).translationY(dpf(80f)).setDuration(260L).withEndAction {
+                    if (!controlsVisible) bottomBar.visibility = View.GONE
+                }.start()
+                topCloseBtn.animate().alpha(0f).setDuration(220L).withEndAction {
+                    if (!controlsVisible) topCloseBtn.visibility = View.GONE
+                }.start()
             }
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
 
-        // Top Mushaf Info Strip (Surah Name | Juz | Page)
-        val pageTopStrip = TextView(context).apply {
-            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#785A28"))
-            gravity = Gravity.CENTER
-            background = boxBg("#F3EAD3", "#D4B982", 10f)
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        fun resetAutoHideTimer() {
+            uiHandler.removeCallbacks(autoHideRunnable)
+            if (!controlsVisible) {
+                controlsVisible = true
+                bottomBar.visibility = View.VISIBLE
+                topCloseBtn.visibility = View.VISIBLE
+                bottomBar.animate().alpha(1f).translationY(0f).setDuration(200L).start()
+                topCloseBtn.animate().alpha(1f).setDuration(180L).start()
+            }
+            if (!isRecording && !isPlaying) {
+                uiHandler.postDelayed(autoHideRunnable, 5000L)
+            }
         }
-        mushafPageCard.addView(pageTopStrip)
 
-        // Dynamic Page Body (Surah ornate banners + Bismillah + Verses with selective opaque sage-green mask)
-        val pageContentCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        }
-        mushafPageCard.addView(pageContentCol)
-
-        // Bottom Page Footer hint
-        val pageFooterTv = TextView(context).apply {
-            textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#785A28"))
-            gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
-        }
-        mushafPageCard.addView(pageFooterTv)
-        root.addView(mushafPageCard)
-
-        val MASK_SAGE = Color.parseColor("#CFE0CC") // Solid opaque sage green matching reference
-        val INK_DARK = Color.parseColor("#1E293B")  // Crisp dark Mushaf ink
-
-        fun renderMushafPage() {
+        fun renderPage() {
             val sInfo = QuranData.surahs[(selectedSurah - 1).coerceIn(0, QuranData.surahs.lastIndex)]
             fromAyah = fromAyah.coerceIn(1, sInfo.ayahs)
             toAyah = toAyah.coerceIn(fromAyah, sInfo.ayahs)
             fromAyahBtn.text = "من آية: $fromAyah ▾"
             toAyahBtn.text = "إلى آية: $toAyah ▾"
-            val pageSurah = QuranData.getSurahForPage(currentPage)
-            surahBtn.text = "📖 سورة ${pageSurah.nameAr} • صفحة $currentPage ▾"
+            val pSurah = QuranData.getSurahForPage(currentPage)
+            surahBtn.text = "سورة ${pSurah.nameAr} • ص $currentPage ▾"
 
             val shouldMask = isRecording || maskSelected
-            hideToggleBtn.text = if (maskSelected) (if (ar) "👁️ إظهار المحدد" else "👁️ Reveal") else (if (ar) "👁️ إخفاء المحدد" else "👁️ Mask")
-            hideToggleBtn.background = if (maskSelected) gradBtn("#0284C7", "#0EA5E9", 12f) else gradBtn("#D97706", "#F59E0B", 12f)
+            hideBtn.text = if (maskSelected) (if (ar) "👁️ إظهار" else "👁️ Show") else (if (ar) "👁️ إخفاء" else "👁️ Mask")
+            hideBtn.background = if (maskSelected) gradBtn("#0284C7", "#0EA5E9", 10f) else gradBtn("#D97706", "#F59E0B", 10f)
 
             val entries = pagesMap[currentPage]
             if (entries.isNullOrEmpty()) {
-                pageContentCol.removeAllViews()
-                pageContentCol.addView(TextView(context).apply {
-                    text = "⏳ جاري تحميل صفحات المصحف..."; textSize = 14f; setTextColor(INK_DARK); gravity = Gravity.CENTER; setPadding(0, dp(30), 0, dp(30))
+                contentCol.removeAllViews()
+                contentCol.addView(TextView(context).apply {
+                    text = "⏳ جاري فتح صفحة المصحف..."; textSize = 15f; setTextColor(INK_DARK); gravity = Gravity.CENTER; setPadding(0, dp(40), 0, dp(40))
                 })
                 return
             }
 
-            val juzNum = entries.firstOrNull()?.juz ?: QuranData.getJuzForPage(currentPage)
-            pageTopStrip.text = "📖 ${pageSurah.nameAr}   •   الجزء ${toArabicDigits(juzNum)}   •   صفحة ${toArabicDigits(currentPage)}"
-            pageFooterTv.text = "◄  اسحب يميناً أو يساراً لتقليب الصفحات  (${currentPage} / 604)  ►"
+            val juz = entries.firstOrNull()?.juz ?: QuranData.getJuzForPage(currentPage)
+            topStrip.text = "📖 ${pSurah.nameAr}   •   الجزء ${toArabicDigits(juz)}   •   صفحة ${toArabicDigits(currentPage)} / ٦٠٤"
+            contentCol.removeAllViews()
 
-            pageContentCol.removeAllViews()
-
-            // Group contiguous verses by Surah on this page so multi-Surah pages render ornate headers cleanly
             var idx = 0
             while (idx < entries.size) {
                 val curS = entries[idx].surah
@@ -328,63 +453,57 @@ object QuranMemorizationView {
                     idx++
                 }
 
-                // If Ayah 1 is on this page, draw ornate Surah Banner + Bismillah (always visible!)
                 if (group.first().ayah == 1) {
-                    pageContentCol.addView(TextView(context).apply {
+                    contentCol.addView(TextView(context).apply {
                         text = "۞  $curSName  ۞"
-                        textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#5C4018"))
+                        textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#5C4018"))
                         gravity = Gravity.CENTER
-                        background = GradientDrawable().apply {
-                            setColor(Color.parseColor("#EFE2C4"))
-                            cornerRadius = dpf(10f)
-                            setStroke(dp(1), Color.parseColor("#C7A66B"))
-                        }
+                        background = boxBg("#EFE2C4", "#C7A66B", 10f)
                         setPadding(dp(10), dp(7), dp(10), dp(7))
                         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                             topMargin = dp(4); bottomMargin = dp(6)
                         }
                     })
                     if (curS != 1 && curS != 9) {
-                        pageContentCol.addView(TextView(context).apply {
+                        contentCol.addView(TextView(context).apply {
                             text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
-                            textSize = 17.5f; setTypeface(null, Typeface.BOLD); setTextColor(INK_DARK)
-                            gravity = Gravity.CENTER
-                            setPadding(0, dp(2), 0, dp(8))
+                            textSize = 18.5f; setTypeface(null, Typeface.BOLD); setTextColor(INK_DARK)
+                            gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(8))
                         })
                     }
                 }
 
-                // Render continuous Mushaf paragraph with selective opaque sage-green mask ONLY on [fromAyah..toAyah]
                 val ssb = SpannableStringBuilder()
                 for (ay in group) {
-                    val isTargeted = shouldMask && (ay.surah == selectedSurah) && (ay.ayah in fromAyah..toAyah)
-                    val startTxt = ssb.length
+                    val isMasked = shouldMask && (ay.surah == selectedSurah) && (ay.ayah in fromAyah..toAyah)
+                    val sTxt = ssb.length
                     ssb.append(ay.text).append(" ")
-                    val endTxt = ssb.length
-                    if (isTargeted) {
-                        // Solid opaque sage-green background + identical text color = 100% hidden, zero bleed-through!
-                        ssb.setSpan(BackgroundColorSpan(MASK_SAGE), startTxt, endTxt, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        ssb.setSpan(ForegroundColorSpan(MASK_SAGE), startTxt, endTxt, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    val eTxt = ssb.length
+                    if (isMasked) {
+                        // Solid opaque sage-green #CFE0CC completely hides verse words (zero bleed-through!)
+                        ssb.setSpan(BackgroundColorSpan(MASK_SAGE), sTxt, eTxt, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        ssb.setSpan(ForegroundColorSpan(MASK_SAGE), sTxt, eTxt, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     }
-                    // Ayah medallion ﴿١﴾ stays clearly visible even when the verse words are masked!
-                    val startNum = ssb.length
-                    ssb.append("﴿").append(toArabicDigits(ay.ayah)).append("﴾ ")
-                    val endNum = ssb.length
-                    if (isTargeted) {
-                        ssb.setSpan(BackgroundColorSpan(MASK_SAGE), startNum, endNum, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        ssb.setSpan(ForegroundColorSpan(Color.parseColor("#3F5E43")), startNum, endNum, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    } else {
-                        ssb.setSpan(ForegroundColorSpan(Color.parseColor("#8C6226")), startNum, endNum, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    // Circular Ayah medallion rendered by custom ReplacementSpan — ALWAYS 100% VISIBLE!
+                    val sNum = ssb.length
+                    ssb.append(" ")
+                    val eNum = ssb.length
+                    ssb.setSpan(AyahMedallionSpan(toArabicDigits(ay.ayah), dm.density, isMasked), sNum, eNum, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    val sGap = ssb.length
+                    ssb.append(" ")
+                    val eGap = ssb.length
+                    if (isMasked) {
+                        ssb.setSpan(BackgroundColorSpan(MASK_SAGE), sGap, eGap, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     }
                 }
 
-                pageContentCol.addView(TextView(context).apply {
+                contentCol.addView(TextView(context).apply {
                     text = ssb
-                    textSize = 20.5f
+                    textSize = 21.5f
                     setTextColor(INK_DARK)
                     gravity = Gravity.CENTER
-                    setLineSpacing(dpf(8f), 1.38f)
-                    setPadding(dp(2), dp(2), dp(2), dp(8))
+                    setLineSpacing(dpf(10f), 1.42f)
+                    setPadding(dp(2), dp(2), dp(2), dp(10))
                 })
             }
         }
@@ -392,7 +511,9 @@ object QuranMemorizationView {
         fun goToPage(page: Int) {
             currentPage = page.coerceIn(1, 604)
             store.lastMushafPage = currentPage
-            renderMushafPage()
+            pageScroll.scrollTo(0, 0)
+            renderPage()
+            resetAutoHideTimer()
         }
 
         fun jumpToAyahPage(surahNum: Int, ayahNum: Int) {
@@ -404,61 +525,75 @@ object QuranMemorizationView {
                     break
                 }
             }
-            renderMushafPage()
+            pageScroll.scrollTo(0, 0)
+            renderPage()
+            resetAutoHideTimer()
         }
 
-        // Horizontal Swipe Gesture on the Mushaf page to flip pages!
-        val swipeDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                if (e1 == null) return false
-                val dx = e2.x - e1.x
-                val dy = e2.y - e1.y
-                if (abs(dx) > abs(dy) && abs(dx) > dpf(45f)) {
-                    // Arabic Mushaf flips right-to-left: swipe right -> next page, swipe left -> prev page
-                    if (dx > 0) {
-                        if (currentPage < 604) goToPage(currentPage + 1)
-                    } else {
-                        if (currentPage > 1) goToPage(currentPage - 1)
-                    }
-                    return true
+        // Ultra-Reliable Swipe + Center Tap Detection via direct touch coordinate tracking (never sticks!)
+        var downX = 0f
+        var downY = 0f
+        var downTime = 0L
+        pageScroll.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX
+                    downY = ev.rawY
+                    downTime = System.currentTimeMillis()
                 }
-                return false
+                MotionEvent.ACTION_UP -> {
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
+                    val dt = System.currentTimeMillis() - downTime
+                    if (abs(dx) > dpf(38f) && abs(dx) > abs(dy) * 1.15f) {
+                        // Swipe right -> next page (Arabic RTL), swipe left -> previous page
+                        if (dx > 0) goToPage(currentPage + 1) else goToPage(currentPage - 1)
+                        return@setOnTouchListener true
+                    } else if (abs(dx) < dpf(14f) && abs(dy) < dpf(14f) && dt < 350L) {
+                        val w = root.width.toFloat().coerceAtLeast(1f)
+                        when {
+                            ev.rawX < w * 0.16f -> goToPage(currentPage + 1) // Left edge tap -> next page
+                            ev.rawX > w * 0.84f -> goToPage(currentPage - 1) // Right edge tap -> prev page
+                            else -> {
+                                // Center tap toggles control bar visibility & resets 5s timer
+                                if (controlsVisible && !isRecording && !isPlaying) {
+                                    uiHandler.removeCallbacks(autoHideRunnable)
+                                    controlsVisible = false
+                                    bottomBar.animate().alpha(0f).translationY(dpf(80f)).setDuration(220L).withEndAction {
+                                        if (!controlsVisible) bottomBar.visibility = View.GONE
+                                    }.start()
+                                    topCloseBtn.animate().alpha(0f).setDuration(200L).withEndAction {
+                                        if (!controlsVisible) topCloseBtn.visibility = View.GONE
+                                    }.start()
+                                } else {
+                                    resetAutoHideTimer()
+                                }
+                            }
+                        }
+                    }
+                }
             }
-        })
-        mushafPageCard.setOnTouchListener { _, ev -> swipeDetector.onTouchEvent(ev) }
+            false
+        }
 
         val timerTick = object : Runnable {
             override fun run() {
                 if (isRecording) {
                     val sec = ((System.currentTimeMillis() - recStartMs) / 1000L).toInt()
-                    recTimerTv.text = String.format("🔴 جاري التسجيل... %02d:%02d", sec / 60, sec % 60)
+                    recTimerTv.text = String.format("🔴 جاري التسميع... %02d:%02d", sec / 60, sec % 60)
                     uiHandler.postDelayed(this, 400L)
-                }
-            }
-        }
-        val playTick = object : Runnable {
-            override fun run() {
-                val p = player
-                if (isPlaying && p != null) {
-                    try {
-                        val dur = p.duration.coerceAtLeast(1)
-                        playProgress.progress = ((p.currentPosition * 100L) / dur).toInt().coerceIn(0, 100)
-                        uiHandler.postDelayed(this, 200L)
-                    } catch (_: Exception) { }
                 }
             }
         }
 
         fun stopPlayback() {
             isPlaying = false
-            uiHandler.removeCallbacks(playTick)
             try { player?.stop() } catch (_: Exception) { }
             try { player?.release() } catch (_: Exception) { }
             player = null
-            playProgress.progress = 0
-            playBtn.text = if (ar) "▶️ استمع لتسميعك وراجع أخطاءك" else "▶️ Play Recitation & Review"
+            playBtn.text = if (ar) "▶️ استماع" else "▶️ Play"
             playBtn.background = gradBtn("#0284C7", "#38BDF8", 10f)
+            resetAutoHideTimer()
         }
 
         fun stopRecording() {
@@ -470,22 +605,17 @@ object QuranMemorizationView {
             try { recorder?.release() } catch (_: Exception) { }
             recorder = null
             recTimerTv.visibility = View.GONE
-            recBtn.text = if (ar) "🎙️ ابدأ التسميع من جديد (إخفاء المحدد)" else "🎙️ Record Again"
-            recBtn.background = gradBtn("#059669", "#10B981", 12f)
-            renderMushafPage()
-            val okFile = recFile.exists() && recFile.length() > 300L
-            playBar.visibility = if (okFile) View.VISIBLE else View.GONE
-            Toast.makeText(
-                context,
-                if (okFile) "✅ تم إيقاف التسجيل وإظهار الآيات — اضغط «استمع لتسميعك» للمراجعة!" else "⚠️ التسجيل قصير جداً، جرّب مرة أخرى",
-                Toast.LENGTH_SHORT
-            ).show()
+            recBtn.text = if (ar) "🎙️ تسميع" else "🎙️ Record"
+            recBtn.background = gradBtn("#059669", "#10B981", 10f)
+            playBtn.visibility = if (recFile.exists() && recFile.length() > 300L) View.VISIBLE else View.GONE
+            renderPage()
+            resetAutoHideTimer()
         }
 
         fun startRecording() {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), 4401)
-                Toast.makeText(context, "🎙️ اسمح بإذن الميكروفون ثم اضغط «ابدأ التسميع» مرة أخرى", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "🎙️ اسمح بإذن الميكروفون ثم اضغط «تسميع» مرة أخرى", Toast.LENGTH_LONG).show()
                 return
             }
             stopPlayback()
@@ -501,29 +631,30 @@ object QuranMemorizationView {
                 recorder = mr
                 isRecording = true
                 recStartMs = System.currentTimeMillis()
-                playBar.visibility = View.GONE
-                recBtn.text = if (ar) "⏹️ إيقاف التسميع وإظهار الآيات" else "⏹️ Stop & Reveal"
-                recBtn.background = gradBtn("#DC2626", "#EF4444", 12f)
+                uiHandler.removeCallbacks(autoHideRunnable)
+                playBtn.visibility = View.GONE
+                recBtn.text = if (ar) "⏹️ إيقاف" else "⏹️ Stop"
+                recBtn.background = gradBtn("#DC2626", "#EF4444", 10f)
                 recTimerTv.visibility = View.VISIBLE
-                renderMushafPage()
+                renderPage()
                 uiHandler.post(timerTick)
             } catch (e: Exception) {
                 isRecording = false
-                renderMushafPage()
+                renderPage()
                 Toast.makeText(context, "⚠️ تعذر تشغيل الميكروفون: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
 
         recBtn.setOnClickListener { if (isRecording) stopRecording() else startRecording() }
-        hideToggleBtn.setOnClickListener {
+        hideBtn.setOnClickListener {
             if (isRecording) return@setOnClickListener
             maskSelected = !maskSelected
-            renderMushafPage()
+            renderPage()
+            resetAutoHideTimer()
         }
         playBtn.setOnClickListener {
-            if (isPlaying) {
-                stopPlayback()
-            } else if (recFile.exists() && recFile.length() > 300L) {
+            if (isPlaying) stopPlayback()
+            else if (recFile.exists() && recFile.length() > 300L) {
                 try {
                     val mp = MediaPlayer().apply {
                         setDataSource(recFile.absolutePath)
@@ -533,22 +664,20 @@ object QuranMemorizationView {
                     }
                     player = mp
                     isPlaying = true
-                    playBtn.text = if (ar) "⏸️ إيقاف الاستماع" else "⏸️ Stop Playback"
+                    uiHandler.removeCallbacks(autoHideRunnable)
+                    playBtn.text = if (ar) "⏸️ إيقاف" else "⏸️ Pause"
                     playBtn.background = gradBtn("#D97706", "#F59E0B", 10f)
-                    uiHandler.post(playTick)
-                } catch (_: Exception) {
-                    stopPlayback()
-                }
+                } catch (_: Exception) { stopPlayback() }
             }
         }
 
-        prevPageBtn.setOnClickListener { if (currentPage > 1) goToPage(currentPage - 1) }
-        nextPageBtn.setOnClickListener { if (currentPage < 604) goToPage(currentPage + 1) }
+        prevBtn.setOnClickListener { if (currentPage > 1) goToPage(currentPage - 1) }
+        nextBtn.setOnClickListener { if (currentPage < 604) goToPage(currentPage + 1) }
 
         surahBtn.setOnClickListener {
             val items = QuranData.surahs.map { "${it.number}. سورة ${it.nameAr} (${it.ayahs} آية • ص ${it.startPage})" }.toTypedArray()
             AlertDialog.Builder(context)
-                .setTitle(if (ar) "اختر السورة للحفظ" else "Choose Surah")
+                .setTitle("اختر السورة للحفظ")
                 .setItems(items) { _, which ->
                     val s = QuranData.surahs[which]
                     selectedSurah = s.number
@@ -558,7 +687,6 @@ object QuranMemorizationView {
                 }
                 .show()
         }
-
         fromAyahBtn.setOnClickListener {
             val sInfo = QuranData.surahs[(selectedSurah - 1).coerceIn(0, QuranData.surahs.lastIndex)]
             val nums = (1..sInfo.ayahs).map { "الآية $it" }.toTypedArray()
@@ -571,7 +699,6 @@ object QuranMemorizationView {
                 }
                 .show()
         }
-
         toAyahBtn.setOnClickListener {
             val sInfo = QuranData.surahs[(selectedSurah - 1).coerceIn(0, QuranData.surahs.lastIndex)]
             val nums = (fromAyah..sInfo.ayahs).map { "الآية $it" }.toTypedArray()
@@ -584,28 +711,27 @@ object QuranMemorizationView {
                 .show()
         }
 
-        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {}
-            override fun onViewDetachedFromWindow(v: View) {
-                if (isRecording) stopRecording()
-                if (isPlaying) stopPlayback()
-            }
-        })
+        dlg.setOnDismissListener {
+            uiHandler.removeCallbacks(autoHideRunnable)
+            if (isRecording) stopRecording()
+            if (isPlaying) stopPlayback()
+        }
 
-        loadPagesAsync(context) { loaded, errMsg ->
+        dlg.setContentView(root)
+        dlg.show()
+        resetAutoHideTimer()
+
+        loadPagesAsync(context) { loaded, err ->
             if (loaded.isNotEmpty()) {
                 pagesMap = loaded
-                renderMushafPage()
+                renderPage()
             } else {
-                pageContentCol.removeAllViews()
-                pageContentCol.addView(TextView(context).apply {
-                    text = "⚠️ تعذر فتح صفحات المصحف: ${errMsg ?: "غير متاح"}"
-                    textSize = 14f; setTextColor(Color.parseColor("#DC2626")); gravity = Gravity.CENTER
-                    setPadding(dp(12), dp(28), dp(12), dp(28))
+                contentCol.removeAllViews()
+                contentCol.addView(TextView(context).apply {
+                    text = "⚠️ تعذر فتح المصحف: ${err ?: "غير متاح"}"
+                    textSize = 14f; setTextColor(Color.parseColor("#DC2626")); gravity = Gravity.CENTER; setPadding(dp(12), dp(30), dp(12), dp(30))
                 })
             }
         }
-
-        return root
     }
 }

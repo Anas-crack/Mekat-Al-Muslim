@@ -857,6 +857,11 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("last_calendar_seen_date", "") ?: ""
         set(v) = prefs.edit().putString("last_calendar_seen_date", v).apply()
 
+    // Exact voice passphrase for parent login gate (normalized exact match)
+    var parentVoicePassphrase: String
+        get() = prefs.getString("parent_voice_passphrase", "") ?: ""
+        set(v) = prefs.edit().putString("parent_voice_passphrase", v.trim()).apply()
+
     fun isExamModeScheduledUpcoming(): Boolean {
         if (!examFeatureEnabled || !examSetupDone || !examModeActive) return false
         return examStartMs > 0L && System.currentTimeMillis() < examStartMs

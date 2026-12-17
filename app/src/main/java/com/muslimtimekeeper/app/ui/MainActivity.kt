@@ -1601,6 +1601,7 @@ class MainActivity : AppCompatActivity() {
             store = store,
             titleText = s("auth_title"),
             subtitleText = s("auth_msg"),
+            onVoiceRequest = { cb -> launchVoiceInput(cb) },
             onCancel = onCancel,
             onUnlocked = {
                 parentUnlocked = true
