@@ -327,6 +327,15 @@ object ExamModeDialog {
         store: PrefsStore,
         onLaunchVoice: ((String) -> Unit) -> Unit
     ) {
+        if (store.userAge > 20) {
+            store.examModeActive = false
+            Toast.makeText(
+                context,
+                Strings.tr(store.appLanguage, "📚 وضع الامتحان مخصص للطلاب بعمر 20 سنة فأقل فقط.", "📚 Exam Mode is only available for students aged 20 or under."),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         val ar = store.isArabic
         val uiHandler = Handler(Looper.getMainLooper())
         val dlg = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
@@ -579,7 +588,18 @@ object ExamModeDialog {
                 setOnClickListener {
                     val selectedGrade = gradeOptions[gradeSpinner.selectedItemPosition.coerceIn(0, gradeOptions.size - 1)]
                     val ageVal = ageIn.text.toString().trim().toIntOrNull()
-                    if (ageVal != null && ageVal in 5..99) store.userAge = ageVal
+                    if (ageVal != null && ageVal > 20) {
+                        store.userAge = ageVal
+                        store.examModeActive = false
+                        Toast.makeText(
+                            context,
+                            Strings.tr(store.appLanguage, "📚 وضع الامتحان لا يتفعّل لمن عمره أكبر من 20 سنة.", "📚 Exam Mode cannot be activated for users over 20 years old."),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        dlg.dismiss()
+                        return@setOnClickListener
+                    }
+                    if (ageVal != null && ageVal in 5..20) store.userAge = ageVal
                     val entries = dayInputs.map { (ms, pair, et) -> ExamDayEntry(ms, pair.first, pair.second, et.text.toString().trim()) }
                     val endCal = (startCal.clone() as Calendar).apply {
                         add(Calendar.DAY_OF_YEAR, (daysCount - 1).coerceAtLeast(0))

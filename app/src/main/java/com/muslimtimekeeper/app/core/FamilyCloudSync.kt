@@ -44,6 +44,7 @@ data class RemoteChildReport(
 
 object FamilyCloudSync {
     const val RTDB_BASE = "https://muslim-keep-time-default-rtdb.firebaseio.com"
+    const val GITHUB_CONFIG_FALLBACK = "https://raw.githubusercontent.com/Anas-crack/Mekat-Al-Muslim/main/app_config.json"
     private val CODE_REGEX = Regex("^[0-9]{6}$")
     private val ID_REGEX = Regex("^[a-zA-Z0-9_-]{3,64}$")
 
@@ -127,7 +128,12 @@ object FamilyCloudSync {
     )
 
     fun fetchGlobalDevConfig(): GlobalDevConfig? {
-        val raw = httpJson("$RTDB_BASE/app_config.json", "GET") ?: return null
+        val fbRaw = httpJson("$RTDB_BASE/app_config.json", "GET")?.trim()
+        val raw = if (!fbRaw.isNullOrEmpty() && fbRaw != "null") {
+            fbRaw
+        } else {
+            httpJson(GITHUB_CONFIG_FALLBACK, "GET")?.trim()
+        } ?: return null
         val t = raw.trim()
         if (t.isEmpty() || t == "null") return null
         return try {
@@ -155,6 +161,22 @@ object FamilyCloudSync {
 
     fun publishExamFeatureEnabled(enabled: Boolean): Boolean {
         return httpJson("$RTDB_BASE/app_config/exam_feature_enabled.json", "PUT", if (enabled) "true" else "false") != null
+    }
+
+    fun publishAllGlobalDevConfig(
+        season: String,
+        khatmahEnabled: Boolean,
+        ramadanGmEnabled: Boolean,
+        examFeatureEnabled: Boolean
+    ): Boolean {
+        val obj = JSONObject().apply {
+            put("global_season", season.trim().uppercase(Locale.US))
+            put("khatmah_enabled", khatmahEnabled)
+            put("ramadan_gm_enabled", ramadanGmEnabled)
+            put("exam_feature_enabled", examFeatureEnabled)
+            put("updatedAt", System.currentTimeMillis())
+        }
+        return httpJson("$RTDB_BASE/app_config.json", "PUT", obj.toString()) != null
     }
 
     /**

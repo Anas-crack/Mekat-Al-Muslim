@@ -2250,7 +2250,7 @@ class MainActivity : AppCompatActivity() {
             isDarkMode = store.isDarkMode,
             rootItems = rootItems,
             onLeafSelected = { item -> handleRadialAction(item.id) },
-            onCenterExamClick = if (store.examFeatureEnabled) {
+            onCenterExamClick = if (store.isEligibleForExamMode()) {
                 {
                     ExamModeDialog.show(this, store) { onVoiceReady ->
                         launchVoiceInput(onVoiceReady)
@@ -7218,7 +7218,7 @@ class MainActivity : AppCompatActivity() {
                         val baseMsg = if (newVal) "✅ تم تفعيل نظام الختمات" else "🔒 تم إيقاف نظام الختمات"
                         Toast.makeText(
                             this@MainActivity,
-                            if (ok) "$baseMsg وتعميمه سحابياً على جميع الهواتف!" else "$baseMsg محلياً (تحقق من اتصال الإنترنت)",
+                            if (ok) "$baseMsg وتعميمه سحابياً على جميع الهواتف!" else "$baseMsg محلياً فقط — السحابة رفضت التحديث (${com.muslimtimekeeper.app.core.FamilyCloudSync.lastSyncError ?: "تحقق من قواعد Firebase"})",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -7415,7 +7415,25 @@ class MainActivity : AppCompatActivity() {
                         val baseMsg = if (newVal) "✅ تم إظهار وضع الامتحان للمستخدمين" else "🔒 تم إخفاء وضع الامتحان عن المستخدمين"
                         Toast.makeText(
                             this@MainActivity,
-                            if (ok) "$baseMsg وتعميمه سحابياً على جميع الهواتف!" else "$baseMsg محلياً (تحقق من اتصال الإنترنت)",
+                            if (ok) "$baseMsg وتعميمه سحابياً على جميع الهواتف!" else "$baseMsg محلياً فقط — السحابة رفضت التحديث (${com.muslimtimekeeper.app.core.FamilyCloudSync.lastSyncError ?: "تحقق من قواعد Firebase"})",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }.start()
+            })
+            devCard.addView(makeBtn("☁️ رفع ومزامنة كل إعدادات المطور للسحابة الآن", "#0284C7", "#0EA5E9") {
+                Thread {
+                    val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishAllGlobalDevConfig(
+                        season = store.seasonThemeOverride,
+                        khatmahEnabled = store.khatmahSystemEnabled,
+                        ramadanGmEnabled = store.ramadanGmEnabled,
+                        examFeatureEnabled = store.examFeatureEnabled
+                    )
+                    val err = com.muslimtimekeeper.app.core.FamilyCloudSync.lastSyncError
+                    uiHandler.post {
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (ok) "✅ تم رفع كل الإعدادات للسحابة بنجاح وستُطبّق على كل الهواتف!" else "⚠️ تعذر الرفع للسحابة ($err) — افتح قواعد Firebase لـ app_config",
                             Toast.LENGTH_LONG
                         ).show()
                     }

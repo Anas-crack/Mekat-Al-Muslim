@@ -524,7 +524,12 @@ class PrefsStore(context: Context) {
 
     var userAge: Int
         get() = prefs.getInt("user_age", 0)
-        set(v) = prefs.edit().putInt("user_age", v).apply()
+        set(v) {
+            prefs.edit().putInt("user_age", v).apply()
+            if (v > 20 && examModeActive) {
+                examModeActive = false
+            }
+        }
 
     var userRole: String
         get() = prefs.getString("user_role", "") ?: ""
@@ -864,13 +869,19 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("parent_voice_passphrase", "") ?: ""
         set(v) = prefs.edit().putString("parent_voice_passphrase", v.trim()).apply()
 
+    fun isEligibleForExamMode(): Boolean {
+        if (!examFeatureEnabled) return false
+        if (userAge > 20) return false
+        return true
+    }
+
     fun isExamModeScheduledUpcoming(): Boolean {
-        if (!examFeatureEnabled || !examSetupDone || !examModeActive) return false
+        if (!isEligibleForExamMode() || !examSetupDone || !examModeActive) return false
         return examStartMs > 0L && System.currentTimeMillis() < examStartMs
     }
 
     fun isExamModeCurrentlyActive(): Boolean {
-        if (!examFeatureEnabled || !examSetupDone || !examModeActive) return false
+        if (!isEligibleForExamMode() || !examSetupDone || !examModeActive) return false
         if (examStartMs <= 0L || examEndMs <= 0L) return false // Never lock until student actually sets exam dates!
         val now = System.currentTimeMillis()
         if (now < examStartMs) {

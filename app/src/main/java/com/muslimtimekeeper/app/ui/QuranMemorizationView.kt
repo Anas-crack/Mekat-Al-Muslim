@@ -152,6 +152,32 @@ object QuranMemorizationView {
         }
     }
 
+    /**
+     * Draws a 100% opaque sage-green block over a single masked word without drawing any letter pixels,
+     * preserving exact word width and natural line wrapping while keeping AyahMedallionSpan 100% visible!
+     */
+    private class MaskedWordSpan(maskColor: Int) : ReplacementSpan() {
+        private val fillPaint = Paint().apply {
+            color = maskColor
+            style = Paint.Style.FILL
+        }
+
+        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+            if (text == null || end <= start) return 0
+            return paint.measureText(text, start, end).toInt().coerceAtLeast(1)
+        }
+
+        override fun draw(
+            canvas: Canvas, text: CharSequence?, start: Int, end: Int,
+            x: Float, top: Int, y: Int, bottom: Int, paint: Paint
+        ) {
+            if (text == null || end <= start) return
+            val w = paint.measureText(text, start, end)
+            // Slight 1px horizontal overlap prevents hairline seams between consecutive words
+            canvas.drawRect(x - 1f, top.toFloat(), x + w + 1f, bottom.toFloat(), fillPaint)
+        }
+    }
+
     /** Inline launcher card inside the Quran tab that opens the Full-Screen Memorization Mushaf. */
     fun build(activity: Activity, store: PrefsStore): View {
         val context: Context = activity
@@ -477,13 +503,22 @@ object QuranMemorizationView {
                 val ssb = SpannableStringBuilder()
                 for (ay in group) {
                     val isMasked = shouldMask && (ay.surah == selectedSurah) && (ay.ayah in fromAyah..toAyah)
-                    val sTxt = ssb.length
-                    ssb.append(ay.text).append(" ")
-                    val eTxt = ssb.length
                     if (isMasked) {
-                        // Solid opaque sage-green #CFE0CC completely hides verse words (zero bleed-through!)
-                        ssb.setSpan(BackgroundColorSpan(MASK_SAGE), sTxt, eTxt, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        ssb.setSpan(ForegroundColorSpan(MASK_SAGE), sTxt, eTxt, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        val words = ay.text.trim().split(Regex("\s+"))
+                        for (wIdx in words.indices) {
+                            val w = words[wIdx]
+                            if (w.isEmpty()) continue
+                            val ws = ssb.length
+                            ssb.append(w)
+                            val we = ssb.length
+                            ssb.setSpan(MaskedWordSpan(MASK_SAGE), ws, we, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            val spS = ssb.length
+                            ssb.append(" ")
+                            val spE = ssb.length
+                            ssb.setSpan(BackgroundColorSpan(MASK_SAGE), spS, spE, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                    } else {
+                        ssb.append(ay.text).append(" ")
                     }
                     // Circular Ayah medallion rendered by custom ReplacementSpan — ALWAYS 100% VISIBLE!
                     val sNum = ssb.length
@@ -509,9 +544,23 @@ object QuranMemorizationView {
             }
         }
 
+        fun syncSurahToCurrentPageIfNeeded(forceResetRange: Boolean = false) {
+            val entries = pagesMap[currentPage] ?: return
+            if (entries.isEmpty()) return
+            val hasSelected = entries.any { it.surah == selectedSurah }
+            if (!hasSelected || forceResetRange) {
+                val firstSurah = entries.first().surah
+                val surahEntries = entries.filter { it.surah == firstSurah }
+                selectedSurah = firstSurah
+                fromAyah = surahEntries.first().ayah
+                toAyah = surahEntries.last().ayah
+            }
+        }
+
         fun goToPage(page: Int) {
             currentPage = page.coerceIn(1, 604)
             store.lastMushafPage = currentPage
+            syncSurahToCurrentPageIfNeeded(forceResetRange = false)
             pageScroll.scrollTo(0, 0)
             renderPage()
             resetAutoHideTimer()
@@ -630,6 +679,7 @@ object QuranMemorizationView {
                 mr.prepare()
                 mr.start()
                 recorder = mr
+                syncSurahToCurrentPageIfNeeded(forceResetRange = false)
                 isRecording = true
                 recStartMs = System.currentTimeMillis()
                 uiHandler.removeCallbacks(autoHideRunnable)
@@ -649,6 +699,7 @@ object QuranMemorizationView {
         recBtn.setOnClickListener { if (isRecording) stopRecording() else startRecording() }
         hideBtn.setOnClickListener {
             if (isRecording) return@setOnClickListener
+            syncSurahToCurrentPageIfNeeded(forceResetRange = false)
             maskSelected = !maskSelected
             renderPage()
             resetAutoHideTimer()
@@ -725,6 +776,7 @@ object QuranMemorizationView {
         loadPagesAsync(context) { loaded, err ->
             if (loaded.isNotEmpty()) {
                 pagesMap = loaded
+                syncSurahToCurrentPageIfNeeded(forceResetRange = false)
                 renderPage()
             } else {
                 contentCol.removeAllViews()
