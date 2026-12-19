@@ -20,7 +20,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import android.graphics.Bitmap
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -75,6 +78,9 @@ fun IslamicArchHeader(
     gregorianDate: String,
     locationLabel: String,
     onLocationClick: () -> Unit,
+    userAvatarBitmap: Bitmap? = null,
+    userInitial: String = "أ",
+    onAvatarClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val extra = LocalMiqatColors.current
@@ -159,6 +165,32 @@ fun IslamicArchHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // User Profile Photo Avatar (circular with Gold border)
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .border(1.8.dp, goldColor, CircleShape)
+                        .clickable { onAvatarClick() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (userAvatarBitmap != null) {
+                        Image(
+                            bitmap = userAvatarBitmap.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            text = userInitial,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = goldLight
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = greeting,

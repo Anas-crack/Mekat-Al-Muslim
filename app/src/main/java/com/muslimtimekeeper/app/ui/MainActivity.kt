@@ -718,14 +718,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isDeviceOnline(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return true
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     private fun launchVoiceInput(onResult: (String) -> Unit) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 4102)
+            Toast.makeText(
+                this,
+                if (store.isArabic) "🎤 يرجى السماح بإذن الميكروفون ثم اضغط مرة أخرى" else "🎤 Please grant Microphone permission then tap again",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         pendingVoiceCallback = onResult
         try {
+            val online = isDeviceOnline()
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (store.isArabic) "ar-EG" else "en-US")
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, if (store.isArabic) "🎤 تحدّث الآن (يدعم العمل بدون إنترنت إن كانت حزمة الصوت محمّلة)..." else "🎤 Speak now (supports offline recognition)...")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                if (!online) {
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                }
+                putExtra(RecognizerIntent.EXTRA_PROMPT, if (store.isArabic) "🎤 تحدّث الآن..." else "🎤 Speak now...")
             }
             voiceRecognizerLauncher.launch(intent)
         } catch (_: Exception) {
@@ -2979,7 +3003,7 @@ class MainActivity : AppCompatActivity() {
         liquidNavBar?.visibility = View.VISIBLE
         composeBottomNavView?.visibility = View.VISIBLE
         radialHubView?.collapseMenu()
-        radialHubView?.visibility = View.VISIBLE
+        radialHubView?.visibility = if (index == 6) View.GONE else View.VISIBLE
         liquidNavBar?.selectTab(index, animate = true)
         val pageView = when (index) {
             0 -> buildComposeHomeTab()
@@ -3105,6 +3129,8 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     HomeComposeScreen(
                         store = store,
+                        userAvatarBitmap = loadUserAvatarBitmap(),
+                        onAvatarClick = { promptUserName() },
                         onOpenQuran = { quranSubTab = 0; renderTab(1) },
                         onOpenAdhkar = { adhkarMenuOpen = true; renderTab(2) },
                         onOpenTasbeeh = { adhkarCategory = 9; adhkarMenuOpen = false; renderTab(2) },

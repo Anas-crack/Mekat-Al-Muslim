@@ -3,6 +3,7 @@ package com.muslimtimekeeper.app.ui.compose.screens
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -54,6 +55,8 @@ data class HomeQuickAction(
 @Composable
 fun HomeComposeScreen(
     store: PrefsStore,
+    userAvatarBitmap: Bitmap? = null,
+    onAvatarClick: () -> Unit = {},
     onOpenQuran: () -> Unit,
     onOpenAdhkar: () -> Unit,
     onOpenTasbeeh: () -> Unit,
@@ -170,7 +173,10 @@ fun HomeComposeScreen(
             hijriDate = hijriDate,
             gregorianDate = gregorianDate,
             locationLabel = store.cityName.ifBlank { if (isAr) "القاهرة" else "Cairo" },
-            onLocationClick = onOpenPrayerTab
+            onLocationClick = onOpenPrayerTab,
+            userAvatarBitmap = userAvatarBitmap,
+            userInitial = store.userName.trim().firstOrNull()?.toString() ?: "أ",
+            onAvatarClick = onAvatarClick
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -269,13 +275,37 @@ fun HomeComposeScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(3.dp))
+                        val remainingToNext = (nextThreshold - pts).coerceAtLeast(0)
                         Text(
                             text = if (isAr) "⭐ نقاط الطاعة: $pts   •   📿 التسبيحات: ${store.totalTasbeehCount}"
                             else "⭐ Points: $pts   •   📿 Tasbeeh: ${store.totalTasbeehCount}",
                             style = MaterialTheme.typography.bodySmall,
                             color = extra.subtleText
                         )
-                        Spacer(modifier = Modifier.height(7.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (remainingToNext > 0) {
+                                    if (isAr) "🎯 فاضل لك $remainingToNext نقطة على الدرع القادم"
+                                    else "🎯 $remainingToNext pts left for next shield"
+                                } else {
+                                    if (isAr) "🏆 وصلت لأعلى درع في التطبيق!"
+                                    else "🏆 Max shield achieved!"
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = extra.gold
+                            )
+                            Text(
+                                text = "$pts/$nextThreshold",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extra.subtleText
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(5.dp))
                         // Golden progress bar toward next rank
                         Box(
                             modifier = Modifier
