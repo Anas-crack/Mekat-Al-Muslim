@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.muslimtimekeeper.app.ui.compose.theme.MiqatTheme
 import com.muslimtimekeeper.app.ui.compose.components.MiqatBottomNavBar
 import com.muslimtimekeeper.app.ui.compose.screens.HomeComposeScreen
+import com.muslimtimekeeper.app.ui.compose.screens.AdhkarComposeScreen
 import com.muslimtimekeeper.app.core.MuslimAiEngine
 import com.muslimtimekeeper.app.core.AppRule
 import com.muslimtimekeeper.app.core.PrayerCalculator
@@ -2983,7 +2984,7 @@ class MainActivity : AppCompatActivity() {
         val pageView = when (index) {
             0 -> buildComposeHomeTab()
             1 -> buildQuranTab()
-            2 -> buildTasbeehTab()
+            2 -> if (adhkarMenuOpen || adhkarCategory in 0..6) buildComposeAdhkarTab() else buildTasbeehTab()
             3 -> buildScheduleTab()
             4 -> buildPrayerTab()
             5 -> buildManageTab()
@@ -3114,6 +3115,42 @@ class MainActivity : AppCompatActivity() {
                         onOpenBadges = { adhkarCategory = 13; adhkarMenuOpen = false; renderTab(2) },
                         onOpenManage = { manageSubTab = 0; renderTab(5) },
                         onOpenDemoTour = { showAppDemoDialog(afterDemoContinueSetup = false) }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildComposeAdhkarTab(): View {
+        val initTab = when (adhkarCategory) {
+            1 -> 0
+            2 -> 1
+            0 -> 2
+            3 -> 3
+            4 -> 4
+            5 -> 5
+            6 -> 6
+            else -> 0
+        }
+        return ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            setContent {
+                MiqatTheme(
+                    darkTheme = store.isDarkMode,
+                    isRtl = Strings.isRtl(store.appLanguage)
+                ) {
+                    AdhkarComposeScreen(
+                        store = store,
+                        initialTabId = initTab,
+                        onOpenSpecialSection = { specialCat ->
+                            adhkarCategory = specialCat
+                            adhkarMenuOpen = false
+                            renderTab(2)
+                        }
                     )
                 }
             }

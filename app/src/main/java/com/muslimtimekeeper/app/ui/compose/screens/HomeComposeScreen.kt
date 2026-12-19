@@ -1,7 +1,12 @@
 package com.muslimtimekeeper.app.ui.compose.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,8 +20,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +65,7 @@ fun HomeComposeScreen(
     onOpenManage: () -> Unit,
     onOpenDemoTour: () -> Unit
 ) {
+    val context = LocalContext.current
     val isAr = store.isArabic
     val extra = LocalMiqatColors.current
 
@@ -84,17 +94,31 @@ fun HomeComposeScreen(
     }
     val remainingMs = (progressInfo.nextMillis - nowMs).coerceAtLeast(0L)
     val totalWindowMs = (progressInfo.nextMillis - progressInfo.prevMillis).coerceAtLeast(1L)
-    val elapsedFrac = ((nowMs - progressInfo.prevMillis).toFloat() / totalWindowMs.toFloat()).coerceIn(0.03f, 1f)
+    val elapsedFrac = ((nowMs - progressInfo.prevMillis).toFloat() / totalWindowMs.toFloat()).coerceIn(0.04f, 1f)
     val countdownHms = PrayerCalculator.formatCountdownHms(remainingMs)
     val nextExactTime = PrayerCalculator.formatExactTime(progressInfo.nextMillis, isAr)
 
-    // Current rank & obedience stats
+    // Current rank shield, level, badge & progress bar
     val pts = store.obediencePoints
     val level = RanksManager.getCurrentLevel(pts)
+    val levelDef = RanksManager.getCurrentLevelDef(pts)
     val badge = RanksManager.getActiveBadge(pts)
     val badgeTitle = if (isAr) badge.titleAr else badge.titleEn
+    val levelName = if (isAr) levelDef.nameAr else levelDef.nameEn
+    val nextThreshold = RanksManager.getNextTotalThreshold(pts).coerceAtLeast(1)
+    val levelStart = RanksManager.getLevelStartPoints(level)
+    val levelSpan = (nextThreshold - levelStart).coerceAtLeast(1)
+    val rankProgressTarget = ((pts - levelStart).toFloat() / levelSpan.toFloat()).coerceIn(0.05f, 1f)
+    val animatedRankProgress by animateFloatAsState(
+        targetValue = rankProgressTarget,
+        animationSpec = tween(700, easing = FastOutSlowInEasing),
+        label = "rankProgress"
+    )
+    val shieldResId = remember(badge.drawableName) {
+        RanksManager.getDrawableResId(context, badge.drawableName)
+    }
 
-    // Daily Ayah / Hadith rotating cleanly by day of year
+    // Daily Ayah / Hadith
     val dayIdx = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
     val dailyWisdomsAr = listOf(
         "﴿إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا﴾" to "سورة النساء — آية 103",
@@ -117,10 +141,10 @@ fun HomeComposeScreen(
     val quickActions = listOf(
         HomeQuickAction(if (isAr) "المصحف" else "Quran", Icons.Rounded.MenuBook, Color(0xFF0C5944), onOpenQuran),
         HomeQuickAction(if (isAr) "الأذكار" else "Adhkar", Icons.Rounded.AutoAwesome, Color(0xFFB45309), onOpenAdhkar),
-        HomeQuickAction(if (isAr) "السبحة" else "Tasbeeh", Icons.Rounded.Adjust, Color(0xFF0284C7), onOpenTasbeeh),
+        HomeQuickAction(if (isAr) "السبحة" else "Tasbeeh", Icons.Rounded.Adjust, Color(0xFFD4AF37), onOpenTasbeeh),
         HomeQuickAction(if (isAr) "القبلة" else "Qibla", Icons.Rounded.Explore, Color(0xFF0F766E), onOpenQibla),
-        HomeQuickAction(if (isAr) "مسلم AI" else "Muslim AI", Icons.Rounded.Psychology, Color(0xFF6D28D9), onOpenMuslimAi),
-        HomeQuickAction(if (isAr) "الجدول" else "Schedule", Icons.Rounded.CalendarMonth, Color(0xFFBE123C), onOpenSchedule),
+        HomeQuickAction(if (isAr) "مسلم AI" else "Muslim AI", Icons.Rounded.Psychology, Color(0xFF0C5944), onOpenMuslimAi),
+        HomeQuickAction(if (isAr) "الجدول" else "Schedule", Icons.Rounded.CalendarMonth, Color(0xFFB45309), onOpenSchedule),
         HomeQuickAction(if (isAr) "الأوسمة" else "Badges", Icons.Rounded.EmojiEvents, Color(0xFFD4AF37), onOpenBadges),
         HomeQuickAction(if (isAr) "الرقابة" else "Control", Icons.Rounded.Shield, Color(0xFF047857), onOpenManage)
     )
@@ -152,7 +176,133 @@ fun HomeComposeScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            // 2. Prominent Next Prayer Card with Circular Golden Countdown
+            // 2. TOP HERO CARD 1: Real Rank Shield Image + Level + Obedience Points + Golden Progress
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenBadges() },
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.3.dp, extra.gold.copy(alpha = 0.65f)),
+                shadowElevation = 4.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Glowing Golden Halo + Actual Rank Shield Drawable Image!
+                    Box(
+                        modifier = Modifier
+                            .size(76.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        extra.gold.copy(alpha = 0.32f),
+                                        extra.goldLight.copy(alpha = 0.14f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                            .border(1.8.dp, extra.gold, CircleShape)
+                            .padding(6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (shieldResId != 0) {
+                            Image(
+                                painter = painterResource(id = shieldResId),
+                                contentDescription = badgeTitle,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.MilitaryTech,
+                                contentDescription = badgeTitle,
+                                tint = extra.gold,
+                                modifier = Modifier.size(44.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = extra.gold.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, extra.gold.copy(alpha = 0.55f))
+                            ) {
+                                Text(
+                                    text = if (isAr) "المستوى $level / 10" else "Level $level / 10",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.gold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = extra.pillIndicator,
+                                modifier = Modifier.clickable { onOpenDemoTour() }
+                            ) {
+                                Text(
+                                    text = if (isAr) "🎓 الديمو" else "🎓 Tour",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "$badgeTitle • $levelName",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = if (isAr) "⭐ نقاط الطاعة: $pts   •   📿 التسبيحات: ${store.totalTasbeehCount}"
+                            else "⭐ Points: $pts   •   📿 Tasbeeh: ${store.totalTasbeehCount}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.subtleText
+                        )
+                        Spacer(modifier = Modifier.height(7.dp))
+                        // Golden progress bar toward next rank
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(extra.gold.copy(alpha = 0.18f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(animatedRankProgress)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(Color(0xFFB8860B), extra.gold, extra.goldLight)
+                                        )
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 3. TOP HERO CARD 2: Next Prayer Card with Golden Liquid-Droplet Circular Countdown
             CircularPrayerCountdownCard(
                 nextPrayerLabel = if (isAr) "الصلاة القادمة" else "Next Prayer",
                 nextPrayerName = progressInfo.nextName,
@@ -164,7 +314,7 @@ fun HomeComposeScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 3. Five Daily Prayers Row (Active/Next prayer highlighted with Gold border!)
+            // 4. Five Daily Prayers Row (Active/Next prayer highlighted with Gold border!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -233,7 +383,7 @@ fun HomeComposeScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 4. Quick Actions Grid (2 rows x 4 rounded soft cards)
+            // 5. Quick Actions Grid (2 rows x 4 rounded soft cards)
             Text(
                 text = if (isAr) "الوصول السريع" else "Quick Actions",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -264,7 +414,7 @@ fun HomeComposeScreen(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(action.tint.copy(alpha = 0.13f)),
+                                        .background(action.tint.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -287,64 +437,6 @@ fun HomeComposeScreen(
                     }
                 }
                 if (rowIdx == 0) Spacer(modifier = Modifier.height(10.dp))
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // 5. Compact Rank & Obedience Status Card (connected to live RanksManager & PrefsStore)
-            MiqatSurfaceCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenBadges() },
-                cornerRadius = 22.dp,
-                borderColor = extra.gold.copy(alpha = 0.45f)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(extra.gold.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MilitaryTech,
-                            contentDescription = null,
-                            tint = extra.gold,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isAr) "المستوى $level • $badgeTitle" else "Level $level • $badgeTitle",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = if (isAr) "نقاط الطاعة: $pts  •  التسبيحات: ${store.totalTasbeehCount}" else "Obedience: $pts pts  •  Tasbeeh: ${store.totalTasbeehCount}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extra.subtleText
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = extra.pillIndicator,
-                        modifier = Modifier.clickable { onOpenDemoTour() }
-                    ) {
-                        Text(
-                            text = if (isAr) "🎓 الديمو" else "🎓 Tour",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))

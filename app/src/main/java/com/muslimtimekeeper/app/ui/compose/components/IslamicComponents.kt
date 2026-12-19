@@ -1,9 +1,7 @@
 package com.muslimtimekeeper.app.ui.compose.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -15,8 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,7 +26,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muslimtimekeeper.app.R
 import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -87,27 +87,25 @@ fun IslamicArchHeader(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(172.dp)
+            .height(166.dp)
             .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
 
-            // Vertical emerald gradient backdrop
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(darkGreen, midGreen, Color(0xFF0E6A51))
                 )
             )
 
-            // Subtle geometric 8-point Islamic star accents in top corners
             fun drawIslamicStar(cx: Float, cy: Float, radius: Float, alpha: Float) {
                 val starPath = Path()
                 val points = 16
                 for (i in 0 until points) {
                     val r = if (i % 2 == 0) radius else radius * 0.56f
-                    val angle = (i * 22.5) * Math.PI / 180.0
+                    val angle = (i * 22.5) * PI / 180.0
                     val x = cx + (r * cos(angle)).toFloat()
                     val y = cy + (r * sin(angle)).toFloat()
                     if (i == 0) starPath.moveTo(x, y) else starPath.lineTo(x, y)
@@ -121,7 +119,6 @@ fun IslamicArchHeader(
             drawIslamicStar(w * 0.88f, h * 0.24f, 52f, 0.13f)
             drawIslamicStar(w * 0.50f, h * 0.12f, 28f, 0.09f)
 
-            // Delicate pointed Mosque Arch frame line inside header
             val archPath = Path().apply {
                 moveTo(w * 0.05f, h)
                 lineTo(w * 0.05f, h * 0.50f)
@@ -135,7 +132,6 @@ fun IslamicArchHeader(
                 style = Stroke(width = 2.2f)
             )
 
-            // Bottom subtle golden trim arc
             val bottomTrim = Path().apply {
                 moveTo(0f, h - 3f)
                 quadraticBezierTo(w * 0.5f, h - 18f, w, h - 3f)
@@ -145,7 +141,6 @@ fun IslamicArchHeader(
                 color = goldColor.copy(alpha = 0.55f),
                 style = Stroke(width = 2.5f)
             )
-            // Soft bottom highlight blend
             drawRect(
                 color = bgBelow.copy(alpha = 0.04f),
                 topLeft = Offset(0f, h - 4f),
@@ -156,7 +151,7 @@ fun IslamicArchHeader(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -182,7 +177,6 @@ fun IslamicArchHeader(
                     )
                 }
 
-                // Location Pill
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = Color.White.copy(alpha = 0.14f),
@@ -224,8 +218,8 @@ fun IslamicArchHeader(
                 )
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = goldColor.copy(alpha = 0.20f),
-                    border = BorderStroke(1.dp, goldColor.copy(alpha = 0.55f))
+                    color = goldColor.copy(alpha = 0.22f),
+                    border = BorderStroke(1.dp, goldColor.copy(alpha = 0.58f))
                 ) {
                     Text(
                         text = "✦ ميقات المسلم",
@@ -240,7 +234,8 @@ fun IslamicArchHeader(
 }
 
 /**
- * Prominent Next-Prayer Card with animated Golden Circular Progress Countdown drawn via Canvas.
+ * Prominent Next-Prayer Card with Golden Liquid-Droplet Ripple Countdown Ring drawn via Canvas.
+ * Pure Gold (#D4AF37 / #F3E5AB) animated droplet waves & shimmering leading bead — ZERO blue!
  */
 @Composable
 fun CircularPrayerCountdownCard(
@@ -254,9 +249,39 @@ fun CircularPrayerCountdownCard(
 ) {
     val extra = LocalMiqatColors.current
     val animatedProgress by animateFloatAsState(
-        targetValue = progressFraction.coerceIn(0.03f, 1f),
+        targetValue = progressFraction.coerceIn(0.04f, 1f),
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "prayerProgress"
+    )
+
+    // Golden droplet ripple & gentle liquid wave animation
+    val infinite = rememberInfiniteTransition(label = "goldDroplet")
+    val ripple1 by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ripple1"
+    )
+    val ripple2 by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, delayMillis = 1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ripple2"
+    )
+    val wavePhase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wavePhase"
     )
 
     Surface(
@@ -264,7 +289,7 @@ fun CircularPrayerCountdownCard(
             .fillMaxWidth()
             .clickable { onCardClick() },
         shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.2.dp, extra.gold.copy(alpha = 0.55f)),
+        border = BorderStroke(1.3.dp, extra.gold.copy(alpha = 0.65f)),
         shadowElevation = 6.dp
     ) {
         Box(
@@ -297,8 +322,8 @@ fun CircularPrayerCountdownCard(
                     Spacer(modifier = Modifier.height(6.dp))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, extra.gold.copy(alpha = 0.4f))
+                        color = extra.gold.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, extra.gold.copy(alpha = 0.55f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -320,47 +345,104 @@ fun CircularPrayerCountdownCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
-                // Circular Progress Countdown Ring
+                // Golden Droplet Animated Countdown Ring
                 Box(
-                    modifier = Modifier.size(106.dp),
+                    modifier = Modifier.size(116.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokeW = 8.dp.toPx()
-                        val pad = strokeW / 2f
-                        val arcSize = Size(size.width - strokeW, size.height - strokeW)
-                        val topLeft = Offset(pad, pad)
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val outerMaxR = size.minDimension / 2f
+                        val ringR = outerMaxR - 10.dp.toPx()
+                        val strokeW = 7.dp.toPx()
 
-                        // Track circle
+                        // 1. Expanding golden droplet ripple waves
+                        val r1 = ringR * (0.78f + 0.28f * ripple1)
+                        drawCircle(
+                            color = extra.gold.copy(alpha = (1f - ripple1) * 0.35f),
+                            radius = r1,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                        val r2 = ringR * (0.78f + 0.28f * ripple2)
+                        drawCircle(
+                            color = extra.goldLight.copy(alpha = (1f - ripple2) * 0.28f),
+                            radius = r2,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+
+                        // 2. Subtle golden liquid inner glow wave
+                        val innerR = ringR - strokeW * 0.75f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    extra.gold.copy(alpha = 0.22f),
+                                    extra.gold.copy(alpha = 0.06f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(cx + cos(wavePhase) * 4f, cy + sin(wavePhase) * 4f),
+                                radius = innerR
+                            ),
+                            radius = innerR,
+                            center = Offset(cx, cy)
+                        )
+
+                        // 3. Base gold track
+                        val arcTopLeft = Offset(cx - ringR, cy - ringR)
+                        val arcSize = Size(ringR * 2f, ringR * 2f)
                         drawArc(
-                            color = Color.White.copy(alpha = 0.16f),
+                            color = extra.goldLight.copy(alpha = 0.18f),
                             startAngle = 0f,
                             sweepAngle = 360f,
                             useCenter = false,
-                            topLeft = topLeft,
+                            topLeft = arcTopLeft,
                             size = arcSize,
                             style = Stroke(width = strokeW, cap = StrokeCap.Round)
                         )
-                        // Golden progress arc
+
+                        // 4. Active golden progress sweep
+                        val sweep = 360f * animatedProgress
                         drawArc(
                             brush = Brush.sweepGradient(
-                                colors = listOf(extra.gold, extra.goldLight, extra.gold)
+                                colors = listOf(
+                                    Color(0xFFB8860B),
+                                    extra.gold,
+                                    extra.goldLight,
+                                    extra.gold
+                                )
                             ),
                             startAngle = -90f,
-                            sweepAngle = 360f * animatedProgress,
+                            sweepAngle = sweep,
                             useCenter = false,
-                            topLeft = topLeft,
+                            topLeft = arcTopLeft,
                             size = arcSize,
                             style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+
+                        // 5. Shimmering golden droplet bead at tip of progress arc
+                        val tipAngleRad = (-90.0 + sweep) * PI / 180.0
+                        val tipX = cx + (ringR * cos(tipAngleRad)).toFloat()
+                        val tipY = cy + (ringR * sin(tipAngleRad)).toFloat()
+                        drawCircle(
+                            color = extra.goldLight.copy(alpha = 0.45f),
+                            radius = 6.5.dp.toPx(),
+                            center = Offset(tipX, tipY)
+                        )
+                        drawCircle(
+                            color = extra.goldLight,
+                            radius = 3.8.dp.toPx(),
+                            center = Offset(tipX, tipY)
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = countdownHms,
                             style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = Color.White
@@ -372,6 +454,134 @@ fun CircularPrayerCountdownCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Interactive Golden Droplet Circular Counter for Adhkar & Tasbeeh cards.
+ * Fills progressively in Gold -> Emerald on completion, with droplet ripple pulse & Haptic Feedback!
+ */
+@Composable
+fun GoldenDropletCounterButton(
+    currentCount: Int,
+    targetCount: Int,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val extra = LocalMiqatColors.current
+    val haptic = LocalHapticFeedback.current
+    val completed = currentCount >= targetCount
+    val progress = (currentCount.toFloat() / targetCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "dhikrProgress"
+    )
+
+    var tapPulseTrigger by remember { mutableIntStateOf(0) }
+    val dropletScale by animateFloatAsState(
+        targetValue = if (tapPulseTrigger % 2 == 0) 1f else 1.07f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "dropletBounce"
+    )
+
+    val infinite = rememberInfiniteTransition(label = "counterRipple")
+    val pulse by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "counterPulse"
+    )
+
+    val ringColor = if (completed) MaterialTheme.colorScheme.primary else extra.gold
+
+    Box(
+        modifier = modifier
+            .size((66 * dropletScale).dp)
+            .clip(CircleShape)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                tapPulseTrigger++
+                onTap()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val radius = (size.minDimension / 2f) - 5.dp.toPx()
+            val strokeW = 5.dp.toPx()
+
+            // Golden droplet pulse ring
+            if (!completed) {
+                drawCircle(
+                    color = extra.gold.copy(alpha = (1f - pulse) * 0.34f),
+                    radius = radius * (0.88f + 0.18f * pulse),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+            }
+
+            // Inner soft liquid tint
+            drawCircle(
+                color = ringColor.copy(alpha = if (completed) 0.18f else 0.10f),
+                radius = radius - strokeW / 2f,
+                center = Offset(cx, cy)
+            )
+
+            // Base track
+            val topLeft = Offset(cx - radius, cy - radius)
+            val arcSize = Size(radius * 2f, radius * 2f)
+            drawArc(
+                color = extra.gold.copy(alpha = 0.22f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+            )
+
+            // Active golden/emerald sweep
+            drawArc(
+                color = ringColor,
+                startAngle = -90f,
+                sweepAngle = 360f * animatedProgress,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+            )
+        }
+
+        if (completed) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp)
+            )
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "$currentCount",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "/$targetCount",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                    color = extra.gold
+                )
             }
         }
     }

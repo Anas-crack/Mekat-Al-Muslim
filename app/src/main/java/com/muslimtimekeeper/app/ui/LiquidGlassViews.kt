@@ -369,16 +369,21 @@ object NeonGlassStyle {
     fun curvedNeonCard(
         context: Context,
         isDark: Boolean,
-        neonHex: String = "#38BDF8",
+        neonHex: String = "#D4AF37",
         cornerDp: Int = 22
     ): GradientDrawable {
         val d = context.resources.displayMetrics.density
-        val c1 = Color.parseColor(if (isDark) "#B80F1E33" else "#E6FFFFFF")
-        val c2 = Color.parseColor(if (isDark) "#B8091424" else "#E6F1F5F9")
-        val strokeCol = try { Color.parseColor(neonHex) } catch (_: Exception) { Color.parseColor("#38BDF8") }
+        val c1 = Color.parseColor(if (isDark) "#0E2A22" else "#FFFFFF")
+        val c2 = Color.parseColor(if (isDark) "#091F19" else "#FDFBF5")
+        val unifiedHex = when (neonHex.uppercase()) {
+            "#38BDF8", "#0284C7", "#0EA5E9", "#60A5FA" -> "#D4AF37"
+            "#10B981", "#059669" -> if (isDark) "#22A07B" else "#0C5944"
+            else -> neonHex
+        }
+        val strokeCol = try { Color.parseColor(unifiedHex) } catch (_: Exception) { Color.parseColor("#D4AF37") }
         return GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).apply {
             cornerRadius = cornerDp * d
-            setStroke((1.5f * d).toInt().coerceAtLeast(1), strokeCol)
+            setStroke((1.2f * d).toInt().coerceAtLeast(1), strokeCol)
         }
     }
 
@@ -420,9 +425,9 @@ class ShieldAuraBackdrop(context: Context) : View(context) {
             glowPaint.shader = RadialGradient(
                 cx, cy, r,
                 intArrayOf(
-                    Color.parseColor("#6638BDF8"),
+                    Color.parseColor("#66D4AF37"),
                     Color.parseColor("#44F5D061"),
-                    Color.parseColor("#0007101E")
+                    Color.parseColor("#00071A15")
                 ),
                 floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP
