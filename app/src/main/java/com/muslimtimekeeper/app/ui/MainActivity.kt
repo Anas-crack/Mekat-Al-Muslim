@@ -57,6 +57,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.muslimtimekeeper.app.R
 import com.muslimtimekeeper.app.core.AdhkarData
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.muslimtimekeeper.app.ui.compose.theme.MiqatTheme
+import com.muslimtimekeeper.app.ui.compose.components.MiqatBottomNavBar
+import com.muslimtimekeeper.app.ui.compose.screens.HomeComposeScreen
 import com.muslimtimekeeper.app.core.MuslimAiEngine
 import com.muslimtimekeeper.app.core.AppRule
 import com.muslimtimekeeper.app.core.PrayerCalculator
@@ -79,6 +85,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: PrefsStore
     private var parentUnlocked = false
     private var currentTab = 0
+    private val composeSelectedTab = mutableIntStateOf(0)
+    private var composeBottomNavView: ComposeView? = null
     private var testPlayer: MediaPlayer? = null
     private var prayerWaveView: AdhanWaveView? = null
     private var tasbeehTts: TextToSpeech? = null
@@ -904,38 +912,38 @@ class MainActivity : AppCompatActivity() {
 
     // Translucent Glass Palette over Phone Wallpaper (Pure Native Kotlin — Zero AGSL/WebView Lag!)
     private fun bgCanvas(): Int = when (activeSeason()) {
-        "RAMADAN" -> Color.parseColor("#D40A1124")
-        "EID" -> Color.parseColor("#AA06241C")
-        else -> Color.parseColor(if (store.isDarkMode) "#7807111F" else "#E8CDD6E2")
+        "RAMADAN" -> Color.parseColor("#071A15")
+        "EID" -> Color.parseColor("#06241C")
+        else -> Color.parseColor(if (store.isDarkMode) "#071A15" else "#F7F3EB")
     }
     private fun activeSeason(): String = PrayerCalculator.getActiveSeason(store.hijriOffsetDays, store.seasonThemeOverride)
 
     private fun bgBar(): Int {
         return when (activeSeason()) {
-            "RAMADAN" -> Color.parseColor("#E6091022")
-            "EID" -> Color.parseColor("#CC0B2D2A")
-            else -> Color.parseColor(if (store.isDarkMode) "#99091526" else "#F2D7DFE9")
+            "RAMADAN" -> Color.parseColor("#04241B")
+            "EID" -> Color.parseColor("#06382B")
+            else -> Color.parseColor(if (store.isDarkMode) "#04241B" else "#06382B")
         }
     }
     private fun bgCard(): Int = when (activeSeason()) {
-        "RAMADAN" -> Color.parseColor("#C8111D35")
-        "EID" -> Color.parseColor("#990D3B2E")
-        else -> Color.parseColor(if (store.isDarkMode) "#780F2036" else "#F5E4EAEF")
+        "RAMADAN" -> Color.parseColor("#0E2A22")
+        "EID" -> Color.parseColor("#0D3B2E")
+        else -> Color.parseColor(if (store.isDarkMode) "#0E2A22" else "#FFFFFF")
     }
     private fun borderCol(): Int = when (activeSeason()) {
         "RAMADAN" -> Color.parseColor("#AAD4AF37")
-        "EID" -> Color.parseColor("#10B981")
-        else -> Color.parseColor(if (store.isDarkMode) "#254668" else "#B4C2D4")
+        "EID" -> Color.parseColor("#D4AF37")
+        else -> Color.parseColor(if (store.isDarkMode) "#1E493C" else "#E5DEC9")
     }
-    private fun textPrimary(): Int = Color.parseColor(if (store.isDarkMode) "#F8FAFC" else "#0F172A")
-    private fun textMuted(): Int = Color.parseColor(if (store.isDarkMode) "#CBD5E1" else "#334155")
-    private fun btnNeutralBg(): String = if (store.isDarkMode) "#1E293B" else "#D5DFEC"
-    private fun btnNeutralFg(): String = if (store.isDarkMode) "#F8FAFC" else "#0F172A"
+    private fun textPrimary(): Int = Color.parseColor(if (store.isDarkMode) "#F4F7F5" else "#102A22")
+    private fun textMuted(): Int = Color.parseColor(if (store.isDarkMode) "#A7C0B6" else "#546B63")
+    private fun btnNeutralBg(): String = if (store.isDarkMode) "#13362C" else "#EFE8D8"
+    private fun btnNeutralFg(): String = if (store.isDarkMode) "#F4F7F5" else "#06382B"
     private fun accentCol(): Int {
         return when (activeSeason()) {
-            "RAMADAN" -> Color.parseColor("#F5D061")
-            "EID" -> Color.parseColor("#34D399")
-            else -> Color.parseColor(if (store.isDarkMode) "#38BDF8" else "#0284C7")
+            "RAMADAN" -> Color.parseColor("#D4AF37")
+            "EID" -> Color.parseColor("#D4AF37")
+            else -> Color.parseColor(if (store.isDarkMode) "#D4AF37" else "#0C5944")
         }
     }
 
@@ -2394,11 +2402,11 @@ class MainActivity : AppCompatActivity() {
             }
             textSize = 15.5f
             setTypeface(if (sNow != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
-            setTextColor(if (sNow == "RAMADAN") Color.parseColor("#FDE68A") else if (sNow == "EID") Color.parseColor("#A7F3D0") else textPrimary())
+            setTextColor(if (sNow == "RAMADAN") Color.parseColor("#F3E5AB") else Color.WHITE)
         })
         titleBox.addView(TextView(this).apply {
             text = if (store.isArabic) "أهلاً ${store.userName.ifBlank { "" }}" else "Hi ${store.userName.ifBlank { "" }}"
-            textSize = 11.5f; setTextColor(textMuted())
+            textSize = 11.5f; setTextColor(Color.parseColor("#F3E5AB"))
         })
 
         val themeBtn = ParticleThemeSwitchView(this, initialIsLight = !store.isDarkMode).apply {
@@ -2519,7 +2527,27 @@ class MainActivity : AppCompatActivity() {
             ramMsgTv.text = if (arShell) "🎉 عيد مبارك وسعيد — كل عام وأنتم بخير 🍪💵🌙" else "🎉 Eid Mubarak — Joy & Blessings to You 🍪💵🌙"
             ramBar.background = gradientBg("#065F46", "#B45309", 14)
         }
-        root.addView(topBar); root.addView(ramBar); root.addView(contentContainer); root.addView(navBar)
+        val composeNav = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setContent {
+                MiqatTheme(
+                    darkTheme = store.isDarkMode,
+                    isRtl = Strings.isRtl(store.appLanguage)
+                ) {
+                    MiqatBottomNavBar(
+                        selectedTab = composeSelectedTab.intValue,
+                        isArabic = store.isArabic,
+                        onSelectTab = { idx -> renderTab(idx) }
+                    )
+                }
+            }
+        }
+        composeBottomNavView = composeNav
+        root.addView(topBar); root.addView(ramBar); root.addView(contentContainer); root.addView(composeNav)
 
         val masterFrame = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
@@ -2935,10 +2963,12 @@ class MainActivity : AppCompatActivity() {
         } else 0
         if (index != 4) selectedPrayerKey = null
         currentTab = index
+        composeSelectedTab.intValue = index
         liveTimerTv = null; livePctTv = null; liveBar = null; liveMosqueSky = null
         activeAiChatBox = null; activeAiChatScroll = null; activeAiSendBtn = null; activeAiTypingRow = null; activeAiHistoryBadge = null
         if (!permissionsGateSkipped && !areAllRequiredPermissionsGranted()) {
             liquidNavBar?.visibility = View.GONE
+            composeBottomNavView?.visibility = View.GONE
             radialHubView?.collapseMenu()
             radialHubView?.visibility = View.GONE
             contentContainer.removeAllViews()
@@ -2946,11 +2976,12 @@ class MainActivity : AppCompatActivity() {
             return
         }
         liquidNavBar?.visibility = View.VISIBLE
+        composeBottomNavView?.visibility = View.VISIBLE
         radialHubView?.collapseMenu()
         radialHubView?.visibility = View.VISIBLE
         liquidNavBar?.selectTab(index, animate = true)
         val pageView = when (index) {
-            0 -> buildHomeTab()
+            0 -> buildComposeHomeTab()
             1 -> buildQuranTab()
             2 -> buildTasbeehTab()
             3 -> buildScheduleTab()
@@ -3059,6 +3090,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     // --- Tab 0: Emerald Hero Card (Matching User's Reference Screenshots — No Pomodoro!) ---
+    private fun buildComposeHomeTab(): View {
+        return ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            setContent {
+                MiqatTheme(
+                    darkTheme = store.isDarkMode,
+                    isRtl = Strings.isRtl(store.appLanguage)
+                ) {
+                    HomeComposeScreen(
+                        store = store,
+                        onOpenQuran = { quranSubTab = 0; renderTab(1) },
+                        onOpenAdhkar = { adhkarMenuOpen = true; renderTab(2) },
+                        onOpenTasbeeh = { adhkarCategory = 9; adhkarMenuOpen = false; renderTab(2) },
+                        onOpenQibla = { renderTab(4) },
+                        onOpenSchedule = { renderTab(3) },
+                        onOpenPrayerTab = { renderTab(4) },
+                        onOpenMuslimAi = { renderTab(6) },
+                        onOpenBadges = { adhkarCategory = 13; adhkarMenuOpen = false; renderTab(2) },
+                        onOpenManage = { manageSubTab = 0; renderTab(5) },
+                        onOpenDemoTour = { showAppDemoDialog(afterDemoContinueSetup = false) }
+                    )
+                }
+            }
+        }
+    }
+
     private fun buildHomeTab(): View {
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(24)) }
