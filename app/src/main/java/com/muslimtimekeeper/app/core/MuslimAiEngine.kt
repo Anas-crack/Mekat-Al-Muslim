@@ -578,22 +578,14 @@ object MuslimAiEngine {
             else -> null
         }
         if (curated != null) {
-            return if (isAr) "📜 حدث في مثل هذا اليوم ($h):
-
-$curated" else "📜 Islamic History ($h):
-
-$curated"
+            return if (isAr) "📜 حدث في مثل هذا اليوم ($h):\n\n$curated" else "📜 Islamic History ($h):\n\n$curated"
         }
         val fatwa = searchIslamicFatwaWeb("حدث في مثل هذا اليوم الهجري $h")
         if (!fatwa.isNullOrBlank()) return fatwa
         return if (isAr) {
-            "📅 التاريخ الهجري اليوم: $h
-
-تذكّر أن كل يوم في حياة المسلم فرصة للذكر وتلاوة القرآن وصلة الرحم والصدقة."
+            "📅 التاريخ الهجري اليوم: $h\n\nتذكّر أن كل يوم في حياة المسلم فرصة للذكر وتلاوة القرآن وصلة الرحم والصدقة."
         } else {
-            "📅 Hijri Date: $h
-
-Every day is an opportunity for Dhikr, Quran recitation, and good deeds."
+            "📅 Hijri Date: $h\n\nEvery day is an opportunity for Dhikr, Quran recitation, and good deeds."
         }
     }
 

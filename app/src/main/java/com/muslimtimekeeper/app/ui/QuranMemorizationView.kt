@@ -1,5 +1,9 @@
 package com.muslimtimekeeper.app.ui
 
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+
 import com.muslimtimekeeper.app.core.Strings
 
 import android.Manifest
