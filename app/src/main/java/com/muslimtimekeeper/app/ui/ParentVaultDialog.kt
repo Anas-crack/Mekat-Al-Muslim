@@ -296,6 +296,30 @@ object ParentVaultDialog {
         pinBox.addView(eyeBtn)
         formCol.addView(pinBox)
 
+        // Show default PIN (1234) hint ONLY if the parent has NOT changed it yet!
+        if (store.isUsingDefaultPin()) {
+            formCol.addView(TextView(context).apply {
+                text = Strings.tr(
+                    store.appLanguage,
+                    "🔑 كلمة المرور الافتراضية لأول مرة: 1234 (يمكنك تغييرها من الإعدادات لحماية طفلك)",
+                    "🔑 Default first-time PIN: 1234 (change it anytime in Settings)"
+                )
+                textSize = 11.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#92400E"))
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#FEF3C7"))
+                    cornerRadius = dpf(10f)
+                    setStroke(dp(1), GOLD)
+                }
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(12)
+                }
+            })
+        }
+
         // Smooth Islamic Gate Opening Animation
         fun playEmeraldGateUnlock(message: String) {
             if (isUnlocking) return
@@ -432,6 +456,17 @@ object ParentVaultDialog {
         }
         voiceCard.setOnClickListener { triggerVoiceUnlock() }
         formCol.addView(voiceCard)
+        formCol.addView(TextView(context).apply {
+            text = Strings.tr(
+                store.appLanguage,
+                "📶 البصمة الصوتية تدعم العمل بدون إنترنت (عند توفر حزمة الصوت على جهازك)",
+                "📶 Voice passphrase supports offline recognition (when device voice pack is installed)"
+            )
+            textSize = 10.5f
+            setTextColor(INK_MUTED)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(8), dp(8))
+        })
 
         // Small option to change/reset Voice Passphrase (only after PIN confirmation)
         if (hasVoicePass) {

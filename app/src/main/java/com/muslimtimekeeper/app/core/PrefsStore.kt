@@ -58,6 +58,7 @@ class PrefsStore(context: Context) {
 
     fun verifyPin(pin: String): Boolean = hashPin(pin) == prefs.getString("pin_hash", "")
     fun updatePin(newPin: String) = prefs.edit().putString("pin_hash", hashPin(newPin)).apply()
+    fun isUsingDefaultPin(): Boolean = verifyPin("1234")
 
     fun todayStr(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 

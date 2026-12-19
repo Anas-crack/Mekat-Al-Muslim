@@ -202,6 +202,34 @@ class GuardianService : Service() {
         }
     }
 
+    private var lastAutoNetSyncMs = 0L
+    private var familyNetworkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    private fun triggerAutoCloudSyncOnNetwork() {
+        val now = System.currentTimeMillis()
+        if (now - lastAutoNetSyncMs < 20_000L) return
+        lastAutoNetSyncMs = now
+        Thread {
+            try {
+                if (store.familyCode.length >= 4) {
+                    if (store.isParentRole) {
+                        com.muslimtimekeeper.app.core.FamilyCloudSync.fetchLinkedChildren(store.familyCode)
+                    } else {
+                        com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@GuardianService, store)
+                        com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store)
+                    }
+                }
+                val cfg = com.muslimtimekeeper.app.core.FamilyCloudSync.fetchGlobalDevConfig()
+                if (cfg != null) {
+                    if (cfg.season != null) store.seasonThemeOverride = cfg.season
+                    if (cfg.khatmahEnabled != null) store.khatmahSystemEnabled = cfg.khatmahEnabled
+                    if (cfg.ramadanGmEnabled != null) store.ramadanGmEnabled = cfg.ramadanGmEnabled
+                    if (cfg.examFeatureEnabled != null) store.examFeatureEnabled = cfg.examFeatureEnabled
+                }
+            } catch (_: Exception) { }
+        }.start()
+    }
+
     override fun onCreate() {
         super.onCreate()
         store = PrefsStore(this)
@@ -237,6 +265,23 @@ class GuardianService : Service() {
                 registerReceiver(hwSilenceReceiver, f, Context.RECEIVER_EXPORTED)
             } else {
                 registerReceiver(hwSilenceReceiver, f)
+            }
+        } catch (_: Exception) { }
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            if (cm != null) {
+                val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        triggerAutoCloudSyncOnNetwork()
+                    }
+                    override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                        if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                            triggerAutoCloudSyncOnNetwork()
+                        }
+                    }
+                }
+                familyNetworkCallback = cb
+                cm.registerDefaultNetworkCallback(cb)
             }
         } catch (_: Exception) { }
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
@@ -314,6 +359,7 @@ class GuardianService : Service() {
         handler.removeCallbacks(tickRunnable)
         stopAdhanAudio()
         try { unregisterReceiver(hwSilenceReceiver) } catch (_: Exception) { }
+        try { familyNetworkCallback?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager)?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         restoreRingerMode()
         overlay.hide()
         super.onDestroy()

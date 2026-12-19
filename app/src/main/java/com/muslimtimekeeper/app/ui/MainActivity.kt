@@ -171,6 +171,53 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val qrScannerLauncher = registerForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { result ->
+        val raw = result?.contents
+        if (raw.isNullOrBlank()) return@registerForActivityResult
+        val parsedCode = com.muslimtimekeeper.app.core.QrCodeHelper.extractFamilyCode(raw)
+        if (parsedCode != null) {
+            store.familyCode = parsedCode
+            Toast.makeText(
+                this,
+                if (store.isArabic) "⏳ تم قراءة رمز QR ($parsedCode) — جاري الربط والمزامنة..." else "⏳ QR scanned ($parsedCode) — linking & syncing...",
+                Toast.LENGTH_SHORT
+            ).show()
+            Thread {
+                val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@MainActivity, store)
+                com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store)
+                uiHandler.post {
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (ok) (if (store.isArabic) "✅ تم ربط هاتفك بهاتف الوالد عبر QR Code والمزامنة بنجاح!" else "✅ Linked to Parent via QR Code & synced!")
+                        else (if (store.isArabic) "✅ تم حفظ كود العائلة ($parsedCode) وسيتم المزامنة تلقائياً فور فتح الإنترنت" else "✅ Family code ($parsedCode) saved — will auto-sync when online"),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    renderTab(5)
+                }
+            }.start()
+        } else {
+            Toast.makeText(
+                this,
+                if (store.isArabic) "⚠️ هذا الـ QR Code غير خاص بكود عائلة ميقات المسلم" else "⚠️ Invalid Miqat Al-Muslim family QR code",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun launchFamilyQrScanner() {
+        try {
+            val opts = com.journeyapps.barcodescanner.ScanOptions().apply {
+                setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                setPrompt(if (store.isArabic) "وجّه الكاميرا نحو QR Code على هاتف الوالد للربط التلقائي" else "Point camera at the Parent's QR Code to link automatically")
+                setBeepEnabled(true)
+                setOrientationLocked(false)
+            }
+            qrScannerLauncher.launch(opts)
+        } catch (_: Exception) {
+            Toast.makeText(this, if (store.isArabic) "⚠️ تعذر فتح الكاميرا لمسح الـ QR Code" else "⚠️ Could not open QR scanner", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun launchGoogleAccountSignIn() {
         try {
             val intent = android.accounts.AccountManager.newChooseAccountIntent(
@@ -183,6 +230,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openParentRemoteDashboard() {
+        if (store.googleEmail.isBlank()) {
+            AlertDialog.Builder(this)
+                .setTitle(Strings.tr(store.appLanguage, "🔐 تسجيل الدخول بحساب جوجل مطلوب للوالد", "🔐 Google Sign-In Required for Parent"))
+                .setMessage(Strings.tr(
+                    store.appLanguage,
+                    "لفتح لوحة مراقبة الأبناء وإظهار كود الـ QR العائلي بأمان، يجب على الوالد تسجيل الدخول بحساب Google أولاً.\n\n(ملاحظة: هاتف الابن لا يشترط تسجيل الدخول بجوجل — يكفي ربطه بالكود أو بمسح الـ QR Code).",
+                    "To open the Parent Monitoring Dashboard and Family QR Code securely, the parent must sign in with a Google Account first.\n\n(Note: The child's phone does NOT require Google Sign-In.)"
+                ))
+                .setPositiveButton(Strings.tr(store.appLanguage, "🔵 تسجيل الدخول بحساب جوجل", "🔵 Sign in with Google")) { _, _ ->
+                    launchGoogleAccountSignIn()
+                }
+                .setNegativeButton(Strings.tr(store.appLanguage, "إلغاء", "Cancel"), null)
+                .show()
+            return
+        }
         if (!parentUnlocked) {
             requireParentPin { openParentRemoteDashboard() }
             return
@@ -653,7 +715,8 @@ class MainActivity : AppCompatActivity() {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (store.isArabic) "ar-EG" else "en-US")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, if (store.isArabic) "🎤 تحدّث بسؤالك الآن..." else "🎤 Speak your question now...")
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, if (store.isArabic) "🎤 تحدّث الآن (يدعم العمل بدون إنترنت إن كانت حزمة الصوت محمّلة)..." else "🎤 Speak now (supports offline recognition)...")
             }
             voiceRecognizerLauncher.launch(intent)
         } catch (_: Exception) {
@@ -1252,54 +1315,88 @@ class MainActivity : AppCompatActivity() {
             val body: String,
             val accent: String
         )
+        val defaultPinNoteAr = if (store.isUsingDefaultPin()) {
+            "كلمة المرور الافتراضية لأول مرة هي: (1234) — يمكنك تغييرها فوراً من الإعدادات، وبمجرد تغييرها لن تعمل 1234 ولن تظهر مرة أخرى! كما يمكنك تفعيل البصمة بالكلمة الصوتية السرية وتعمل بدون إنترنت."
+        } else {
+            "لقد قمت بتغيير كلمة مرور ولي الأمر بنجاح لحماية إعداداتك، كما يمكنك تفعيل البصمة بالكلمة الصوتية السرية (تعمل بدون إنترنت عند توفر حزمة الصوت)."
+        }
+        val defaultPinNoteEn = if (store.isUsingDefaultPin()) {
+            "Your first-time default Parent PIN is 1234 — change it anytime in Settings (once changed, 1234 is disabled and hidden). You can also set a Secret Voice Passphrase that supports offline use."
+        } else {
+            "Your custom Parent PIN is active, and you can also unlock with your Secret Voice Passphrase (supports offline recognition)."
+        }
         val steps = listOf(
             TourStep(
                 0, -1, "🏠",
-                Strings.tr(store.appLanguage, "1. الشاشة الرئيسية (كارت الوسام ثلاثي الأبعاد)", "1. Home Screen (3D Rank Card)"),
-                Strings.tr(store.appLanguage, "هنا ترى وسامك الحالي ودرعك ومستواك (من 1 إلى 10) ونقاط طاعتك وعدد تسبيحاتك، وتحته بطاقة الترحيب وحالة حماية التطبيقات والويب.", "See your 3D Rank Shield, Level (1–10), Obedience Points, Tasbeeh count, plus your Greeting & Protection status."),
+                Strings.tr(store.appLanguage, "1. الشاشة الرئيسية وكارت الوسام 3D", "1. Home Screen & 3D Rank Card"),
+                Strings.tr(store.appLanguage, "تجمع كل يومك في مكان واحد: وسامك ودرعك ومستواك (1 إلى 10)، نقاط الطاعة، عدد التسبيحات، أزرار الوصول السريع، وبطاقة حالة حماية التطبيقات والإنترنت.", "Your daily hub: 3D Rank Shield (Levels 1–10), Obedience Points, Tasbeeh count, quick shortcuts, and live protection status."),
                 "#0284C7"
             ),
             TourStep(
+                1, 0, "📖",
+                Strings.tr(store.appLanguage, "2. المصحف الشريف (مصحف المدينة)", "2. Holy Quran (Madinah Mushaf)"),
+                Strings.tr(store.appLanguage, "تصفح القرآن الكريم كاملاً بخط مصحف المدينة المنورة الأصلي (مجمع الملك فهد)، مع التفسير الميسر، والبحث السريع، وحفظ آخر صفحة وصلت إليها تلقائياً.", "Read the complete Holy Quran in authentic Madinah Mushaf Uthmanic script with easy Tafsir, fast search, and automatic bookmarking."),
+                "#059669"
+            ),
+            TourStep(
+                1, 1, "🧠",
+                Strings.tr(store.appLanguage, "3. الحفظ والتسميع وإخفاء الآيات والختمة", "3. Memorization, Audio Recitation & Khatmah"),
+                Strings.tr(store.appLanguage, "اختر السورة واكتب رقم الآية (من / إلى) مباشرة، ثم أخفِ نص الآيات مع بقاء أرقامها ظاهرة لتختبر حفظك أو تسمّع بصوتك عبر الميكروفون، وتابع ورد الختمة اليومي!", "Type From/To Ayah numbers directly, mask verse text while keeping ayah numbers visible, test yourself by voice, and track your daily Khatmah."),
+                "#10B981"
+            ),
+            TourStep(
                 2, -1, "📿",
-                Strings.tr(store.appLanguage, "2. قسم الأذكار وطاعتك والسبحة والدعاء", "2. Adhkar, Ta'atak, Free Tasbeeh & Dua"),
-                Strings.tr(store.appLanguage, "هنا لوحة أوسمتك ومستوياتك، وقسم «طاعتك» للمهام اليومية الثابتة، و«السبحة الحرة» بدون عدد محدد، و«الدعاء» بـ 5 أوراد يومية مع الأجر بالنشر!", "Your 10-level badges, Ta'atak daily missions, Free Prophetic Tasbeeh, 5 Daily Dua Wirds, and Share Reward!"),
+                Strings.tr(store.appLanguage, "4. الأذكار والسبحة الحرة والدعاء وطاعتك", "4. Adhkar, Free Tasbeeh, Dua & Ta'atak"),
+                Strings.tr(store.appLanguage, "أذكار الصباح والمساء والنوم والصلاة، السبحة الإلكترونية الحرة، 5 أوراد يومية للدعاء، قسم «طاعتك» للمهام اليومية، ولوحة الأوسمة والإنجازات!", "Morning/Evening/Sleep Adhkar, Free Tasbeeh counter, 5 Daily Dua Wirds, Ta'atak daily missions, and your 10-level achievement badges."),
                 "#D97706"
             ),
             TourStep(
+                2, -1, "📚",
+                Strings.tr(store.appLanguage, "5. مكتبة الحديث الشريف وحدث اليوم", "5. Hadith Library & On This Day"),
+                Strings.tr(store.appLanguage, "تصفح صحيح البخاري (97 كتاباً) وصحيح مسلم (57 كتاباً) بأسماء الكتب الأصلية المرتبة، واكتشف «حدث في مثل هذا اليوم» من التاريخ الإسلامي الهجري.", "Browse Sahih al-Bukhari (97 books) and Sahih Muslim (57 books) with authentic Arabic chapter names, plus 'On This Day' in Islamic history."),
+                "#B45309"
+            ),
+            TourStep(
                 3, -1, "📅",
-                Strings.tr(store.appLanguage, "3. قسم الجدول اليومي والمهام", "3. Daily Schedule & Tasks"),
-                Strings.tr(store.appLanguage, "رتّب يومك ومذاكرتك وتابع صلواتك الخمس وورد الصلاة على النبي، وكل التزام حقيقي يمنحك +5 نقاط طاعة!", "Organize your daily study schedule and track your 5 daily prayers — every completed item earns +5 pts!"),
+                Strings.tr(store.appLanguage, "6. الجدول اليومي ووضع الامتحانات", "6. Daily Schedule & Exam Mode"),
+                Strings.tr(store.appLanguage, "رتّب مذاكرتك وصلواتك الخمس (+5 نقاط طاعة لكل التزام)، وفعّل «وضع الامتحانات» المخصص للطلاب (20 سنة فأقل) لتنظيم المراجعة ومنع الألعاب وقت الامتحان.", "Organize study sessions and your 5 prayers (+5 pts each), and activate Exam Mode (for students age 20 or under) to stay focused."),
                 "#059669"
             ),
             TourStep(
                 4, -1, "🕌",
-                Strings.tr(store.appLanguage, "4. قسم مواقيت الصلاة وبوصلة القبلة", "4. Prayer Times & Qibla Compass"),
-                Strings.tr(store.appLanguage, "مواقيت دقيقة للأذان والإقامة مع إسكات فوري بزر الصوت، وبوصلة قبلة إسلامية فائقة الدقة بتصميم فاخر.", "Accurate Adhan & Iqama alerts with instant volume-key silence, plus the ornate Islamic Qibla compass."),
+                Strings.tr(store.appLanguage, "7. مواقيت الصلاة والأذان وبوصلة القبلة", "7. Prayer Times, Adhan & Qibla Compass"),
+                Strings.tr(store.appLanguage, "مواقيت دقيقة حسب موقعك التلقائي مع سماء حية، تنبيهات الأذان والإقامة مع إسكات فوري بزر الصوت، وبوصلة قبلة إسلامية فائقة الدقة.", "Accurate location-based prayer times, live sky animation, Adhan & Iqama alerts with instant volume-key silence, and a precision Qibla compass."),
                 "#0EA5E9"
             ),
             TourStep(
-                6, -1, "🤖",
-                Strings.tr(store.appLanguage, "5. المساعد الذكي «مسلم AI»", "5. Muslim AI Smart Assistant"),
-                Strings.tr(store.appLanguage, "اسأله في أي مسألة دينية أو حديث أو تنظيم وقت — يفهم سياق محادثتك ويجيبك فوراً بوضوح!", "Ask about Islamic rulings, Hadith, or time planning — context-aware and instant!"),
+                6, -1, "✨",
+                Strings.tr(store.appLanguage, "8. المساعد الشرعي الذكي «مسلم AI»", "8. Muslim AI — Dynamic Islamic Assistant"),
+                Strings.tr(store.appLanguage, "ياخد ويدي معك في الحوار ويفهم سياق أسئلتك الشرعية وأحوالك اليومية بالأدلة من القرآن والسنة، ويعرض وقت وتاريخ كل إجابة، ويحفظ السجل بالكامل مع زر لمسحه متى شئت.", "Context-aware Islamic assistant with Quran & Sunnah proofs, exact time & date on every answer, and persistent chat history with a one-tap clear button."),
                 "#7C3AED"
             ),
             TourStep(
                 5, 0, "🛡️",
-                Strings.tr(store.appLanguage, "6. لوحة الإدارة: حجب التطبيقات والحدود", "6. Admin Panel: App Blocking & Limits"),
-                Strings.tr(store.appLanguage, "هنا تتحكم في كل تطبيق على جهازك: ضع له حداً يومياً أو احجبه وقت الصلاة أو قفله بالكامل لحماية وقتك!", "Control every app on your device: set daily time limits or lock distracting apps during prayers!"),
+                Strings.tr(store.appLanguage, "9. الإدارة: حجب التطبيقات والحد اليومي", "9. Admin: App Blocking & Daily Limits"),
+                Strings.tr(store.appLanguage, "تحكم في أي تطبيق على الجهاز: حدد له وقتاً يومياً محدداً، أو اقفله تلقائياً أثناء وقت الصلاة، أو احجبه بالكامل لحماية وقتك وتركيزك.", "Set daily time limits per app, automatically lock distracting apps during prayer times, or block apps completely."),
                 "#DC2626"
             ),
             TourStep(
                 5, 1, "👨‍👩‍👦",
-                Strings.tr(store.appLanguage, "7. لوحة الإدارة: الرقابة العائلية والبيانات", "7. Admin Panel: Cloud Family Control"),
-                Strings.tr(store.appLanguage, "اربط جهاز الوالد بجهاز الطفل بكود عائلي آمن لمتابعة استهلاك التطبيقات يومياً، وحظر التطبيقات أو تحديد حد الإنترنت عن بُعد!", "Link Parent & Child devices with a 6-digit Family Code to view live usage, block apps, or set remote data limits!"),
+                Strings.tr(store.appLanguage, "10. الرقابة العائلية: QR Code والمزامنة التلقائية", "10. Family Control: QR Code & Auto-Sync"),
+                Strings.tr(store.appLanguage, "على هاتف الوالد: سجّل الدخول بجوجل (شرط للوالد فقط وليس للابن) واعرض كود العائلة أو QR Code. على هاتف الابن: امسح الـ QR Code أو أدخل الكود ليتم الربط والمزامنة التلقائية فور فتح الإنترنت!", "Parent signs in with Google (not required on child phone) to show the Family Code & QR Code. Child scans the QR Code to pair instantly—both phones auto-sync the moment internet connects!"),
                 "#0284C7"
             ),
             TourStep(
                 5, 2, "⚙️",
-                Strings.tr(store.appLanguage, "8. لوحة الإدارة: الأمان والنسخ الاحتياطي والتحديث", "8. Admin Panel: Safety, Backup & OTA"),
-                Strings.tr(store.appLanguage, "فعّل حماية الويب الآمن (Safe DNS)، بدّل لثيم رمضان أو العيد، صدّر إعداداتك بملف .mtk، وحدّث التطبيق تلقائياً!", "Enable Safe DNS web protection, switch to Ramadan/Eid theme, export .mtk backups, and auto-update!"),
+                Strings.tr(store.appLanguage, "11. الأمان وحماية الويب والنسخ الاحتياطي", "11. Web Safety, Backup & Auto-Update"),
+                Strings.tr(store.appLanguage, "فعّل حماية الإنترنت الآمن (Safe DNS)، تحكم بباقة الجيجات، بدّل الثيمات (ليلي/نهاري/رمضان/العيد)، صدّر نسخة احتياطية .mtk، وحدّث التطبيق تلقائياً.", "Enable Safe DNS web filtering, manage data quotas, switch themes, export/import .mtk backups, and receive automatic updates."),
                 "#059669"
+            ),
+            TourStep(
+                5, 2, "🔐",
+                Strings.tr(store.appLanguage, "12. كلمة مرور الوالد (1234) والبصمة الصوتية", "12. Parent PIN (1234) & Offline Voice"),
+                Strings.tr(store.appLanguage, defaultPinNoteAr, defaultPinNoteEn),
+                "#D97706"
             )
         )
 
@@ -1370,6 +1467,7 @@ class MainActivity : AppCompatActivity() {
             val st = steps[step]
             // LIVE navigation into the actual app screen!
             permissionsGateSkipped = true
+            if (st.tabIdx == 1 && st.subTab >= 0) quranSubTab = st.subTab
             if (st.tabIdx == 2) adhkarMenuOpen = true
             if (st.tabIdx == 5 && st.subTab >= 0) manageSubTab = st.subTab
             renderTab(st.tabIdx)
@@ -2787,10 +2885,30 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private var lastFamilyResumeSyncMs = 0L
+
+    private fun autoSyncFamilyIfOnline() {
+        if (store.familyCode.length < 4) return
+        val now = System.currentTimeMillis()
+        if (now - lastFamilyResumeSyncMs < 30_000L) return
+        lastFamilyResumeSyncMs = now
+        Thread {
+            try {
+                if (store.isParentRole) {
+                    com.muslimtimekeeper.app.core.FamilyCloudSync.fetchLinkedChildren(store.familyCode)
+                } else {
+                    com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@MainActivity, store)
+                    com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store)
+                }
+            } catch (_: Exception) { }
+        }.start()
+    }
+
     override fun onResume() {
         super.onResume()
         try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { }
         syncGlobalDevConfigFromCloud(throttled = true)
+        autoSyncFamilyIfOnline()
         if (::contentContainer.isInitialized) {
             if (!(currentTab == 6 && activeAiChatBox?.isAttachedToWindow == true)) {
                 renderTab(currentTab)
@@ -7164,17 +7282,45 @@ class MainActivity : AppCompatActivity() {
             })
         }
         if (store.isParentRole) {
+            if (store.googleEmail.isBlank()) {
+                famCard.addView(TextView(this).apply {
+                    text = if (store.isArabic) "🔐 شرط الوالد: يجب تسجيل الدخول بحساب جوجل أعلاه لفتح المراقبة وإظهار QR Code العائلة" else "🔐 Parent Requirement: Sign in with Google above to unlock monitoring & Family QR Code"
+                    textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
+                    setPadding(0, 0, 0, dp(8))
+                })
+            }
             famCard.addView(TextView(this).apply {
                 text = if (store.isArabic) "👨‍👩‍👦 فتح لوحة متابعة الأبناء عن بُعد (التطبيقات وفك التبنيد)" else "👨‍👩‍👦 Open Remote Child Monitor Dashboard"
                 gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                 background = gradientBg("#059669", "#10B981", 14); setPadding(dp(12), dp(11), dp(12), dp(11))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                 setOnClickListener { openParentRemoteDashboard() }
             })
-        } else {
-            val codeInfo = if (store.familyCode.length >= 4) "🔗 مرتبط بكود الوالد: ${store.familyCode}" else "🔗 غير مربوط بهاتف الوالد بعد"
             famCard.addView(TextView(this).apply {
-                text = codeInfo; textSize = 12f; setTextColor(Color.parseColor("#FDE68A")); setPadding(0, 0, 0, dp(6))
+                text = if (store.isArabic) "📱 عرض QR Code وكود العائلة لربط هاتف الابن" else "📱 Show Family QR Code to Pair Child Phone"
+                gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#0284C7", "#0EA5E9", 14); setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                setOnClickListener {
+                    if (store.googleEmail.isBlank()) {
+                        openParentRemoteDashboard()
+                    } else {
+                        val fc = store.familyCode.ifBlank { com.muslimtimekeeper.app.core.FamilyCloudSync.generateFamilyCode().also { store.familyCode = it } }
+                        ParentCommandCenterDialog.showFamilyQrDialog(this@MainActivity, store, fc)
+                    }
+                }
+            })
+        } else {
+            val codeInfo = if (store.familyCode.length >= 4) "🔗 مرتبط بكود الوالد: ${store.familyCode} (مزامنة تلقائية عند فتح الإنترنت ✅)" else "🔗 غير مربوط بهاتف الوالد بعد — لا يشترط تسجيل جوجل للابن"
+            famCard.addView(TextView(this).apply {
+                text = codeInfo; textSize = 12f; setTextColor(Color.parseColor("#FDE68A")); setPadding(0, 0, 0, dp(8))
+            })
+            famCard.addView(TextView(this).apply {
+                text = if (store.isArabic) "📷 مسح QR Code من هاتف الوالد للربط الفوري" else "📷 Scan Parent's QR Code to Link Instantly"
+                gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#7C3AED", "#8B5CF6", 14); setPadding(dp(12), dp(11), dp(12), dp(11))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                setOnClickListener { launchFamilyQrScanner() }
             })
             val cRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             cRow.addView(TextView(this).apply {

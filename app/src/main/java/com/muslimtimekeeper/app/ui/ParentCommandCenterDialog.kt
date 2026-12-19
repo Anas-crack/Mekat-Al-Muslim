@@ -16,6 +16,7 @@ import android.view.Window
 import android.widget.*
 import com.muslimtimekeeper.app.core.FamilyCloudSync
 import com.muslimtimekeeper.app.core.PrefsStore
+import com.muslimtimekeeper.app.core.QrCodeHelper
 import com.muslimtimekeeper.app.core.RemoteChildReport
 import com.muslimtimekeeper.app.core.RemoteRestrictedApp
 import java.util.Locale
@@ -109,7 +110,20 @@ object ParentCommandCenterDialog {
                 onRelockVault?.invoke()
             }
         }
+        val qrBtn = TextView(context).apply {
+            text = "📱 QR"
+            textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradBtn("#059669", "#10B981", 10f)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener {
+                showFamilyQrDialog(context, store, code)
+            }
+        }
         topBar.addView(titleCol)
+        topBar.addView(qrBtn)
         topBar.addView(relockBtn)
         topBar.addView(refreshBtn)
         topBar.addView(closeBtn)
@@ -697,4 +711,48 @@ object ParentCommandCenterDialog {
         dlg.show()
         loadData()
     }
+
+    fun showFamilyQrDialog(context: Context, store: PrefsStore, familyCode: String) {
+        val dm = context.resources.displayMetrics
+        fun dp(v: Int): Int = (v * dm.density).toInt()
+        val bmp = QrCodeHelper.generateFamilyQrBitmap(familyCode, dp(230).coerceAtLeast(460))
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(18), dp(20), dp(16))
+        }
+        box.addView(TextView(context).apply {
+            text = Strings.tr(
+                store.appLanguage,
+                "افتح تطبيق «ميقات المسلم» على هاتف ابنك واضغط «📷 مسح QR Code للربط الفوري» وامسح هذا الرمز:",
+                "Open Miqat Al-Muslim on your child's phone, tap '📷 Scan QR Code', and scan this code:"
+            )
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(14))
+        })
+        if (bmp != null) {
+            box.addView(ImageView(context).apply {
+                setImageBitmap(bmp)
+                setBackgroundColor(Color.WHITE)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(dp(230), dp(230)).apply {
+                    bottomMargin = dp(12)
+                }
+            })
+        }
+        box.addView(TextView(context).apply {
+            text = Strings.tr(store.appLanguage, "كود العائلة: $familyCode", "Family Code: $familyCode")
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#059669"))
+            gravity = Gravity.CENTER
+        })
+        AlertDialog.Builder(context)
+            .setTitle(Strings.tr(store.appLanguage, "📱 رمز QR لربط هاتف الابن", "📱 Family Pairing QR Code"))
+            .setView(box)
+            .setPositiveButton(Strings.tr(store.appLanguage, "إغلاق", "Close"), null)
+            .show()
+    }
+
 }
