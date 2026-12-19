@@ -1,23 +1,42 @@
 package com.muslimtimekeeper.app.core
 
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
 data class AiKnowledgeEntry(
+    val topic: ChatTopic,
     val matchGroups: List<List<String>>,
     val answerAr: String,
-    val answerEn: String
+    val answerEn: String,
+    val followUpAr: String = ""
 )
 
+enum class ChatTopic {
+    PRAYER,
+    WUDU_TAHARAH,
+    FASTING,
+    ZAKAT,
+    GAMES_DICE,
+    MUSIC,
+    RIBA_FINANCE,
+    REPENTANCE,
+    PARENTS,
+    OATH,
+    QURAN,
+    HADITH,
+    SEERAH,
+    GENERAL
+}
+
 /**
- * مسلم AI (Muslim AI) v3 — Authentic Islamic Assistant.
- * 1. Instant offline authentic Fiqh, Halal/Haram, Worship, Aqeedah & Seerah Knowledge Base (45+ rulings with Quran & Sahih Hadith proofs).
- * 2. Live Dorar.net Authentic Hadith Encyclopedia API (with Muhaddith grading).
- * 3. Live IslamQA / IslamWeb Fatwa lookup for uncommon Fiqh questions.
- * 4. Strictly NO Wikipedia definitions for religious rulings (never defines dice as plastic!).
+ * مسلم AI (Muslim AI) v4 — Dynamic Conversational Islamic Assistant.
+ * 1. Multi-turn topic memory & Egyptian/Modern Arabic conversational understanding ("ياخد ويدي").
+ * 2. Instant offline authentic Fiqh, Halal/Haram, Worship, Aqeedah, Seerah & Hadith Knowledge Base.
+ * 3. Live Dorar.net Hadith Encyclopedia API & IslamQA/IslamWeb lookup with STRICT keyword relevance gating
+ *    (never dumps off-topic hadiths or unrelated fatwas).
+ * 4. Strictly NO Wikipedia definitions for religious rulings.
  */
 object MuslimAiEngine {
 
@@ -29,7 +48,7 @@ object MuslimAiEngine {
                 'أ', 'إ', 'آ' -> sb.append('ا')
                 'ة' -> sb.append('ه')
                 'ى' -> sb.append('ي')
-                '؟', '?', '.', ',', '،', '!', ':', ';', '"', '\'', '(', ')' -> sb.append(' ')
+                '؟', '?', '.', ',', '،', '!', ':', ';', '"', '\'', '(', ')', '-', '_' -> sb.append(' ')
                 else -> sb.append(ch)
             }
         }
@@ -51,7 +70,7 @@ object MuslimAiEngine {
             .trim()
     }
 
-    private fun httpGet(urlStr: String, timeoutMs: Int = 9000): String? {
+    private fun httpGet(urlStr: String, timeoutMs: Int = 8500): String? {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -72,9 +91,278 @@ object MuslimAiEngine {
         }
     }
 
+    private val arabicStopWords = setOf(
+        "انا", "انت", "انتي", "احنا", "نحن", "هو", "هي", "هم", "طب", "طيب", "يعني", "بسبب",
+        "مثلا", "ببقي", "ابقي", "بقيت", "عشان", "علشان", "بس", "لكن", "اني", "انني", "انه",
+        "في", "علي", "من", "الي", "عن", "مع", "بعد", "قبل", "عند", "لما", "لو", "اذا", "ان",
+        "ما", "هل", "كيف", "ازاي", "ليه", "لماذا", "ايه", "اي", "فين", "امتي", "متي", "كم",
+        "هذا", "هذه", "ذلك", "تلك", "اللي", "الذي", "التي", "كان", "يكون", "كنت", "كده", "هكذا",
+        "جدا", "خالص", "اوي", "كتير", "كثير", "شويه", "حكم", "حرام", "حلال", "يجوز", "ينفع",
+        "الاسلام", "الدين", "شرع", "شرعا", "قول", "قولي", "سؤال", "اجابه", "رد"
+    )
+
+    private fun extractContentKeywords(raw: String): List<String> {
+        val norm = normalize(raw)
+        return norm.split(" ")
+            .map { token ->
+                var t = token
+                if (t.length > 4 && t.startsWith("ال")) t = t.substring(2)
+                else if (t.length > 5 && (t.startsWith("وال") || t.startsWith("بال") || t.startsWith("فال") || t.startsWith("كال"))) t = t.substring(3)
+                else if (t.length > 4 && (t.startsWith("ب") || t.startsWith("ف") || t.startsWith("و") || t.startsWith("ل"))) t = t.substring(1)
+                t
+            }
+            .filter { it.length >= 3 && it !in arabicStopWords }
+            .distinct()
+    }
+
+    private fun isRelevantResult(query: String, candidateText: String): Boolean {
+        val kws = extractContentKeywords(query)
+        if (kws.isEmpty()) return false
+        val normCand = normalize(candidateText)
+        val matched = kws.count { kw ->
+            normCand.contains(kw) || (kw.length >= 4 && normCand.contains(kw.substring(0, kw.length - 1)))
+        }
+        val required = if (kws.size <= 2) 1 else 2
+        return matched >= required
+    }
+
+    private fun detectTopic(norm: String): ChatTopic {
+        return when {
+            listOf("صلاه", "الصلاه", "اصلي", "بصلي", "بصليها", "اصليها", "ركعه", "الظهر", "العصر", "المغرب", "العشاء", "الفجر", "الجمعه", "مسجد", "جماعه", "قضاء", "فوائت", "سجود", "prayer", "salah").any { norm.contains(it) } -> ChatTopic.PRAYER
+            listOf("وضوء", "اتوضا", "جنابه", "غسل", "تيمم", "طهاره", "نجاسه", "جوارب", "خفين", "شراب", "wudu", "ghusl").any { norm.contains(it) } -> ChatTopic.WUDU_TAHARAH
+            listOf("صيام", "صوم", "رمضان", "افطار", "مفطرات", "مبطلات الصيام", "fasting").any { norm.contains(it) } -> ChatTopic.FASTING
+            listOf("زكاه", "نصاب", "صدقه", "zakat").any { norm.contains(it) } -> ChatTopic.ZAKAT
+            listOf("نرد", "نرده", "لودو", "طاوله", "شطرنج", "العاب", "ببجي", "قمار", "رهان", "dice", "ludo", "chess").any { norm.contains(it) } -> ChatTopic.GAMES_DICE
+            listOf("اغاني", "موسيقي", "غناء", "معازف", "music", "songs").any { norm.contains(it) } -> ChatTopic.MUSIC
+            listOf("ربا", "فوائد", "بنك", "تداول", "فوركس", "كريبتو", "اسهم", "قرض", "riba", "forex").any { norm.contains(it) } -> ChatTopic.RIBA_FINANCE
+            listOf("توبه", "اتوب", "ذنب", "ذنوب", "معصيه", "استغفار", "مغفره", "تبت", "repent").any { norm.contains(it) } -> ChatTopic.REPENTANCE
+            listOf("والدين", "امي", "ابي", "ابويا", "ماما", "بابا", "عقوق", "بر", "parents").any { norm.contains(it) } -> ChatTopic.PARENTS
+            listOf("يمين", "حلفت", "حلف", "كفاره", "نذر", "oath").any { norm.contains(it) } -> ChatTopic.OATH
+            listOf("قران", "مصحف", "تلاوه", "سوره", "ايه", "حفظ", "quran").any { norm.contains(it) } -> ChatTopic.QURAN
+            listOf("حديث", "صحه حديث", "راوي", "بخاري", "مسلم", "موضوع", "ضعيف", "hadith").any { norm.contains(it) } -> ChatTopic.HADITH
+            listOf("اول من اسلم", "غزوه", "سيره", "صحابي", "النبي", "الرسول", "هجره", "seerah").any { norm.contains(it) } -> ChatTopic.SEERAH
+            else -> ChatTopic.GENERAL
+        }
+    }
+
+    private fun inferConversationTopic(currentNorm: String, history: List<Pair<Boolean, String>>): ChatTopic {
+        val direct = detectTopic(currentNorm)
+        if (direct != ChatTopic.GENERAL) return direct
+        // Look back over the last 4 messages (user & assistant) to keep the active thread topic
+        for ((_, msg) in history.takeLast(4).reversed()) {
+            val t = detectTopic(normalize(msg))
+            if (t != ChatTopic.GENERAL) return t
+        }
+        return ChatTopic.GENERAL
+    }
+
+    /**
+     * Dynamic multi-turn conversational handler ("ياخد ويدي في الإجابات")
+     * Understands Egyptian colloquial phrasing, follow-up excuses, personal situations, and clarifications.
+     */
+    private fun resolveDynamicConversation(
+        question: String,
+        history: List<Pair<Boolean, String>>,
+        isAr: Boolean
+    ): String? {
+        val norm = normalize(question)
+        val activeTopic = inferConversationTopic(norm, history)
+        val prevUserQ = history.lastOrNull { it.first }?.second.orEmpty()
+
+        // 0. Polite thanks / acknowledgement
+        if (norm in listOf("شكرا", "شكراً", "جزاك الله خيرا", "جزاك الله خير", "تسلم", "تمام", "ماشي", "فهمت", "بارك الله فيك", "thanks", "thank you", "ok")) {
+            return if (isAr) {
+                "وإياكم وبارك الله فيك! 🤍\nلو عندك أي تفصيل تاني أو سؤال متفرّع عن نفس الموضوع أو أي مسألة شرعية أخرى، اسألني مباشرة وأنا معاك."
+            } else {
+                "You're very welcome! 🤍 If you have any follow-up details or another Islamic question, just ask."
+            }
+        }
+
+        // 1. PRAYER FOLLOW-UPS & REAL-LIFE SITUATIONS (درس / شغل / نوم / قضاء / كسل / وسواس)
+        if (activeTopic == ChatTopic.PRAYER) {
+            val isDelayOrMiss = listOf(
+                "باخر", "اخر", "تاخير", "بتاخر", "اتاخرت", "باجل", "تاجيل", "بصليها بعد", "اصليها بعد",
+                "فاتتني", "تفوتني", "تفوت", "بفوت", "بجمع", "اجمع", "اخرجها عن وقتها", "delay", "miss"
+            ).any { norm.contains(it) }
+
+            val isStudyOrLesson = listOf(
+                "درس", "دروس", "حصه", "محاضره", "جامعه", "كليه", "مدرسه", "امتحان", "مذاكره", "سنتر", "استاذ", "مدرس",
+                "class", "lesson", "lecture", "school", "exam", "study"
+            ).any { norm.contains(it) }
+
+            val isWork = listOf(
+                "شغل", "عمل", "ورديه", "مصنع", "شركه", "مدير", "مكتب", "محل", "رزق", "work", "job", "shift"
+            ).any { norm.contains(it) }
+
+            val isSleepOrForgot = listOf(
+                "نوم", "نايم", "نمت", "بنوم", "راحت عليا نومه", "نسيان", "نسيت", "بنسي", "سرحت", "sleep", "slept", "forgot"
+            ).any { norm.contains(it) }
+
+            val isMakeupPast = listOf(
+                "قضاء", "اقضي", "اقضيها", "فوائت", "فاتتني زمان", "سنين", "سنوات", "ايام", "صلوات فائته", "makeup", "missed prayers"
+            ).any { norm.contains(it) }
+
+            val isLazinessOrConsistency = listOf(
+                "كسل", "كسلان", "فتور", "مش بقدر", "بقطع", "بصلي وابط", "بصلي واسيب", "اواظب", "احافظ", "التزم", "ثبات", "lazy", "consistent"
+            ).any { norm.contains(it) }
+
+            val isWaswas = listOf(
+                "وسواس", "بشك", "شاكك", "اعيد", "بعيد الصلاه", "مش متاكد", "waswas", "doubt"
+            ).any { norm.contains(it) }
+
+            // 1A. Delaying prayer because of a lesson / class / school / exam
+            if (isStudyOrLesson) {
+                return if (isAr) {
+                    "📚 حكم تأخير الصلاة بسبب الدرس أو المحاضرة (حسب حالتك بالضبط):\n\n" +
+                        "1️⃣ إذا كان الدرس ينتهي **قبل خروج وقت الصلاة** (مثلاً أذّن العصر وأنت في الدرس، وانتهى الدرس قبل المغرب بوقت يكفي للوضوء والصلاة):\n" +
+                        "• صلاتك صحيحة ولا إثم عليك في تأخيرها عن أول الوقت، لأن الوقت كله وقت أداء، وإن كان الأفضل دائماً الصلاة في أول الوقت.\n\n" +
+                        "2️⃣ إذا كان **وقت الصلاة سيخرج تماماً** وأنت ما زلت داخل الدرس (مثلاً أذّن الظهر وسيدخل العصر قبل انتهاء الدرس):\n" +
+                        "• لا يجوز إخراج الصلاة عن وقتها اختياراً بسبب الدرس؛ لقوله تعالى: ﴿إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا﴾ [النساء: 103].\n\n" +
+                        "💡 الحلول العملية والشرعية لحالتك:\n" +
+                        "• اذهب للدرس وأنت **متوضئ مسبقاً** حتى لا تضيع وقتاً في الوضوء.\n" +
+                        "• استأذن المدرس بأدب لمدة 5 دقائق فقط لأداء الفرض في أي مكان طاهر قريب (ومعظم المدرسين يقدّرون ذلك).\n" +
+                        "• في **الامتحانات الرسمية** أو الظرف القهري الذي يستحيل فيه الخروج وتخشى خروج وقت الظهر أو المغرب: رخّص بعض العلماء للحاجة الشديدة غير المعتادة بالجمع بين الظهر والعصر أو المغرب والعشاء (بدون قصر)، استناداً لحديث ابن عباس في صحيح مسلم: «جمع رسول الله ﷺ بالمدينة من غير خوف ولا مطر — أراد ألا يُحرج أمته»، بشرط ألا يصبح ذلك عادة يومية.\n" +
+                        "• وإذا فاتتك بالفعل، صلّها فور خروجك من الدرس مع الاستغفار، وحاول مستقبلاً اختيار مواعيد دروس لا تتعارض مع خروج وقت الصلاة.\n\n" +
+                        "💬 هل ده بيحصل معاك في صلاة معينة (زي الظهر أو العصر) ولا وقت الامتحانات بس؟ قولّي عشان أساعدك بأفضل ترتيب عملي."
+                } else {
+                    "📚 Delaying Prayer Due to a Class / Lesson:\n\n" +
+                        "1) If the class ends BEFORE the prayer's time expires: your prayer is valid with no sin, though praying early is best.\n" +
+                        "2) If the prayer's time will expire during class: it is not permissible to let the time pass intentionally (Quran 4:103). Go to class with Wudu and politely ask for a 5-minute break.\n" +
+                        "3) For strict official exams where leaving is impossible, some scholars permit combining Dhuhr+Asr or Maghrib+Isha (without shortening) for genuine, non-habitual hardship (Sahih Muslim).\n\n" +
+                        "💬 Does this happen with a specific prayer like Dhuhr/Asr, or mainly during exams?"
+                }
+            }
+
+            // 1B. Delaying prayer because of work / job / shift
+            if (isWork) {
+                return if (isAr) {
+                    "💼 حكم تأخير الصلاة بسبب العمل أو الوردية:\n\n" +
+                        "• لا يجوز إخراج الصلاة عن وقتها بسبب العمل؛ قال تعالى: ﴿رِجَالٌ لَّا تُلْهِيهِمْ تِجَارَةٌ وَلَا بَيْعٌ عَن ذِكْرِ اللَّهِ وَإِقَامِ الصَّلَاةِ﴾ [النور: 37].\n" +
+                        "• إذا كان العمل يسمح بأدائها قبل خروج الوقت (ولو في آخره) فالصلاة صحيحة ولا إثم عليك.\n" +
+                        "• أما إن كان مدير العمل يمنعك نهائياً وتخشى خروج الوقت: فحافظ على الوضوء قبل بدء الوردية، وصلّ الفرض فقط (يستغرق 4 دقائق) في استراحتك أو مكان عملك، ولا طاعة لمخلوق في معصية الخالق.\n" +
+                        "• وفي حالات الطوارئ الحرجة جداً (كطبيب في عملية جراحية لا يمكن قطعها): يجوز الجمع بين الظهر والعصر أو المغرب والعشاء للحاجة القصوى.\n\n" +
+                        "💬 هل طبيعة شغلك فيها أوقات راحة قصيرة ولا ساعات متواصلة بدون توقف؟"
+                } else {
+                    "💼 Delaying Prayer Due to Work:\n\n" +
+                        "Work does not justify letting a prayer's time expire (Quran 24:37). Praying before the window closes is valid. Keep Wudu beforehand and pray the fard (~4 minutes) during a short break. In critical emergencies (e.g., an ongoing surgery), combining Dhuhr+Asr or Maghrib+Isha is permitted."
+                }
+            }
+
+            // 1C. Missing prayer due to unintentional sleep or forgetfulness
+            if (isSleepOrForgot) {
+                return if (isAr) {
+                    "😴 حكم تأخير الصلاة بسبب النوم أو النسيان:\n\n" +
+                        "• إذا نمت دون تفريط متعمد (أخذت بالأسباب وضبطت المنبه) أو نسيت فعلاً: فلا إثم عليك، وعليك المبادرة بقضائها فور الاستيقاظ أو التذكر.\n" +
+                        "📖 الدليل (متفق عليه في البخاري ومسلم): قال النبي ﷺ: «مَنْ نَسِيَ صَلَاةً أَوْ نَامَ عَنْهَا، فَكَفَّارَتُهَا أَنْ يُصَلِّيَهَا إِذَا ذَكَرَهَا، لَا كَفَّارَةَ لَهَا إِلَّا ذَلِكَ».\n" +
+                        "• أما السهر المتعمد طوال الليل مع العلم أنه سيضيع صلاة الفجر فهو تفريط يُلام عليه الإنسان؛ فاجعل النوم مبكراً وضبط منبه قوي (أو تنبيه الفجر في التطبيق) سبباً لإعانتك.\n\n" +
+                        "💬 هل المشكلة معاك غالباً في صلاة الفجر ولا صلاة تانية؟"
+                } else {
+                    "😴 Missing Prayer Due to Sleep or Forgetfulness:\n\n" +
+                        "If unintentional (after taking reasonable means like setting an alarm), there is no sin—simply pray it immediately upon waking or remembering (Bukhari & Muslim)."
+                }
+            }
+
+            // 1D. Making up missed prayers (قضاء الفوائت)
+            if (isMakeupPast) {
+                return if (isAr) {
+                    "🔄 كيفية قضاء الصلوات الفائتة:\n\n" +
+                        "• إذا كانت الصلوات الفائتة قليلة (صلاة أو يوم أو يومين): تقضيها بالترتيب فوراً (مثلاً الظهر ثم العصر ثم المغرب...).\n" +
+                        "• إذا كانت فوائت كثيرة من فترة طويلة أو سنوات: اختلف أهل العلم، فذهب الجمهور إلى وجوب قضائها تدريجياً بقدر استطاعتك (مثلاً تصلي مع كل فرض حاضر فرضاً مثله من الفائت حتى يغلب على ظنك براءة ذمتك)، وذهب بعض المحققين (كابن تيمية) إلى أن المتعمد تركها زماناً ثم تاب تلزمه التوبة النصوح والإكثار من النوافل والمحافظة التامة على الصلوات الحاضرة.\n" +
+                        "• والأحوط والأريح للقلب: التوبة الصادقة + المحافظة على الصلوات الحالية + قضاء صلاة فائتة مع كل صلاة حاضرة بيسر وبدون مشقة.\n\n" +
+                        "💬 هل الفوائت اللي بتسأل عنها صلوات اليوم فقط ولا فترة قديمة؟"
+                } else {
+                    "🔄 Making Up Missed Prayers:\n\n" +
+                        "For a few missed prayers, make them up in order right away. For long past periods, the majority recommend praying one makeup prayer alongside each current prayer until you feel your obligation is fulfilled, alongside sincere repentance."
+                }
+            }
+
+            // 1E. Laziness / struggling to stay consistent with prayer
+            if (isLazinessOrConsistency) {
+                return if (isAr) {
+                    "💪 خطوات عملية مجرّبة للمواظبة على الصلاة والتغلب على الكسل:\n\n" +
+                        "1) **قاعدة الـ 5 دقائق**: لا تقل «لسه هقوم أتوضأ وأصلي»، فقط قم وتوضأ فور سماع الأذان، وبمجرد الوضوء ستجد نفسك تصلي بسهولة.\n" +
+                        "2) **ابدأ بالفرائض فقط** أولاً حتى يثبت قلبك وتعتاد عليها، ثم أضف السنن تدريجياً.\n" +
+                        "3) **ادعُ بدعاء نبي الله إبراهيم عليه السلام**: ﴿رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِن ذُرِّيَّتِي ۚ رَبَّنَا وَتَقَبَّلْ دُعَاءِ﴾ [إبراهيم: 40].\n" +
+                        "4) **لا تستسلم إذا قصّرت في فرض**: الشيطان يريد أن يقول لك «أنت فوتّ الظهر فسيب العصر كمان»، بل صلّ العصر فوراً وارجع، فالحسنات يذهبن السيئات.\n\n" +
+                        "💬 إيه أكتر وقت بتحس فيه بالكسل عن الصلاة عشان نركز عليه سوا؟"
+                } else {
+                    "💪 Practical Steps to Stay Consistent in Prayer:\n\n" +
+                        "1) Make Wudu immediately when Adhan sounds. 2) Focus on the 5 fard prayers first to build momentum. 3) Make Prophet Ibrahim's dua (Quran 14:40). 4) Never let one missed prayer make you skip the next."
+                }
+            }
+
+            // 1F. Waswas (obsessive doubts) in prayer
+            if (isWaswas) {
+                return if (isAr) {
+                    "🧠 علاج الوسواس والشك في الصلاة:\n\n" +
+                        "• إذا كان الشك نادراً: ابْنِ على اليقين (العدد الأقل) وأتمّ صلاتك ثم اسجد سجدتين للسهو قبل السلام (رواه مسلم).\n" +
+                        "• أما إذا كان الشك **كثيراً ومتكرراً (وسواس)**: فالعلاج الشرعي والنبوي هو **الإعراض التام عنه وعدم الالتفات إليه** وعدم إعادة الصلاة أو الوضوء أبداً، لأن الاستجابة للوسواس تزيده قوة؛ وقد أرشدنا النبي ﷺ للاستعاذة بالله من الشيطان والنفث عن اليسار ثلاثاً عند الوسوسة في الصلاة (رواه مسلم).\n\n" +
+                        "💬 هل الوسواس عندك في عدد الركعات ولا في النية وتكبيرة الإحرام؟"
+                } else {
+                    "🧠 Dealing with Waswas (Doubts) in Prayer:\n\n" +
+                        "For occasional doubt, build on the lesser certain count and do Sujud as-Sahw before Salam. For frequent/obsessive doubts (Waswas), ignore them completely and do not repeat the prayer; seek refuge in Allah (Sahih Muslim)."
+                }
+            }
+
+            // 1G. General delay of prayer in colloquial phrasing ("باخر الصلاه / بصليها بعد ...")
+            if (isDelayOrMiss) {
+                return if (isAr) {
+                    "⏰ حكم تأخير الصلاة:\n\n" +
+                        "• **التأخير داخل وقت الصلاة** (قبل دخول وقت الصلاة التالية): الصلاة صحيحة ولا إثم فيه، لكن الأفضل والأعظم أجراً أداؤها في أول وقتها (ما عدا صلاة العشاء فيُستحب تأخيرها قليلاً ما لم يشق).\n" +
+                        "• **تأخير الصلاة حتى يخرج وقتها عمداً بلا عذر شرعي**: حرام ومن كبائر الذنوب؛ لقوله تعالى: ﴿فَوَيْلٌ لِّلْمُصَلِّينَ * الَّذِينَ هُمْ عَن صَلَاتِهِمْ سَاهُونَ﴾ [الماعون: 4-5].\n" +
+                        "• **الأعذار المعتبرة**: النوم غير المتعمد، النسيان، الإغماء أو المرض الشديد، أو الضرورة القصوى كالامتحان أو الجراحة التي يجوز فيها الجمع عند الحاجة.\n\n" +
+                        "💬 لو حابب تشرح لي السبب أو الظرف اللي بيخليك تتأخر عنها، قولّي وهجاوبك بحكم حالتك بالتفصيل."
+                } else {
+                    "⏰ Delaying Prayer:\n\n" +
+                        "Praying before the prayer's time window closes is valid (though early is best). Intentionally letting the time expire without a valid excuse is a major sin (Quran 107:4-5). Share your specific situation if you'd like tailored guidance."
+                }
+            }
+        }
+
+        // 2. REPENTANCE FOLLOW-UPS ("برجع للذنب تاني / هل ربنا هيغفرلي؟")
+        if (activeTopic == ChatTopic.REPENTANCE && listOf("برجع", "رجعت", "تاني", "مرات", "هيغفر", "يغفرلي", "ذنب", "معصيه", "ياس", "يئست").any { norm.contains(it) }) {
+            return if (isAr) {
+                "🤍 إذا تبت ثم ضعفت وعدت للذنب — لا تيأس أبداً من رحمة الله:\n\n" +
+                    "• كلما وقعت في الذنب بادر بتجديد التوبة فوراً، فالله تعالى لا يملّ من المغفرة حتى يملّ العبد من الاستغفار.\n" +
+                    "📖 في الحديث القدسي الصحيح (متفق عليه): «أذنب عبدٌ ذنباً فقال: اللهم اغفر لي ذنبي، فقال الله: أذنب عبدي ذنباً فعلم أن له رباً يغفر الذنب ويأخذ بالذنب... قد غفرتُ لعبدي» — وتكرر ذلك ثلاث مرات!\n" +
+                    "• أهم خطوة عملية لعدم العودة: ابتعد عن **أسباب وبيئة الذنب** (المكان، التطبيقات، أو أوقات الفراغ والخلوة)، واستبدلها بصحبة صالحة وورد يومي.\n\n" +
+                    "💬 تذكر دائماً: ﴿إِنَّ اللَّهَ يَغْفِرُ الذُّنُوبَ جَمِيعًا﴾ [الزمر: 53]. هل تحتاج خطوات عملية للثبات على التوبة؟"
+            } else {
+                "🤍 Returning to a Sin After Repenting:\n\n" +
+                    "Never despair of Allah's mercy (Quran 39:53). Renew your repentance every single time (Bukhari & Muslim), and remove the triggers/environment that lead back to the sin."
+            }
+        }
+
+        // 3. SHORT CONTEXTUAL FOLLOW-UP QUESTIONS ("والدليل؟", "طيب والحل؟", "أعمل إيه؟", "اشرح ببساطة")
+        val isShortFollowUp = norm.length <= 36 && history.isNotEmpty()
+        if (isShortFollowUp) {
+            if (listOf("والدليل", "الدليل", "دليل", "اثبات", "الايه", "الحديث").any { norm.contains(it) } && prevUserQ.isNotBlank()) {
+                val dorar = searchDorarHadith(prevUserQ)
+                if (!dorar.isNullOrBlank()) return dorar
+            }
+            if (listOf("والحل", "الحل", "اعمل ايه", "ايه الحل", "اتصرف ازاي", "انصحني").any { norm.contains(it) }) {
+                return when (activeTopic) {
+                    ChatTopic.PRAYER -> if (isAr) {
+                        "💡 الحل العملي السريع للمحافظة على الصلاة:\n1) توضأ قبل انشغالك بوقت قصير.\n2) فعّل تنبيهات الأذان والإقامة في التطبيق.\n3) صلّ الفرض في وقته مهما كان انشغالك (5 دقائق فقط)، واستغفر عما مضى."
+                    } else "💡 Practical tip: Keep Wudu ready, enable Adhan alerts, and pray the 5-minute fard before the window closes."
+                    ChatTopic.REPENTANCE -> if (isAr) {
+                        "💡 الحل العملي للثبات على التوبة:\n1) احذف أو ابتعد فوراً عن السبب الذي يوقعك في الذنب.\n2) صلّ ركعتي توبة واستغفر الله بصدق.\n3) اشغل وقت فراغك بالقرآن أو عمل نافع."
+                    } else "💡 Remove triggers, pray 2 rak'ahs of repentance, and fill free time with beneficial habits."
+                    ChatTopic.GAMES_DICE -> if (isAr) {
+                        "💡 البديل الحلال والممتع:\nاستبدل ألعاب النرد والقمار بألعاب الألغاز، الذاكرة، السباقات النظيفة، أو الرياضة المفيدة مع الحفاظ على أوقات الصلاة."
+                    } else "💡 Replace dice/gambling games with clean puzzle, trivia, or sports games that don't distract from prayer."
+                    else -> null
+                }
+            }
+        }
+
+        return null
+    }
+
     private val knowledgeBase: List<AiKnowledgeEntry> = listOf(
         // 1. النرد / النردشير / اللودو / الطاولة / الزهر
         AiKnowledgeEntry(
+            ChatTopic.GAMES_DICE,
             listOf(listOf("نرد"), listOf("نرده"), listOf("النرد"), listOf("النرده"), listOf("نردشير"), listOf("الزهر"), listOf("لودو"), listOf("الطاوله"), listOf("طاوله الزهر"), listOf("dice"), listOf("ludo")),
             "⚖️ حكم اللعب بالنرد (الزهر / النردشير / الطاولة / اللودو):\n\n" +
                 "• ذهب جمهور العلماء (الأئمة الأربعة: أبو حنيفة ومالك وأحمد والشافعي في المعتمد) إلى تحريم اللعب بالنرد حتى لو كان بغير مال (بغير قمار)، سواء كان حقيقياً أو إلكترونياً؛ لورود النهي الصريح والوعيد الشديد فيه.\n\n" +
@@ -83,19 +371,21 @@ object MuslimAiEngine {
                 "2) عن أبي موسى الأشعري رضي الله عنه أن النبي ﷺ قال: «مَنْ لَعِبَ بِالنَّرْدِ فَقَدْ عَصَى اللَّهَ وَرَسُولَهُ» (رواه أبو داود وأحمد وصححه الألباني).\n\n" +
                 "• أما إذا اقترن بمال أو رهان (قمار) فهو محرم بالإجماع وأشد إثماً. والأولى للمسلم استبداله بألعاب مباحة تنفع العقل ولا تعتمد على النرد.",
             "⚖️ Ruling on Dice Games (Nard / Ludo / Backgammon):\n\n" +
-                "The majority of scholars (the four major schools) rule that playing with dice is Haram even without gambling, based on the authentic Hadith in Sahih Muslim: \"Whoever plays with dice (Nardashir), it is as if he dipped his hand in the flesh and blood of a pig,\" and in Abu Dawud: \"Whoever plays with dice has disobeyed Allah and His Messenger.\""
+                "The majority of scholars (the four major schools) rule that playing with dice is Haram even without gambling, based on the authentic Hadith in Sahih Muslim and Abu Dawud."
         ),
         // 2. الشطرنج
         AiKnowledgeEntry(
+            ChatTopic.GAMES_DICE,
             listOf(listOf("شطرنج"), listOf("chess")),
             "⚖️ حكم لعب الشطرنج:\n\n" +
                 "• إذا كان بعوض (قمار أو رهان مالي) أو صدّ عن ذكر الله والصلاة فهو حرام بالإجماع.\n" +
                 "• أما إذا خلا من القمار ولم يشغل عن واجب أو صلاة ولم يحتوي على تماثيل مجسمة واضحة، فقد اختلف فيه العلماء: كرهه الشافعية وأباحه بعضهم للترويح وتنشيط الذهن، بينما حرّمه جمهور الحنفية والمالكية والحنابلة سداً للذريعة. والورع تركه إذا ألهى عن الطاعات.",
             "⚖️ Ruling on Chess:\n\n" +
-                "If it involves gambling or causes neglect of prayer/obligations, it is Haram by consensus. If free of gambling, statues, and neglect of duties, scholars differed: some Shafi'i scholars considered it disliked or permissible for mental exercise, while the majority of Hanafi, Maliki, and Hanbali scholars prohibited it."
+                "If it involves gambling or causes neglect of prayer/obligations, it is Haram by consensus. If free of gambling, statues, and neglect of duties, scholars differed between disliked/permissible (some Shafi'is) and prohibited (majority)."
         ),
         // 3. الألعاب الإلكترونية / ببجي / فري فاير
         AiKnowledgeEntry(
+            ChatTopic.GAMES_DICE,
             listOf(listOf("العاب", "الكترونيه"), listOf("العاب", "فيديو"), listOf("ببجي"), listOf("فري فاير"), listOf("بلايستيشن"), listOf("العاب", "حرام"), listOf("video games")),
             "⚖️ حكم الألعاب الإلكترونية:\n\n" +
                 "الأصل في الألعاب الإباحة ما لم تتضمن محرماً، وتُباح بالضوابط الشرعية التالية:\n" +
@@ -108,6 +398,7 @@ object MuslimAiEngine {
         ),
         // 4. الأغاني والموسيقى
         AiKnowledgeEntry(
+            ChatTopic.MUSIC,
             listOf(listOf("اغاني"), listOf("موسيقي"), listOf("الموسيقي"), listOf("الغناء"), listOf("المعازف"), listOf("music"), listOf("songs")),
             "⚖️ حكم سماع الأغاني والموسيقى:\n\n" +
                 "• ذهب جمهور أهل العلم (الأئمة الأربعة) إلى تحريم آلات المعازف والموسيقى، باستثناء الدف للنساء في الأعياد والأفراح.\n\n" +
@@ -116,63 +407,68 @@ object MuslimAiEngine {
                 "• وفي صحيح البخاري قال النبي ﷺ: «لَيَكُونَنَّ مِنْ أُمَّتِي أَقْوَامٌ يَسْتَحِلُّونَ الْحِرَ وَالْحَرِيرَ وَالْخَمْرَ وَالْمَعَازِفَ».\n\n" +
                 "• أما الأناشيد الإسلامية الخالية من الموسيقى والكلمات المحرمة فجائزة.",
             "⚖️ Ruling on Music & Songs:\n\n" +
-                "The majority of scholars (all four madhhabs) hold that musical instruments are prohibited (except the daff for women on Eid/weddings), citing Sahih al-Bukhari: \"There will be people from my Ummah who will seek to make lawful adultery, silk, alcohol, and musical instruments.\" Clean acapella nasheeds without instruments are permissible."
+                "The majority of scholars (all four madhhabs) hold that musical instruments are prohibited (except the daff for women on Eid/weddings), citing Sahih al-Bukhari. Clean acapella nasheeds without instruments are permissible."
         ),
         // 5. الربا والفوائد البنكية
         AiKnowledgeEntry(
+            ChatTopic.RIBA_FINANCE,
             listOf(listOf("ربا"), listOf("الربا"), listOf("فوائد", "بنك"), listOf("شهادات", "ادخار"), listOf("قرض", "فائده"), listOf("riba"), listOf("interest")),
             "⚖️ حكم الربا والفوائد الربوية:\n\n" +
                 "• الربا من أكبر الكبائر وحرام بالكتاب والسنة والإجماع.\n" +
-                "📖 قال تعالى: ﴿وَأَحَلَّ اللَّهُ الْبَيْعَ وَحَرَّمَ الرِّبَا﴾ [البقرة: 275]، وقال: ﴿يَا أَيُّهَا الَّذِينَ آمَنُوا اتَّقُوا اللَّهَ وَذَرُوا مَا بَقِيَ مِنَ الرِّبَا﴾.\n" +
+                "📖 قال تعالى: ﴿وَأَحَلَّ اللَّهُ الْبَيْعَ وَحَرَّمَ الرِّبَا﴾ [البقرة: 275].\n" +
                 "• وفي صحيح مسلم: «لَعَنَ رَسُولُ اللَّهِ ﷺ آكِلَ الرِّبَا، وَمُوكِلَهُ، وَكَاتِبَهُ، وَشَاهِدَيْهِ».\n" +
                 "• والبديل الشرعي هو التعاملات الإسلامية المنضبطة كالمرابحة الشرعية والمضاربة الحقيقية والمشاركة في الأصول المباحة.",
             "⚖️ Ruling on Riba (Usury / Interest):\n\n" +
-                "Riba is a major sin strictly forbidden by the Quran (2:275) and Sahih Muslim, where the Prophet ﷺ cursed the one who consumes, pays, records, and witnesses Riba."
+                "Riba is a major sin strictly forbidden by the Quran (2:275) and Sahih Muslim."
         ),
         // 6. التدخين والفيب والشيشة
         AiKnowledgeEntry(
+            ChatTopic.GENERAL,
             listOf(listOf("تدخين"), listOf("سجائر"), listOf("سجاير"), listOf("فيب"), listOf("شيشه"), listOf("smoking"), listOf("vape")),
             "⚖️ حكم التدخين والسجائر الإلكترونية (الفيب) والشيشة:\n\n" +
                 "• التدخين بجميع أنواعه حرام شرعاً لما ثبت طبياً من ضرره البالغ بالصحة والمال وإيذاء الآخرين.\n" +
-                "📖 الدليل:\n" +
-                "• قال تعالى: ﴿وَلَا تُلْقُوا بِأَيْدِيكُمْ إِلَى التَّهْلُكَةِ﴾ [البقرة: 195]، وقال: ﴿وَيُحِلُّ لَهُمُ الطَّيِّبَاتِ وَيُحَرِّمُ عَلَيْهِمُ الْخَبَائِثَ﴾ [الأعراف: 157].\n" +
-                "• وقال النبي ﷺ: «لا ضَرَرَ ولا ضِرارَ» (حديث صحيح).",
+                "📖 قال تعالى: ﴿وَلَا تُلْقُوا بِأَيْدِيكُمْ إِلَى التَّهْلُكَةِ﴾ [البقرة: 195]، وقال النبي ﷺ: «لا ضَرَرَ ولا ضِرارَ» (حديث صحيح).",
             "⚖️ Ruling on Smoking & Vaping:\n\n" +
-                "Prohibited (Haram) due to proven severe harm to health, wasting wealth, and harming others: \"Do not throw yourselves into destruction\" (2:195) and \"There should be neither harming nor reciprocating harm.\""
+                "Prohibited (Haram) due to proven severe harm to health, wasting wealth, and harming others (Quran 2:195)."
         ),
         // 7. القمار والمراهنات
         AiKnowledgeEntry(
+            ChatTopic.GAMES_DICE,
             listOf(listOf("قمار"), listOf("ميسر"), listOf("رهان"), listOf("مراهنات"), listOf("gambling"), listOf("betting")),
             "⚖️ حكم القمار والمراهنات:\n\n" +
                 "• القمار (الميسر) بجميع صوره التقليدية والإلكترونية حرام ومن الكبائر.\n" +
-                "📖 قال تعالى: ﴿يَا أَيُّهَا الَّذِينَ آمَنُوا إِنَّمَا الْخَمْرُ وَالْمَيْسِرُ وَالْأَنصَابُ وَالْأَزْلَامُ رِجْسٌ مِّنْ عَمَلِ الشَّيْطَانِ فَاجْتَنِبُوهُ لَعَلَّكُمْ تُفْلِحُونَ﴾ [المائدة: 90].",
+                "📖 قال تعالى: ﴿إِنَّمَا الْخَمْرُ وَالْمَيْسِرُ وَالْأَنصَابُ وَالْأَزْلَامُ رِجْسٌ مِّنْ عَمَلِ الشَّيْطَانِ فَاجْتَنِبُوهُ﴾ [المائدة: 90].",
             "⚖️ Ruling on Gambling & Betting:\n\n" +
                 "Strictly Haram and a major sin (Quran 5:90), including all online betting and paid chance-based wagering."
         ),
         // 8. الغيبة والنميمة
         AiKnowledgeEntry(
+            ChatTopic.GENERAL,
             listOf(listOf("غيبه"), listOf("نميمه"), listOf("backbiting"), listOf("gossip")),
             "⚖️ حكم الغيبة والنميمة:\n\n" +
                 "• الغيبة (ذكرك أخاك بما يكره في غيبته) والنميمة (نقل الكلام للإفساد بين الناس) من كبائر الذنوب.\n" +
-                "📖 قال تعالى: ﴿وَلَا يَغْتَب بَّعْضُكُم بَعْضًا ۚ أَيُحِبُّ أَحَدُكُمْ أَن يَأْكُلَ لَحْمَ أَخِيهِ مَيْتًا فَكَرِهْتُمُوهُ﴾ [الحجرات: 12].\n" +
-                "• وفي صحيح البخاري ومسلم: «لا يَدْخُلُ الجَنَّةَ قَتَّاتٌ» (أي نمّام).\n" +
+                "📖 قال تعالى: ﴿وَلَا يَغْتَب بَّعْضُكُم بَعْضًا﴾ [الحجرات: 12]، وفي الصحيحين: «لا يَدْخُلُ الجَنَّةَ قَتَّاتٌ» (أي نمّام).\n" +
                 "• وكفارتها التوبة النصوح، والاستغفار لمن اغتبته، وذكره بالخير في المجالس التي ذكرته فيها بسوء.",
             "⚖️ Ruling on Backbiting & Gossip:\n\n" +
-                "Both are major sins explicitly forbidden in Quran (49:12) and Sahih al-Bukhari/Muslim. Repent sincerely, make dua for the person, and speak well of them."
+                "Both are major sins explicitly forbidden in Quran (49:12) and Sahih al-Bukhari/Muslim."
         ),
-        // 9. حكم ترك الصلاة / التهاون في الصلاة
+        // 9. حكم ترك الصلاة / تارك الصلاة
         AiKnowledgeEntry(
+            ChatTopic.PRAYER,
             listOf(listOf("ترك", "الصلاه"), listOf("تارك", "الصلاه"), listOf("تاخير", "الصلاه"), listOf("نسيان", "الصلاه"), listOf("leaving prayer")),
             "⚖️ حكم ترك الصلاة أو تأخيرها:\n\n" +
                 "• الصلاة عمود الإسلام وهي أول ما يُحاسب عليه العبد يوم القيامة، وتعمد تركها من أعظم الكبائر.\n" +
+                "• من تركها جحوداً لوجوبها فقد كفر بالإجماع، ومن تركها تكاسلاً وتهاوناً فقد ارتكب إثماً عظيماً واختلف العلماء في كفره كفراً أكبر أم أصغر، وهو على خطر عظيم ما لم يتب.\n" +
                 "📖 قال تعالى: ﴿إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا﴾ [النساء: 103].\n" +
                 "• وفي صحيح مسلم قال ﷺ: «بَيْنَ الرَّجُلِ وَبَيْنَ الشِّرْكِ وَالْكُفْرِ تَرْكُ الصَّلَاةِ».\n" +
-                "• ومن نام عنها أو نسيها فليصلّها فور تذكرها: «مَنْ نَسِيَ صَلَاةً أَوْ نَامَ عَنْهَا فَكَفَّارَتُهَا أَنْ يُصَلِّيَهَا إِذَا ذَكَرَهَا» (متفق عليه).",
+                "• ومن نام عنها أو نسيها فليصلّها فور تذكرها (متفق عليه).\n\n" +
+                "💬 لو عندك ظرف معين بيخليك تتأخر عن الصلاة (زي درس أو شغل أو نوم)، احكي لي عنه وهجاوبك بحكم حالتك بالتفصيل.",
             "⚖️ Ruling on Abandoning or Delaying Prayer:\n\n" +
-                "Prayer is the pillar of Islam (Quran 4:103). Deliberately abandoning it is among the gravest sins (Sahih Muslim). If missed due to sleep or forgetfulness, pray it immediately upon remembering (Bukhari & Muslim)."
+                "Prayer is the pillar of Islam (Quran 4:103). Deliberately abandoning it is among the gravest sins (Sahih Muslim). If missed due to unintentional sleep or forgetfulness, pray it immediately upon remembering (Bukhari & Muslim)."
         ),
         // 10. قصر وجمع الصلاة للمسافر
         AiKnowledgeEntry(
+            ChatTopic.PRAYER,
             listOf(listOf("قصر", "الصلاه"), listOf("جمع", "الصلاه"), listOf("صلاه", "المسافر"), listOf("traveler prayer")),
             "⚖️ حكم قصر وجمع الصلاة للمسافر:\n\n" +
                 "• يُسن للمسافر (مسافة تقارب 80 كم فأكثر عند الجمهور) قصر الصلاة الرباعية (الظهر والعصر والعشاء) إلى ركعتين، ولا تُقصر الفجر ولا المغرب.\n" +
@@ -183,6 +479,7 @@ object MuslimAiEngine {
         ),
         // 11. سجود السهو
         AiKnowledgeEntry(
+            ChatTopic.PRAYER,
             listOf(listOf("سجود", "السهو"), listOf("نسيت", "ركعه"), listOf("شكيت", "الصلاه"), listOf("sujud sahw")),
             "⚖️ أحكام سجود السهو:\n\n" +
                 "سجود السهو سجدتان يجبر بهما المصلي الخلل في صلاته:\n" +
@@ -194,6 +491,7 @@ object MuslimAiEngine {
         ),
         // 12. الوضوء ونواقضه
         AiKnowledgeEntry(
+            ChatTopic.WUDU_TAHARAH,
             listOf(listOf("نواقض", "الوضوء"), listOf("كيفيه", "الوضوء"), listOf("شروط", "الوضوء"), listOf("الوضوء"), listOf("wudu")),
             "💧 فروض الوضوء ونواقضه:\n\n" +
                 "• فروض الوضوء (سورة المائدة: 6): غسل الوجه مع المضمضة والاستنشاق، غسل اليدين إلى المرفقين، مسح الرأس والأذنين، غسل الرجلين إلى الكعبين، والترتيب والموالاة.\n" +
@@ -203,6 +501,7 @@ object MuslimAiEngine {
         ),
         // 13. الغسل من الجنابة
         AiKnowledgeEntry(
+            ChatTopic.WUDU_TAHARAH,
             listOf(listOf("غسل", "الجنابه"), listOf("كيفيه", "الغسل"), listOf("الجنابه"), listOf("ghusl")),
             "💧 كيفية الغسل من الجنابة:\n\n" +
                 "• الغسل المجزئ: النية بالقلب، ثم تعميم جميع البدن بالماء مع المضمضة والاستنشاق.\n" +
@@ -212,6 +511,7 @@ object MuslimAiEngine {
         ),
         // 14. التيمم
         AiKnowledgeEntry(
+            ChatTopic.WUDU_TAHARAH,
             listOf(listOf("تيمم"), listOf("التيمم"), listOf("tayammum")),
             "🏜️ كيفية التيمم وشروطه:\n\n" +
                 "• يُشرع التيمم عند فقد الماء أو العجز عن استعماله لمرض أو برد شديد يخشى منه الضرر (سورة النساء: 43).\n" +
@@ -221,16 +521,18 @@ object MuslimAiEngine {
         ),
         // 15. المسح على الخفين والجوارب
         AiKnowledgeEntry(
+            ChatTopic.WUDU_TAHARAH,
             listOf(listOf("المسح", "الخفين"), listOf("المسح", "الجوارب"), listOf("الشراب", "الوضوء"), listOf("wiping socks")),
             "🧦 أحكام المسح على الخفين والجوارب:\n\n" +
                 "• يجوز المسح على الجوارب الساترة للكعبين بشرط لبسها على طهارة كاملة (بعد وضوء).\n" +
                 "• المدة: يوم وليلة (24 ساعة) للمقيم، وثلاثة أيام بلياليهن (72 ساعة) للمسافر، وتبدأ المدة من أول مسحة بعد الحدث (رواه مسلم).\n" +
                 "• يُمسح أعلى الجورب مرة واحدة بالماء، ويبطل المسح بانتهاء المدة أو خلع الجورب أو وجوب الغسل.",
             "🧦 Wiping Over Socks (Khuffayn):\n\n" +
-                "Permissible if put on in a state of complete Wudu: 24 hours for residents, 72 hours for travelers, starting from the first wipe after breaking Wudu (Sahih Muslim)."
+                "Permissible if put on in a state of complete Wudu: 24 hours for residents, 72 hours for travelers (Sahih Muslim)."
         ),
         // 16. الصيام ومبطلاته
         AiKnowledgeEntry(
+            ChatTopic.FASTING,
             listOf(listOf("مبطلات", "الصيام"), listOf("مفطرات"), listOf("يفطر", "الصائم"), listOf("اكل", "ناسي"), listOf("الصيام"), listOf("fasting")),
             "🌙 مبطلات الصيام وأحكامه:\n\n" +
                 "• مبطلات الصيام: الأكل والشرب عمداً، الجماع في نهار رمضان، إنزال المني عمداً، القيء عمداً، الإبر المغذية، والحيض والنفاس.\n" +
@@ -240,6 +542,7 @@ object MuslimAiEngine {
         ),
         // 17. الزكاة ونصابها
         AiKnowledgeEntry(
+            ChatTopic.ZAKAT,
             listOf(listOf("زكاه"), listOf("الزكاه"), listOf("نصاب", "الزكاه"), listOf("zakat")),
             "💰 أحكام الزكاة ونصابها:\n\n" +
                 "• تجب الزكاة في المال إذا بلغ النصاب وحال عليه الحول الهجري (سنة قمرية كاملة).\n" +
@@ -250,16 +553,18 @@ object MuslimAiEngine {
         ),
         // 18. قراءة القرآن بدون وضوء وللحائض
         AiKnowledgeEntry(
+            ChatTopic.QURAN,
             listOf(listOf("قراءه", "القران", "وضوء"), listOf("مس", "المصحف"), listOf("الحائض", "القران"), listOf("quran without wudu")),
             "📖 حكم قراءة القرآن بدون وضوء ومن الهاتف:\n\n" +
                 "• تجوز قراءة القرآن عن ظهر قلب أو من شاشة الهاتف بدون وضوء، لأن الهاتف لا يأخذ حكم المصحف الورقي.\n" +
-                "• أما مسّ المصحف الورقي مباشرة فلا يجوز إلا على طهارة (وضوء) عند جمهور العلماء؛ لقوله تعالى: ﴿لَا يَمَسُّهُ إِلَّا الْمُطَهَّرُونَ﴾ [الواقعة: 79]، وحديث: «لا يمس القرآن إلا طاهر».\n" +
+                "• أما مسّ المصحف الورقي مباشرة فلا يجوز إلا على طهارة (وضوء) عند جمهور العلماء؛ لقوله تعالى: ﴿لَا يَمَسُّهُ إِلَّا الْمُطَهَّرُونَ﴾ [الواقعة: 79].\n" +
                 "• ويجوز للحائض قراءة القرآن من الهاتف أو عن ظهر قلب بنية الذكر أو المراجعة عند المالكية واختيار ابن تيمية.",
             "📖 Reading Quran Without Wudu:\n\n" +
                 "Reciting from memory or from a phone screen without Wudu is permissible. Touching a physical Mushaf directly requires Wudu according to the majority of scholars."
         ),
         // 19. التوبة النصوح
         AiKnowledgeEntry(
+            ChatTopic.REPENTANCE,
             listOf(listOf("التوبه"), listOf("اتوب"), listOf("غفران", "الذنوب"), listOf("توبه", "نصوح"), listOf("repentance"), listOf("tawbah")),
             "🤲 شروط التوبة النصوح:\n\n" +
                 "قال تعالى: ﴿قُلْ يَا عِبَادِيَ الَّذِينَ أَسْرَفُوا عَلَىٰ أَنفُسِهِمْ لَا تَقْنَطُوا مِن رَّحْمَةِ اللَّهِ ۚ إِنَّ اللَّهَ يَغْفِرُ الذُّنُوبَ جَمِيعًا﴾ [الزمر: 53].\n" +
@@ -273,6 +578,7 @@ object MuslimAiEngine {
         ),
         // 20. كفارة اليمين والنذر
         AiKnowledgeEntry(
+            ChatTopic.OATH,
             listOf(listOf("كفاره", "اليمين"), listOf("حلفت", "يمين"), listOf("النذر"), listOf("oath expiation")),
             "⚖️ كفارة اليمين (الحلف بالله والحنث فيه):\n\n" +
                 "قال تعالى في سورة المائدة (آية 89):\n" +
@@ -284,6 +590,7 @@ object MuslimAiEngine {
         ),
         // 21. بر الوالدين
         AiKnowledgeEntry(
+            ChatTopic.PARENTS,
             listOf(listOf("بر", "الوالدين"), listOf("عقوق", "الوالدين"), listOf("طاعه", "الوالدين"), listOf("parents")),
             "❤️ برّ الوالدين في الإسلام:\n\n" +
                 "• قرن الله طاعة الوالدين والإحسان إليهما بعبادته وحده: ﴿وَقَضَىٰ رَبُّكَ أَلَّا تَعْبُدُوا إِلَّا إِيَّاهُ وَبِالْوَالِدَيْنِ إِحْسَانًا﴾ [الإسراء: 23].\n" +
@@ -294,16 +601,18 @@ object MuslimAiEngine {
         ),
         // 22. صلاة الوتر والضحى وقيام الليل
         AiKnowledgeEntry(
-            listOf(listOf("الوتر"), listOf("صلاه", "الضحى"), listOf("الضحي"), listOf("قيام", "الليل"), listOf("التهجد"), listOf("witr"), listOf("duha")),
+            ChatTopic.PRAYER,
+            listOf(listOf("الوتر"), listOf("صلاه", "الضحي"), listOf("قيام", "الليل"), listOf("التهجد"), listOf("witr"), listOf("duha")),
             "🌙 سنن الوتر والضحى وقيام الليل:\n\n" +
                 "• صلاة الوتر: سنة مؤكدة لم يتركها النبي ﷺ حضراً ولا سفراً، وقتها من بعد العشاء حتى طلوع الفجر، وأقلها ركعة وأدنى الكمال ثلاث ركعات.\n" +
                 "• صلاة الضحى: وقتها من بعد شروق الشمس بربع ساعة حتى قبيل الظهر بعشر دقائق، أقلها ركعتان وتجزئ عن الصدقة عن كل مفصل في الجسد (رواه مسلم).\n" +
-                "• قيام الليل: أفضل الصلاة بعد الفريضة، وخاصة في الثلث الأخير من الليل حيث ينزل ربنا إلى السماء الدنيا.",
+                "• قيام الليل: أفضل الصلاة بعد الفريضة، وخاصة في الثلث الأخير من الليل.",
             "🌙 Witr, Duha & Night Prayer:\n\n" +
                 "Witr is a strongly emphasized Sunnah (min 1 rak'ah, best 3) between Isha and Fajr. Duha (min 2 rak'ahs) starts ~15 min after sunrise until ~10 min before Dhuhr (Sahih Muslim)."
         ),
         // 23. تربية الكلاب والقطط
         AiKnowledgeEntry(
+            ChatTopic.GENERAL,
             listOf(listOf("تربيه", "الكلاب"), listOf("الكلب", "البيت"), listOf("القطط"), listOf("dogs"), listOf("cats")),
             "🐾 حكم تربية الكلاب والقطط:\n\n" +
                 "• القطط: طاهرة ويجوز اقتناؤها والإحسان إليها؛ لقول النبي ﷺ: «إِنَّهَا لَيْسَتْ بِنَجَسٍ، إِنَّهَا مِنَ الطَّوَّافِينَ عَلَيْكُمْ وَالطَّوَّافَاتِ» (حديث صحيح).\n" +
@@ -313,25 +622,28 @@ object MuslimAiEngine {
         ),
         // 24. الحسد والعين والرقية الشرعية
         AiKnowledgeEntry(
+            ChatTopic.GENERAL,
             listOf(listOf("الحسد"), listOf("العين"), listOf("الرقيه"), listOf("السحر"), listOf("evil eye"), listOf("ruqyah")),
             "🛡️ الوقاية من العين والحسد والرقية الشرعية:\n\n" +
                 "• العين حق كما أخبر النبي ﷺ (متفق عليه)، والسحر حرام وكفر.\n" +
-                "• أفضل التحصين اليومي: المحافظة على الصلوات، وأذكار الصباح والمساء، وآية الكرسي، وقراءة سورة الإخلاص والفلق والناس (المعوذات) ثلاث مرات صباحاً ومساءً وعند النوم، وقول: «أعوذ بكلمات الله التامات من شر ما خلق» (ثلاثاً).",
+                "• أفضل التحصين اليومي: المحافظة على الصلوات، وأذكار الصباح والمساء، وآية الكرسي، وقراءة سورة الإخلاص والفلق والناس ثلاث مرات صباحاً ومساءً وعند النوم، وقول: «أعوذ بكلمات الله التامات من شر ما خلق» (ثلاثاً).",
             "🛡️ Protection from Evil Eye & Ruqyah:\n\n" +
                 "Maintain daily prayers, Morning & Evening Adhkar, Ayat al-Kursi, and Surahs Al-Ikhlas, Al-Falaq, and An-Nas (3x morning, evening, and before sleep)."
         ),
         // 25. الحجاب واللباس الشرعي
         AiKnowledgeEntry(
+            ChatTopic.GENERAL,
             listOf(listOf("الحجاب"), listOf("لبس", "المراه"), listOf("العوره"), listOf("hijab")),
             "🧕 حكم الحجاب الشرعي:\n\n" +
                 "• الحجاب فريضة ثابتة بالقرآن والسنة والإجماع على كل مسلمة بالغة.\n" +
-                "📖 قال تعالى: ﴿وَلْيَضْرِبْنَ بِخُمُرِهِنَّ عَلَىٰ جُيُوبِهِنَّ﴾ [النور: 31]، وقال: ﴿يَا أَيُّهَا النَّبِيُّ قُل لِّأَزْوَاجِكَ وَبَنَاتِكَ وَنِسَاءِ الْمُؤْمِنِينَ يُدْنِينَ عَلَيْهِنَّ مِن جَلَابِيبِهِنَّ﴾ [الأحزاب: 59].\n" +
+                "📖 قال تعالى: ﴿وَلْيَضْرِبْنَ بِخُمُرِهِنَّ عَلَىٰ جُيُوبِهِنَّ﴾ [النور: 31]، وقال: ﴿يُدْنِينَ عَلَيْهِنَّ مِن جَلَابِيبِهِنَّ﴾ [الأحزاب: 59].\n" +
                 "• وشروطه: أن يكون ساتراً، واسعاً غير ضيق، غير شفاف، ولا زينة في نفسه.",
             "🧕 Ruling on Hijab:\n\n" +
-                "Obligatory for every adult Muslim woman by Quran (24:31, 33:59), Sunnah, and scholarly consensus; it must be modest, loose, and non-transparent."
+                "Obligatory for every adult Muslim woman by Quran (24:31, 33:59), Sunnah, and scholarly consensus."
         ),
         // 26. أركان الإسلام والإيمان
         AiKnowledgeEntry(
+            ChatTopic.GENERAL,
             listOf(listOf("اركان", "الاسلام"), listOf("اركان", "الايمان"), listOf("pillars of islam")),
             "🕌 أركان الإسلام والإيمان:\n\n" +
                 "• أركان الإسلام الخمسة (متفق عليه): 1) الشهادتان، 2) إقامة الصلاة، 3) إيتاء الزكاة، 4) صوم رمضان، 5) حج البيت لمن استطاع إليه سبيلاً.\n" +
@@ -341,16 +653,18 @@ object MuslimAiEngine {
         ),
         // 27. التداول والأسهم والعملات الرقمية
         AiKnowledgeEntry(
+            ChatTopic.RIBA_FINANCE,
             listOf(listOf("تداول"), listOf("فوركس"), listOf("كريبتو"), listOf("بيتكوين"), listOf("الاسهم"), listOf("crypto"), listOf("forex"), listOf("stocks")),
             "📈 حكم التداول والأسهم والعملات:\n\n" +
                 "• الأسهم المباحة: يجوز شراء أسهم الشركات التي نشاطها حلال ولا تتعامل بالربا بنسب محرمة (شركات نقية).\n" +
-                "• الفوركس بالرافعة المالية (الهامش) والعقود مقابل الفروقات (CFDs) والخيارات الثنائية: محرمة شرعاً عند المجامع الفقهية لما فيها من الربا (القرض الذي جرّ نفعاً) والغرر والمقامرة.\n" +
-                "• التداول الفوري (Spot) في الأصول المباحة بدون رافعة مالية وبالتقابض الفوري هو الأصل الجائز، والأفضل استشارة هيئة شرعية معتمدة قبل أي استثمار.",
+                "• الفوركس بالرافعة المالية (الهامش) والعقود مقابل الفروقات (CFDs) والخيارات الثنائية: محرمة شرعاً عند المجامع الفقهية لما فيها من الربا والغرر والمقامرة.\n" +
+                "• التداول الفوري (Spot) في الأصول المباحة بدون رافعة مالية وبالتقابض الفوري هو الأصل الجائز.",
             "📈 Ruling on Trading, Stocks & Forex:\n\n" +
-                "Spot trading in Shariah-compliant (halal) company shares is permissible. Leveraged/margin Forex, CFDs, and binary options are prohibited by major Islamic Fiqh councils due to Riba, Gharar, and gambling."
+                "Spot trading in Shariah-compliant company shares is permissible. Leveraged/margin Forex, CFDs, and binary options are prohibited by major Islamic Fiqh councils."
         ),
         // 28. التصوير والصور
         AiKnowledgeEntry(
+            ChatTopic.GENERAL,
             listOf(listOf("التصوير"), listOf("الصور", "حرام"), listOf("الكاميرا"), listOf("photography")),
             "📷 حكم التصوير الفوتوغرافي (بالكاميرا والهاتف):\n\n" +
                 "• ذهب كثير من العلماء المعاصرين (كالشيخ ابن عثيمين وغيره) إلى جواز التصوير الفوتوغرافي بالكاميرا والهاتف لأنه حبسٌ للظل وليس مضاهاة لخلق الله، بشرط ألا يكون فيه محرم أو تبرج أو تعظيم.\n" +
@@ -360,6 +674,7 @@ object MuslimAiEngine {
         ),
         // 29. الدعاء وأوقات الإجابة
         AiKnowledgeEntry(
+            ChatTopic.GENERAL,
             listOf(listOf("اوقات", "استجابه", "الدعاء"), listOf("استجابه", "الدعاء"), listOf("ادعيه"), listOf("dua")),
             "🤲 أعظم أوقات استجابة الدعاء:\n\n" +
                 "1) في السجود («أقرب ما يكون العبد من ربه وهو ساجد» — رواه مسلم).\n" +
@@ -372,12 +687,55 @@ object MuslimAiEngine {
         ),
         // 30. الكذب
         AiKnowledgeEntry(
+            ChatTopic.GENERAL,
             listOf(listOf("الكذب"), listOf("كذب"), listOf("lying")),
             "⚖️ حكم الكذب:\n\n" +
                 "• الكذب حرام ومن صفات المنافقين؛ قال النبي ﷺ: «إِنَّ الكَذِبَ يَهْدِي إِلَى الفُجُورِ، وَإِنَّ الفُجُورَ يَهْدِي إِلَى النَّارِ» (متفق عليه).\n" +
                 "• ولا يُرخص فيه إلا في ثلاث حالات ضيقة وردت في صحيح مسلم: الإصلاح بين المتخاصمين، وفي الحرب، وحديث الزوج لزوجته والزوجة لزوجها بما يطيّب الخاطر ويقوّي المودة بدون ضياع حق.",
             "⚖️ Ruling on Lying:\n\n" +
-                "Strictly forbidden (Bukhari & Muslim), with narrow exceptions in Sahih Muslim only for reconciling people, in war, and kind words between spouses without violating rights."
+                "Strictly forbidden (Bukhari & Muslim), with narrow exceptions in Sahih Muslim only for reconciling people, in war, and kind words between spouses."
+        ),
+        // 31. أول من أسلم من الرجال
+        AiKnowledgeEntry(
+            ChatTopic.SEERAH,
+            listOf(listOf("اول", "اسلم", "الرجال"), listOf("first man", "islam")),
+            "📜 أول من أسلم من الرجال الأحرار:\n\n" +
+                "• هو الصحابي الجليل **أبو بكر الصديق** رضي الله عنه (عبد الله بن أبي قحافة)، رفيق النبي ﷺ في الهجرة وأول الخلفاء الراشدين.\n" +
+                "• قال النبي ﷺ فيه: «ما دعوتُ أحداً إلى الإسلام إلا كانت له كبوةٌ وترددٌ ونظر، إلا أبا بكر؛ ما عَكَمَ عنه حين ذكرتُه له، وما تردد فيه».",
+            "📜 First Adult Free Man to Accept Islam:\n\n" +
+                "Abu Bakr as-Siddiq (may Allah be pleased with him), the Prophet's ﷺ closest companion and the first Caliph."
+        ),
+        // 32. أول من أسلم من النساء
+        AiKnowledgeEntry(
+            ChatTopic.SEERAH,
+            listOf(listOf("اول", "اسلم", "النساء"), listOf("first woman", "islam")),
+            "📜 أول من أسلم من النساء (وعلى الإطلاق):\n\n" +
+                "• هي أم المؤمنين **خديجة بنت خويلد** رضي الله عنها، زوجة النبي ﷺ التي آمنت به حين كذّبه الناس، وواسته بنفسها ومالها، وبشّرها الله ببيتٍ في الجنة من قصب لا صخب فيه ولا نصب (متفق عليه).",
+            "📜 First Woman (and First Person Overall) to Accept Islam:\n\n" +
+                "Khadijah bint Khuwaylid (may Allah be pleased with her), Mother of the Believers."
+        ),
+        // 33. أول من أسلم من الصبيان
+        AiKnowledgeEntry(
+            ChatTopic.SEERAH,
+            listOf(listOf("اول", "اسلم", "الصبيان"), listOf("اول", "اسلم", "الاطفال")),
+            "📜 أول من أسلم من الصبيان:\n\n" +
+                "• هو **علي بن أبي طالب** رضي الله عنه، ابن عم النبي ﷺ ورابع الخلفاء الراشدين، وأسلم وهو ابن عشر سنين تقريباً.",
+            "📜 First Youth to Accept Islam:\n\n" +
+                "Ali ibn Abi Talib (may Allah be pleased with him), cousin of the Prophet ﷺ."
+        ),
+        // 34. صحة حديث اطلبوا العلم ولو بالصين
+        AiKnowledgeEntry(
+            ChatTopic.HADITH,
+            listOf(listOf("اطلبوا", "العلم", "الصين"), listOf("العلم", "ولو", "بالصين")),
+            "📚 التحقق من حديث: «اطلبوا العلم ولو بالصين»:\n\n" +
+                "• **الحكم على الحديث**: حديث **ضعيف جداً / باطل لا يصح عن النبي ﷺ**.\n" +
+                "• قال ابن حبان: «باطل لا أصل له»، وحكم عليه ابن الجوزي والألباني بأنه **موضوع (مكذوب على النبي ﷺ)**، وقال العقيلي والبيهقي: «متنه مشهور وأسانيده ضعيفة».\n\n" +
+                "✅ **البديل الصحيح الثابت**:\n" +
+                "• قال النبي ﷺ: «طَلَبُ الْعِلْمِ فَرِيضَةٌ عَلَى كُلِّ مُسْلِمٍ» (رواه ابن ماجه وصححه الألباني لغيره).\n" +
+                "• وفي صحيح مسلم: «مَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا، سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ».",
+            "📚 Hadith Verification: \"Seek knowledge even in China\":\n\n" +
+                "• Grade: Fabricated / Very Weak (Mawdu'/Batil according to Ibn Hibban, Ibn al-Jawzi, and al-Albani).\n" +
+                "• Authentic Alternative: \"Seeking knowledge is an obligation upon every Muslim\" (Ibn Majah, Sahih) and Sahih Muslim: \"Whoever treads a path seeking knowledge, Allah makes easy for him a path to Paradise.\""
         )
     )
 
@@ -408,8 +766,11 @@ object MuslimAiEngine {
         return try {
             val stop = Regex("(ما حكم|هل اللعب|هل يجوز|هل حرام|ما صحة|هل صح|تحقق من|دليل|حديث|صحة حديث|في الاسلام|حرام|حلال)")
             val cleanQ = query.replace(stop, " ").replace(Regex("\\s+"), " ").trim().ifBlank { query }
-            val encoded = URLEncoder.encode(cleanQ, "UTF-8")
-            val raw = httpGet("https://dorar.net/dorar_api.json?skey=$encoded", timeoutMs = 8000) ?: return null
+            // Keep Dorar query focused (max 6 meaningful words so Dorar doesn't match random filler words)
+            val focusedWords = extractContentKeywords(cleanQ).take(6)
+            val searchKey = if (focusedWords.isNotEmpty()) focusedWords.joinToString(" ") else cleanQ
+            val encoded = URLEncoder.encode(searchKey, "UTF-8")
+            val raw = httpGet("https://dorar.net/dorar_api.json?skey=$encoded", timeoutMs = 7500) ?: return null
             val html = JSONObject(raw).optJSONObject("ahadith")?.optString("result", "") ?: return null
             if (html.isBlank()) return null
 
@@ -419,13 +780,20 @@ object MuslimAiEngine {
                 .findAll(html).map { stripHtml(it.groupValues[1]) }.toList()
 
             if (blocks.isEmpty()) return null
+
+            // STRICT RELEVANCE FILTER: never return off-topic hadiths!
+            val relevantPairs = blocks.mapIndexed { idx, txt -> txt to infos.getOrNull(idx).orEmpty() }
+                .filter { (txt, _) -> isRelevantResult(searchKey, txt) }
+                .take(3)
+
+            if (relevantPairs.isEmpty()) return null
+
             val sb = StringBuilder()
             sb.append("📚 نتائج التحقق من الموسوعة الحديثية (الدرر السنية):\n\n")
-            val takeN = minOf(3, blocks.size)
-            for (i in 0 until takeN) {
-                sb.append("• ${blocks[i]}\n")
-                if (i < infos.size && infos[i].isNotBlank()) {
-                    sb.append("  📌 ${infos[i]}\n")
+            for ((txt, info) in relevantPairs) {
+                sb.append("• $txt\n")
+                if (info.isNotBlank()) {
+                    sb.append("  📌 $info\n")
                 }
                 sb.append("\n")
             }
@@ -437,18 +805,30 @@ object MuslimAiEngine {
 
     private fun searchIslamicFatwaWeb(query: String): String? {
         return try {
-            val q = URLEncoder.encode("site:islamqa.info OR site:islamweb.net $query", "UTF-8")
-            val html = httpGet("https://html.duckduckgo.com/html/?q=$q", timeoutMs = 8000) ?: return null
+            val focusedWords = extractContentKeywords(query).take(7)
+            val cleanQuery = if (focusedWords.isNotEmpty()) focusedWords.joinToString(" ") else query
+            val q = URLEncoder.encode("site:islamqa.info OR site:islamweb.net $cleanQuery", "UTF-8")
+            val html = httpGet("https://html.duckduckgo.com/html/?q=$q", timeoutMs = 7500) ?: return null
             val titles = Regex("class=\"result__a\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
                 .findAll(html).map { stripHtml(it.groupValues[1]) }.toList()
             val snippets = Regex("class=\"result__snippet\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
                 .findAll(html).map { stripHtml(it.groupValues[1]) }.toList()
             if (snippets.isEmpty()) return null
+
+            // STRICT RELEVANCE FILTER: reject off-topic fatwa snippets!
+            val relevant = snippets.mapIndexed { idx, snip ->
+                val title = titles.getOrNull(idx).orEmpty()
+                title to snip
+            }.filter { (title, snip) ->
+                isRelevantResult(cleanQuery, "$title $snip")
+            }.take(3)
+
+            if (relevant.isEmpty()) return null
+
             val sb = StringBuilder("🕌 ملخص الفتاوى الشرعية الموثوقة (إسلام سؤال وجواب / إسلام ويب):\n\n")
-            for (i in 0 until minOf(3, snippets.size)) {
-                val t = titles.getOrNull(i).orEmpty()
+            for ((t, s) in relevant) {
                 if (t.isNotBlank()) sb.append("• $t\n")
-                sb.append("  ${snippets[i]}\n\n")
+                sb.append("  $s\n\n")
             }
             sb.toString().trim()
         } catch (_: Exception) {
@@ -456,7 +836,11 @@ object MuslimAiEngine {
         }
     }
 
-    fun answer(question: String, isAr: Boolean): String {
+    fun answer(question: String, isAr: Boolean): String = answerWithHistory(question, emptyList(), isAr)
+
+    fun answerOnline(question: String, isAr: Boolean): String = answer(question, isAr)
+
+    fun answerWithHistory(question: String, history: List<Pair<Boolean, String>>, isAr: Boolean): String {
         val q = question.trim()
         if (q.isEmpty()) {
             return if (isAr) "السلام عليكم! اسألني أي سؤال شرعي أو حديثي وسأجيبك بالدليل من القرآن والسنة الصحيحة 🕌"
@@ -465,24 +849,32 @@ object MuslimAiEngine {
 
         val norm = normalize(q)
 
-        // Greetings
-        if (norm in listOf("السلام عليكم", "سلام عليكم", "اهلا", "مرحبا", "ازيك", "عامل ايه", "hi", "hello", "salam")) {
-            return if (isAr) "وعليكم السلام ورحمة الله وبركاته! أهلاً بك في مسلم AI 🌙\nاسألني في الأحكام الفقهية، الحلال والحرام، صحة الأحاديث، العبادات، أو السيرة النبوية."
-            else "Wa Alaikum Assalam! Welcome to Muslim AI 🌙 Ask me about Islamic rulings, Hadith authenticity, worship, or Seerah."
+        // 1. Greetings
+        if (norm in listOf("السلام عليكم", "سلام عليكم", "اهلا", "مرحبا", "ازيك", "عامل ايه", "صباح الخير", "مساء الخير", "hi", "hello", "salam")) {
+            return if (isAr) {
+                "وعليكم السلام ورحمة الله وبركاته! أهلاً بك في مسلم AI 🌙\nاسألني في الأحكام الفقهية، الحلال والحرام، صحة الأحاديث، العبادات، أو أي ظرف شخصي يواجهك وسآخذ وأعطي معك في الإجابة بالدليل."
+            } else {
+                "Wa Alaikum Assalam! Welcome to Muslim AI 🌙 Ask me about Islamic rulings, Hadith authenticity, worship, or any follow-up situation."
+            }
         }
 
-        // 1. Instant Verified Offline Fiqh & Islamic Rulings Knowledge Base
+        // 2. Dynamic Multi-Turn Conversational & Real-Life Excuse Engine (checks active topic & follow-up intent FIRST!)
+        resolveDynamicConversation(q, history, isAr)?.let { return it }
+
+        // 3. Instant Verified Offline Fiqh, Seerah & Hadith Knowledge Base
         matchLocalKnowledge(q, isAr)?.let { return it }
 
-        // 2. If asking about a Hadith or religious ruling -> query authentic Dorar.net Hadith API + IslamQA/IslamWeb Fatwas
+        // 4. Explicit Hadith verification -> Dorar.net with strict relevance filter
         val isHadithQ = norm.contains("حديث") || norm.contains("صحه") || norm.contains("راوي") || norm.contains("hadith")
         if (isHadithQ) {
             searchDorarHadith(q)?.let { return it }
         }
 
-        if (isReligiousRulingQuery(norm)) {
+        // 5. Religious ruling query -> relevance-gated IslamQA/IslamWeb + Dorar.net
+        val activeTopic = inferConversationTopic(norm, history)
+        if (isReligiousRulingQuery(norm) || activeTopic != ChatTopic.GENERAL) {
             val fatwa = searchIslamicFatwaWeb(q)
-            val dorar = searchDorarHadith(q)
+            val dorar = if (isHadithQ) searchDorarHadith(q) else null
             if (!fatwa.isNullOrBlank() && !dorar.isNullOrBlank()) {
                 return "$fatwa\n\n$dorar"
             }
@@ -490,23 +882,23 @@ object MuslimAiEngine {
             if (!dorar.isNullOrBlank()) return dorar
 
             return if (isAr) {
-                "⚖️ لم أجد فتوى نصية مباشرة في القاعدة المحلية لهذا السؤال التفصيلي.\n\n" +
-                    "• حاول صياغة السؤال بكلمات أوضح (مثال: «ما حكم كذا» أو «ما صحة حديث كذا»)، وتأكد من اتصال الإنترنت للبحث المباشر في الموسوعة الحديثية (الدرر السنية) وفتاوى إسلام سؤال وجواب.\n" +
-                    "• وفي المسائل الفقهية الدقيقة والخاصة يُنصح دائماً بالرجوع لدار الإفتاء أو أحد العلماء الثقات."
+                "⚖️ فهمت سؤالك، وحتى أعطيك حكماً شرعياً دقيقاً بدون تخمين:\n\n" +
+                    "• هل يمكنك توضيح السؤال بجملة محددة (مثال: «ما حكم كذا في الصلاة/الصيام/المعاملات» أو «ما صحة حديث كذا»)؟\n" +
+                    "• وللحالات الشخصية الدقيقة والخاصة، يُنصح دائماً بالتواصل مع دار الإفتاء أو أحد العلماء الثقات."
             } else {
-                "⚖️ No direct local ruling matched this specific question. Try rephrasing clearly with internet connected to search Dorar.net & IslamQA, or consult a qualified scholar."
+                "⚖️ To give you an accurate, evidence-based Islamic ruling without guessing, could you state your question in one clear phrase? For detailed personal cases, consulting a qualified scholar is always best."
             }
         }
 
-        // 3. General Islamic / Hadith fallback via Dorar.net (NEVER Wikipedia plastic-dice definitions!)
-        searchDorarHadith(q)?.let { return it }
+        // 6. General fallback (strictly relevance-gated so unrelated junk is NEVER returned)
         searchIslamicFatwaWeb(q)?.let { return it }
+        searchDorarHadith(q)?.let { return it }
 
         return if (isAr) {
-            "🌙 مسلم AI مخصص للأسئلة الشرعية والإسلامية (الأحكام، العبادات، الحلال والحرام، الأحاديث، والتفسير).\n" +
-                "اكتب سؤالك الشرعي بوضوح (مثال: «ما حكم اللعب بالنرد؟»، «ما نواقض الوضوء؟»، «ما كفارة اليمين؟») وسأجيبك فوراً بالدليل."
+            "🌙 أنا مسلم AI — أساعدك في الأسئلة الشرعية، الأحكام الفقهية، العبادات، صحة الأحاديث، والمواقف اليومية.\n" +
+                "وضّح لي سؤالك أو الموقف الذي تقصده وسأجيبك بدقة وبالدليل إن شاء الله."
         } else {
-            "🌙 Muslim AI is specialized in authentic Islamic rulings, worship, Hadith, and Quran guidance. Ask your question clearly (e.g., 'ruling on dice', 'nullifiers of wudu', 'zakat nisab')."
+            "🌙 I'm Muslim AI — specialized in authentic Islamic rulings, worship, Hadith, and everyday guidance. Share your question clearly and I'll answer with evidence."
         }
     }
 
@@ -547,21 +939,6 @@ object MuslimAiEngine {
         } else {
             "📅 Night-Before Study Plan ($grade — $subjects):\n• Study in 45-min focused blocks + 10-min breaks.\n• Review key summaries first, then solve 2 past exam papers.\n• Sleep early and do a quick 20-min review after Fajr."
         }
-    }
-
-    fun answerOnline(question: String, isAr: Boolean): String = answer(question, isAr)
-
-    fun answerWithHistory(question: String, history: List<Pair<Boolean, String>>, isAr: Boolean): String {
-        val direct = answer(question, isAr)
-        // If user wrote a very short follow-up like "والدليل؟" or "اشرح أكثر", combine with last user question
-        val norm = normalize(question)
-        if (norm.length <= 16 && history.isNotEmpty() && (norm.contains("دليل") || norm.contains("اكثر") || norm.contains("شرح") || norm.contains("لماذا"))) {
-            val prevQ = history.lastOrNull { it.first }?.second
-            if (!prevQ.isNullOrBlank()) {
-                return answer("$prevQ $question", isAr)
-            }
-        }
-        return direct
     }
 
     fun fetchOnThisDayIslamicEvent(hijriDate: String, isAr: Boolean): String {

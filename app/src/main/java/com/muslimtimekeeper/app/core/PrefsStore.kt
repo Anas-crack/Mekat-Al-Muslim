@@ -893,4 +893,14 @@ class PrefsStore(context: Context) {
         }
         return true
     }
+
+    // Persistent Muslim AI conversation history (JSON array of {u, t, d, ms})
+    var muslimAiChatJson: String
+        get() = prefs.getString("muslim_ai_chat_json", "[]") ?: "[]"
+        set(v) = prefs.edit().putString("muslim_ai_chat_json", v).apply()
+
+    fun clearMuslimAiChat() {
+        prefs.edit().remove("muslim_ai_chat_json").apply()
+    }
+
 }
