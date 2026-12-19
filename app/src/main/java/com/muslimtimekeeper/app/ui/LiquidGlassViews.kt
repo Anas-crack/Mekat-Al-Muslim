@@ -10,6 +10,7 @@ import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.TextView
 
 class WaterRippleOverlay(context: Context) : View(context) {
@@ -28,6 +29,7 @@ class LiquidGlassNavBar(
     private val isRtl: Boolean,
     private val labels: List<String>,
     private val seasonTheme: String = "NORMAL",
+    private val customTabIcons: Map<Int, Int> = emptyMap(),
     private val onTabSelected: (Int) -> Unit
 ) : FrameLayout(context) {
 
@@ -35,7 +37,7 @@ class LiquidGlassNavBar(
     private fun dpi(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     val tabViews: List<TextView>
-    private val iconViews: List<TextView>
+    private val iconViews: List<android.view.View>
     private val labelViews: List<TextView>
 
     private var selectedIndex = 0
@@ -86,7 +88,7 @@ class LiquidGlassNavBar(
         }
 
         val icons = listOf("🏠", "📖", "📿", "📅", "🕌", "⚙️", "🤖")
-        val icList = mutableListOf<TextView>()
+        val icList = mutableListOf<android.view.View>()
         val lbList = mutableListOf<TextView>()
 
         for (idx in labels.indices) {
@@ -103,11 +105,20 @@ class LiquidGlassNavBar(
                 layoutParams = LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
             }
 
-            val icTv = TextView(context).apply {
-                text = icon
-                gravity = Gravity.CENTER
-                textSize = 15.5f
-                includeFontPadding = false
+            val customRes = customTabIcons[idx]
+            val icTv: android.view.View = if (customRes != null) {
+                ImageView(context).apply {
+                    setImageResource(customRes)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    layoutParams = LinearLayout.LayoutParams(dpi(23), dpi(23))
+                }
+            } else {
+                TextView(context).apply {
+                    text = icon
+                    gravity = Gravity.CENTER
+                    textSize = 15.5f
+                    includeFontPadding = false
+                }
             }
 
             val lbTv = TextView(context).apply {

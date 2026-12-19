@@ -2109,6 +2109,7 @@ class MainActivity : AppCompatActivity() {
             isRtl = Strings.isRtl(store.appLanguage),
             labels = labels,
             seasonTheme = activeSeason(),
+            customTabIcons = mapOf(6 to R.drawable.muslim_ai_badge),
             onTabSelected = { idx -> renderTab(idx) }
         ).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)).apply {
@@ -2250,7 +2251,7 @@ class MainActivity : AppCompatActivity() {
             isDarkMode = store.isDarkMode,
             rootItems = rootItems,
             onLeafSelected = { item -> handleRadialAction(item.id) },
-            onCenterExamClick = if (store.examFeatureEnabled) {
+            onCenterExamClick = if (store.isEligibleForExamMode()) {
                 {
                     ExamModeDialog.show(this, store) { onVoiceReady ->
                         launchVoiceInput(onVoiceReady)
@@ -2608,8 +2609,38 @@ class MainActivity : AppCompatActivity() {
         }
         contentContainer.removeAllViews()
         pageView.alpha = if (isSameTab) 1f else 0f
+        if (!isSameTab) pageView.translationY = dp(18).toFloat()
         contentContainer.addView(pageView)
-        if (!isSameTab) pageView.animate().alpha(1f).setDuration(120L).start()
+        if (!isSameTab) {
+            pageView.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(240L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .start()
+            // Staggered entrance cascade for top-level cards inside the tab ScrollView
+            val firstChild = (pageView as? ScrollView)?.getChildAt(0) as? LinearLayout
+                ?: (pageView as? LinearLayout)
+            if (firstChild != null) {
+                val maxCascade = minOf(firstChild.childCount, 8)
+                for (ci in 0 until maxCascade) {
+                    val card = firstChild.getChildAt(ci) ?: continue
+                    card.alpha = 0f
+                    card.translationY = dp(20).toFloat()
+                    card.scaleX = 0.97f
+                    card.scaleY = 0.97f
+                    card.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setStartDelay((ci * 36L).coerceAtMost(220L))
+                        .setDuration(280L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.8f))
+                        .start()
+                }
+            }
+        }
         if (isSameTab && savedScrollY > 0) {
             findFirstScrollView(pageView)?.let { sv ->
                 sv.post { sv.scrollTo(0, savedScrollY) }
@@ -7218,7 +7249,7 @@ class MainActivity : AppCompatActivity() {
                         val baseMsg = if (newVal) "✅ تم تفعيل نظام الختمات" else "🔒 تم إيقاف نظام الختمات"
                         Toast.makeText(
                             this@MainActivity,
-                            if (ok) "$baseMsg وتعميمه سحابياً على جميع الهواتف!" else "$baseMsg محلياً (تحقق من اتصال الإنترنت)",
+                            if (ok) "$baseMsg وتعميمه سحابياً على جميع الهواتف!" else "$baseMsg محلياً فقط — السحابة رفضت التحديث (${com.muslimtimekeeper.app.core.FamilyCloudSync.lastSyncError ?: "تحقق من قواعد Firebase"})",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -7415,7 +7446,25 @@ class MainActivity : AppCompatActivity() {
                         val baseMsg = if (newVal) "✅ تم إظهار وضع الامتحان للمستخدمين" else "🔒 تم إخفاء وضع الامتحان عن المستخدمين"
                         Toast.makeText(
                             this@MainActivity,
-                            if (ok) "$baseMsg وتعميمه سحابياً على جميع الهواتف!" else "$baseMsg محلياً (تحقق من اتصال الإنترنت)",
+                            if (ok) "$baseMsg وتعميمه سحابياً على جميع الهواتف!" else "$baseMsg محلياً فقط — السحابة رفضت التحديث (${com.muslimtimekeeper.app.core.FamilyCloudSync.lastSyncError ?: "تحقق من قواعد Firebase"})",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }.start()
+            })
+            devCard.addView(makeBtn("☁️ رفع ومزامنة كل إعدادات المطور للسحابة الآن", "#0284C7", "#0EA5E9") {
+                Thread {
+                    val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishAllGlobalDevConfig(
+                        season = store.seasonThemeOverride,
+                        khatmahEnabled = store.khatmahSystemEnabled,
+                        ramadanGmEnabled = store.ramadanGmEnabled,
+                        examFeatureEnabled = store.examFeatureEnabled
+                    )
+                    val err = com.muslimtimekeeper.app.core.FamilyCloudSync.lastSyncError
+                    uiHandler.post {
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (ok) "✅ تم رفع كل الإعدادات للسحابة بنجاح وستُطبّق على كل الهواتف!" else "⚠️ تعذر الرفع للسحابة ($err) — افتح قواعد Firebase لـ app_config",
                             Toast.LENGTH_LONG
                         ).show()
                     }
