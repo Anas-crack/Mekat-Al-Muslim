@@ -68,6 +68,7 @@ import com.muslimtimekeeper.app.ui.compose.screens.HomeComposeScreen
 import com.muslimtimekeeper.app.ui.compose.screens.AdhkarComposeScreen
 import com.muslimtimekeeper.app.ui.compose.screens.QuranHubComposeScreen
 import com.muslimtimekeeper.app.ui.compose.screens.AstrolabeDevLoginDialog
+import com.muslimtimekeeper.app.ui.compose.screens.PrayerSkyComposeHeaderAndSelector
 import com.muslimtimekeeper.app.core.MuslimAiEngine
 import com.muslimtimekeeper.app.core.AppRule
 import com.muslimtimekeeper.app.core.PrayerCalculator
@@ -3151,6 +3152,7 @@ class MainActivity : AppCompatActivity() {
                         store = store,
                         userAvatarBitmap = loadUserAvatarBitmap(),
                         onAvatarClick = { promptUserName() },
+                        activeSeason = activeSeason(),
                         onOpenQuran = { quranMenuOpen = true; renderTab(1) },
                         onOpenAdhkar = { adhkarMenuOpen = true; renderTab(2) },
                         onOpenTasbeeh = { adhkarCategory = 9; adhkarMenuOpen = false; renderTab(2) },
@@ -4070,15 +4072,26 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(24)) }
 
-        // 0. Animated Dynamic Mosque Sky Hero (Fajr / Sunrise / Dhuhr / Asr / Maghrib / Isha)
-        val skyView = MosqueSkyView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(248)).apply { bottomMargin = dp(8) }
+        // 0. New Jetpack Compose Dynamic Mosque Sky + Zero-Overlap Countdown + Interactive 5-Prayer Selector
+        liveMosqueSky = null
+        val composeSkyHost = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+            setContent {
+                MiqatTheme(
+                    darkTheme = store.isDarkMode,
+                    isRtl = Strings.isRtl(store.appLanguage)
+                ) {
+                    PrayerSkyComposeHeaderAndSelector(store = store)
+                }
+            }
         }
-        liveMosqueSky = skyView
-        updateLiveMosqueSky()
-        col.addView(skyView)
+        col.addView(composeSkyHost)
 
-        // 0B. Compact Horizontal 6-Prayer Strip + Hijri Date Header
+        // 0B. Hijri Calendar & GPS Quick Actions Card (preserves all existing Prayer Tab controls!)
         val stripCard = makeCard()
         stripCard.addView(TextView(this).apply {
             text = "🗓️ ${PrayerCalculator.formatHijriDate(ar, store.hijriOffsetDays)}"
@@ -4086,69 +4099,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(8))
             setOnClickListener { openHijriCalendarDialog() }
         })
-        val dispTimes = PrayerCalculator.calculateDisplayTimes(store.latitude, store.longitude, store.timezoneOffset)
-        val nextPInfo = PrayerCalculator.getNextPrayer(store.latitude, store.longitude, store.timezoneOffset, ar)
-        val stripRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            // Explicitly follow language direction: RTL (Fajr on right -> Isha on left) for Arabic/Urdu, LTR for English/French/etc.
-            layoutDirection = if (Strings.isRtl(store.appLanguage)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        }
-        val orderedKeys = if (Strings.isRtl(store.appLanguage))
-            listOf("Isha", "Maghrib", "Asr", "Dhuhr", "Sunrise", "Fajr")
-        else
-            listOf("Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha")
-        for (k in orderedKeys) {
-            val calP = dispTimes[k] ?: continue
-            val locName = PrayerCalculator.localizedName(k, ar)
-            val dispPrayerName = when (k) {
-                "Fajr" -> s("fajr")
-                "Dhuhr" -> s("dhuhr")
-                "Asr" -> s("asr")
-                "Maghrib" -> s("maghrib")
-                "Isha" -> s("isha")
-                else -> locName
-            }
-            val isDefaultNext = (selectedPrayerKey == null && locName == nextPInfo.first)
-            val isUserSelected = (selectedPrayerKey == k)
-            val highlight = isDefaultNext || isUserSelected
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(dp(2), dp(6), dp(2), dp(6))
-                if (isUserSelected) {
-                    background = gradientBg("#0284C7", "#0EA5E9", 10)
-                } else if (isDefaultNext) {
-                    background = gradientBg("#059669", "#10B981", 10)
-                }
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                setOnClickListener {
-                    selectedPrayerKey = k
-                    renderTab(4)
-                }
-            }
-            val iconStr = when (k) {
-                "Fajr" -> "🌌"; "Sunrise" -> "🌅"; "Dhuhr" -> "☀️"; "Asr" -> "🌤️"; "Maghrib" -> "🌇"; else -> "🌙"
-            }
-            cell.addView(TextView(this).apply { text = iconStr; textSize = 14f; gravity = Gravity.CENTER })
-            cell.addView(TextView(this).apply {
-                text = dispPrayerName; textSize = 10.5f; setTypeface(null, Typeface.BOLD)
-                setTextColor(if (highlight) Color.WHITE else textPrimary()); gravity = Gravity.CENTER
-            })
-            cell.addView(TextView(this).apply {
-                text = SimpleDateFormat("hh:mm", Locale.US).format(calP.time)
-                textSize = 10.5f; setTypeface(null, Typeface.BOLD)
-                setTextColor(if (highlight) Color.parseColor("#FEF08A") else accentCol()); gravity = Gravity.CENTER
-            })
-            stripRow.addView(cell)
-        }
-        stripCard.addView(stripRow)
-        if (selectedPrayerKey != null) {
-            stripCard.addView(TextView(this).apply {
-                text = Strings.tr(store.appLanguage, "🔄 اضغط هنا للعودة للصلاة القادمة الحالية", "🔄 Tap to return to live next prayer")
-                textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
-                gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(2))
-                setOnClickListener { selectedPrayerKey = null; renderTab(4) }
-            })
-        }
         stripCard.addView(makeBtn(
             Strings.tr(store.appLanguage, "📍 تحديد موقعي وتوقيت بلدي تلقائياً (GPS)", "📍 Auto-Detect My Country & Prayer Times (GPS)"),
             "#0284C7", "#0EA5E9"
@@ -7912,6 +7862,7 @@ class MainActivity : AppCompatActivity() {
                         store.seasonThemeOverride = sCode
                         buildShell()
                         renderTab(currentTab)
+                        openDeveloperModePage()
                         Thread {
                             val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishGlobalSeason(sCode)
                             uiHandler.post {
@@ -7937,6 +7888,7 @@ class MainActivity : AppCompatActivity() {
                 val curY = findFirstScrollView(contentContainer.getChildAt(0))?.scrollY ?: 0
                 buildShell()
                 renderTab(currentTab)
+                openDeveloperModePage()
                 if (curY > 0) findFirstScrollView(contentContainer.getChildAt(0))?.let { sv -> sv.post { sv.scrollTo(0, curY) } }
                 Thread {
                     val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishKhatmahEnabled(newVal)
@@ -7960,6 +7912,7 @@ class MainActivity : AppCompatActivity() {
                 val newVal = !store.ramadanGmEnabled
                 store.ramadanGmEnabled = newVal
                 renderTab(currentTab)
+                openDeveloperModePage()
                 Thread {
                     val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishRamadanGmEnabled(newVal)
                     uiHandler.post {
@@ -8068,6 +8021,7 @@ class MainActivity : AppCompatActivity() {
                             store.saveBackupDevAccount(slotNum, nAr, nEn, finalHash, true)
                             Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "✅ تم حفظ بيانات المطور رقم $slotNum بنجاح!", "✅ Developer #$slotNum saved!"), Toast.LENGTH_LONG).show()
                             renderTab(currentTab)
+                            openDeveloperModePage()
                         }
                         .setNegativeButton(s("cancel"), null)
                     if (existing.enabled) {
@@ -8075,6 +8029,7 @@ class MainActivity : AppCompatActivity() {
                             store.clearBackupDevAccount(slotNum)
                             Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🗑️ تم حذف المطور رقم $slotNum", "🗑️ Developer #$slotNum removed"), Toast.LENGTH_SHORT).show()
                             renderTab(currentTab)
+                            openDeveloperModePage()
                         }
                     }
                     b.show()
@@ -8134,6 +8089,7 @@ class MainActivity : AppCompatActivity() {
                 val curY = findFirstScrollView(contentContainer.getChildAt(0))?.scrollY ?: 0
                 buildShell()
                 renderTab(currentTab)
+                openDeveloperModePage()
                 if (curY > 0) findFirstScrollView(contentContainer.getChildAt(0))?.let { sv -> sv.post { sv.scrollTo(0, curY) } }
                 Thread {
                     val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.publishExamFeatureEnabled(newVal)

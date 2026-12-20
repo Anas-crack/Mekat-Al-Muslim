@@ -57,6 +57,7 @@ fun HomeComposeScreen(
     store: PrefsStore,
     userAvatarBitmap: Bitmap? = null,
     onAvatarClick: () -> Unit = {},
+    activeSeason: String = "NORMAL",
     onOpenQuran: () -> Unit,
     onOpenAdhkar: () -> Unit,
     onOpenTasbeeh: () -> Unit,
@@ -197,12 +198,67 @@ fun HomeComposeScreen(
             onLocationClick = onOpenPrayerTab,
             userAvatarBitmap = userAvatarBitmap,
             userInitial = store.userName.trim().firstOrNull()?.toString() ?: "أ",
-            onAvatarClick = onAvatarClick
+            onAvatarClick = onAvatarClick,
+            activeSeason = activeSeason
         )
 
         Spacer(modifier = Modifier.height(14.dp))
 
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            // Seasonal Ramadan / Eid Hero Banner (styled in Modern Islamic Minimalism)
+            if (activeSeason == "RAMADAN" || activeSeason == "EID") {
+                val isRamadan = activeSeason == "RAMADAN"
+                val todayMap = remember(store.latitude, store.longitude, store.timezoneOffset) {
+                    PrayerCalculator.calculateToday(store.latitude, store.longitude, store.timezoneOffset)
+                }
+                val tFmt = remember { SimpleDateFormat("hh:mm a", Locale.US) }
+                val fajrStr = todayMap["Fajr"]?.let { tFmt.format(it.time) } ?: "--:--"
+                val maghribStr = todayMap["Maghrib"]?.let { tFmt.format(it.time) } ?: "--:--"
+
+                MiqatSurfaceCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    cornerRadius = 22.dp,
+                    containerColor = if (isRamadan) Color(0xFF10203A) else extra.warmCardBg,
+                    borderColor = extra.gold.copy(alpha = 0.80f),
+                    borderWidth = 1.4.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = if (isRamadan) "🏮" else "🎉", fontSize = 28.sp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isRamadan) {
+                                    if (isAr) "رمضان كريم — مبارك عليكم الشهر 🌙" else "Ramadan Kareem 🌙"
+                                } else {
+                                    if (isAr) "عيد مبارك — تقبل الله منا ومنكم ✨" else "Eid Mubarak ✨"
+                                },
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isRamadan) Color(0xFFF5D77A) else MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = if (isRamadan) {
+                                    if (isAr) "السحور (الفجر): $fajrStr  •  الإفطار (المغرب): $maghribStr"
+                                    else "Fajr: $fajrStr  •  Iftar: $maghribStr"
+                                } else {
+                                    if (isAr) "كل عام وأنتم بخير، أدام الله عليكم الفرح والطاعة"
+                                    else "Wishing you joy, peace, and blessings"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isRamadan) Color.White.copy(alpha = 0.85f) else extra.subtleText
+                            )
+                        }
+                    }
+                }
+            }
+
             // 2. TOP HERO CARD 1: Real Rank Shield Image + Level + Obedience Points + Golden Progress
             Surface(
                 modifier = Modifier

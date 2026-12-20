@@ -95,6 +95,7 @@ fun IslamicArchHeader(
     userAvatarBitmap: Bitmap? = null,
     userInitial: String = "أ",
     onAvatarClick: () -> Unit = {},
+    activeSeason: String = "NORMAL",
     modifier: Modifier = Modifier
 ) {
     val extra = LocalMiqatColors.current
@@ -114,11 +115,52 @@ fun IslamicArchHeader(
             val w = size.width
             val h = size.height
 
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(darkGreen, midGreen, Color(0xFF0E6A51))
-                )
-            )
+            val gradColors = when (activeSeason) {
+                "RAMADAN" -> listOf(Color(0xFF0A1026), Color(0xFF142748), Color(0xFF0C4B3B))
+                "EID" -> listOf(Color(0xFF074232), Color(0xFF0E664E), Color(0xFF1A8465))
+                else -> listOf(darkGreen, midGreen, Color(0xFF0E6A51))
+            }
+            drawRect(brush = Brush.verticalGradient(colors = gradColors))
+
+            if (activeSeason == "RAMADAN") {
+                // Hanging Golden Ramadan Fanous Lanterns + Glowing Crescent
+                fun drawFanous(fx: Float, cordLen: Float) {
+                    drawLine(goldLight.copy(alpha = 0.70f), Offset(fx, 0f), Offset(fx, cordLen), strokeWidth = 2f)
+                    val glowCy = cordLen + 18f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0x66F5D77A), Color.Transparent),
+                            center = Offset(fx, glowCy),
+                            radius = 30f
+                        ),
+                        radius = 30f,
+                        center = Offset(fx, glowCy)
+                    )
+                    val lp = Path().apply {
+                        moveTo(fx, cordLen)
+                        lineTo(fx + 10f, cordLen + 9f)
+                        lineTo(fx + 7f, cordLen + 26f)
+                        lineTo(fx, cordLen + 32f)
+                        lineTo(fx - 7f, cordLen + 26f)
+                        lineTo(fx - 10f, cordLen + 9f)
+                        close()
+                    }
+                    drawPath(lp, color = goldColor.copy(alpha = 0.82f))
+                    drawPath(lp, color = goldLight, style = Stroke(width = 1.5f))
+                }
+                drawFanous(w * 0.22f, 22f)
+                drawFanous(w * 0.78f, 26f)
+                // Crescent Moon
+                drawCircle(color = goldLight.copy(alpha = 0.85f), radius = 14f, center = Offset(w * 0.50f, 34f))
+                drawCircle(color = Color(0xFF0E1B37), radius = 12f, center = Offset(w * 0.50f - 6f, 31f))
+            } else if (activeSeason == "EID") {
+                // Festive Golden Confetti Sparkles
+                for (i in 0 until 12) {
+                    val sx = w * (0.08f + (i * 0.078f))
+                    val sy = 18f + ((i * 29) % 70).toFloat()
+                    drawCircle(color = goldLight.copy(alpha = 0.45f), radius = if (i % 2 == 0) 4f else 2.5f, center = Offset(sx, sy))
+                }
+            }
 
             fun drawIslamicStar(cx: Float, cy: Float, radius: Float, alpha: Float) {
                 val starPath = Path()
@@ -268,7 +310,7 @@ fun IslamicArchHeader(
                     border = BorderStroke(1.dp, goldColor.copy(alpha = 0.58f))
                 ) {
                     Text(
-                        text = "✦ ميقات المسلم",
+                        text = when (activeSeason) { "RAMADAN" -> "🌙 رمضان كريم • ميقات المسلم"; "EID" -> "🎉 عيد مبارك • ميقات المسلم"; else -> "✦ ميقات المسلم" },
                         style = MaterialTheme.typography.labelSmall,
                         color = goldLight,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
