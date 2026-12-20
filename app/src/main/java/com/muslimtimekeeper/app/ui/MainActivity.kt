@@ -64,6 +64,7 @@ import com.muslimtimekeeper.app.ui.compose.theme.MiqatTheme
 import com.muslimtimekeeper.app.ui.compose.components.MiqatBottomNavBar
 import com.muslimtimekeeper.app.ui.compose.screens.HomeComposeScreen
 import com.muslimtimekeeper.app.ui.compose.screens.AdhkarComposeScreen
+import com.muslimtimekeeper.app.ui.compose.screens.QuranHubComposeScreen
 import com.muslimtimekeeper.app.core.MuslimAiEngine
 import com.muslimtimekeeper.app.core.AppRule
 import com.muslimtimekeeper.app.core.PrayerCalculator
@@ -95,7 +96,8 @@ class MainActivity : AppCompatActivity() {
     private var adhkarCategory = 0 // 0=Daily, 1=Morning, 2=Evening, 3=Sleep, 4=Waking
     private var adhkarCatIdx = 0
     private var manageSubTab = 0
-    private var quranSubTab = 0 // 0=Apps, 1=Data, 2=Safety
+    private var quranSubTab = 0
+    private var quranMenuOpen = true // 0=Apps, 1=Data, 2=Safety
     private var mushafDownloading = false
     private var mushafDownloadCancelled = false
     private var showFadlInTasbeeh = true
@@ -2651,7 +2653,7 @@ class MainActivity : AppCompatActivity() {
                 renderTab(2)
             }
             id == "tab_quran" -> { quranSubTab = 0; renderTab(1) }
-            id == "quran_khatmah" -> { quranSubTab = 1; renderTab(1) }
+            id == "quran_khatmah" -> { quranSubTab = 1; quranMenuOpen = false; renderTab(1) }
             id == "tab_schedule" -> renderTab(3)
             id == "tab_prayer" -> renderTab(4)
             id == "tab_ai" -> renderTab(6)
@@ -3005,10 +3007,16 @@ class MainActivity : AppCompatActivity() {
         radialHubView?.collapseMenu()
         radialHubView?.visibility = if (index == 6) View.GONE else View.VISIBLE
         liquidNavBar?.selectTab(index, animate = true)
+        if (isSameTab && index == 1 && !quranMenuOpen) {
+            quranMenuOpen = true
+        }
+        if (isSameTab && index == 2 && !adhkarMenuOpen) {
+            adhkarMenuOpen = true
+        }
         val pageView = when (index) {
             0 -> buildComposeHomeTab()
             1 -> buildQuranTab()
-            2 -> if (adhkarMenuOpen || adhkarCategory in 0..6) buildComposeAdhkarTab() else buildTasbeehTab()
+            2 -> if (adhkarMenuOpen || adhkarCategory in 0..6 || adhkarCategory == 9) buildComposeAdhkarTab() else buildTasbeehTab()
             3 -> buildScheduleTab()
             4 -> buildPrayerTab()
             5 -> buildManageTab()
@@ -3131,7 +3139,7 @@ class MainActivity : AppCompatActivity() {
                         store = store,
                         userAvatarBitmap = loadUserAvatarBitmap(),
                         onAvatarClick = { promptUserName() },
-                        onOpenQuran = { quranSubTab = 0; renderTab(1) },
+                        onOpenQuran = { quranMenuOpen = true; renderTab(1) },
                         onOpenAdhkar = { adhkarMenuOpen = true; renderTab(2) },
                         onOpenTasbeeh = { adhkarCategory = 9; adhkarMenuOpen = false; renderTab(2) },
                         onOpenQibla = { renderTab(4) },
@@ -3148,15 +3156,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildComposeAdhkarTab(): View {
-        val initTab = when (adhkarCategory) {
-            1 -> 0
-            2 -> 1
-            0 -> 2
-            3 -> 3
-            4 -> 4
-            5 -> 5
-            6 -> 6
-            else -> 0
+        val initialSec: Int? = when {
+            adhkarMenuOpen -> null
+            adhkarCategory == 9 -> -1
+            adhkarCategory == 1 -> 0
+            adhkarCategory == 2 -> 1
+            adhkarCategory == 0 -> 2
+            adhkarCategory == 3 -> 3
+            adhkarCategory == 4 -> 4
+            adhkarCategory == 5 -> 5
+            adhkarCategory == 6 -> 6
+            else -> null
         }
         return ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -3171,7 +3181,7 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     AdhkarComposeScreen(
                         store = store,
-                        initialTabId = initTab,
+                        initialSectionId = initialSec,
                         onOpenSpecialSection = { specialCat ->
                             adhkarCategory = specialCat
                             adhkarMenuOpen = false
@@ -4498,36 +4508,70 @@ class MainActivity : AppCompatActivity() {
     // --- Tab 1: Authentic King Fahd Madinah Mushaf (مصحف المدينة المنورة — 604 صفحة) ---
     private fun buildQuranTab(): View {
         val ar = store.isArabic
+        if (!store.khatmahSystemEnabled && quranSubTab == 1) quranSubTab = 0
+
+        if (quranMenuOpen) {
+            return ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                setContent {
+                    MiqatTheme(
+                        darkTheme = store.isDarkMode,
+                        isRtl = Strings.isRtl(store.appLanguage)
+                    ) {
+                        QuranHubComposeScreen(
+                            store = store,
+                            onSelectSubTab = { chosen ->
+                                quranSubTab = chosen
+                                quranMenuOpen = false
+                                renderTab(1)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(24)) }
 
-        if (!store.khatmahSystemEnabled && quranSubTab == 1) quranSubTab = 0
-        val qSubScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
+        val activeTitle = when (quranSubTab) {
+            2 -> Strings.tr(store.appLanguage, "🎙️ نظام الحفظ الذكي", "🎙️ Smart Memorization")
+            3 -> Strings.tr(store.appLanguage, "📜 الأحاديث النبوية", "📜 Sahih Hadith")
+            1 -> Strings.tr(store.appLanguage, "📅 الختمات والورد اليومي", "📅 Quran Khatmah")
+            else -> Strings.tr(store.appLanguage, "📖 مصحف المدينة المنورة", "📖 Madinah Mushaf")
+        }
+        val backRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = gradientBg("#06382B", "#0C5944", 18)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
         }
-        val qSubBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val qTabs = buildList {
-            add(0 to (Strings.tr(store.appLanguage, "📖 المصحف", "📖 Mushaf")))
-            add(2 to (Strings.tr(store.appLanguage, "🎙️ الحفظ", "🎙️ Memorize")))
-            add(3 to (Strings.tr(store.appLanguage, "📜 الأحاديث النبوية", "📜 Sahih Hadith")))
-            if (store.khatmahSystemEnabled) {
-                add(1 to (Strings.tr(store.appLanguage, "📅 الختمات", "📅 Khatmah")))
+        backRow.addView(TextView(this).apply {
+            text = Strings.tr(store.appLanguage, "← رجوع", "← Back")
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F3E5AB"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#22D4AF37"))
+                setStroke(dp(1), Color.parseColor("#D4AF37"))
+                cornerRadius = dp(14).toFloat()
             }
-        }
-        for ((tabId, lbl) in qTabs) {
-            val sel = (quranSubTab == tabId)
-            qSubBar.addView(Button(this).apply {
-                text = lbl; isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD)
-                background = if (sel) gradientBg(if (activeSeason() == "RAMADAN") "#D97706" else "#0284C7", if (activeSeason() == "RAMADAN") "#F59E0B" else "#0EA5E9", 14) else gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
-                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginEnd = dp(6) }
-                setOnClickListener { quranSubTab = tabId; renderTab(1) }
-            })
-        }
-        qSubScroll.addView(qSubBar)
-        col.addView(qSubScroll)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener {
+                quranMenuOpen = true
+                renderTab(1)
+            }
+        })
+        backRow.addView(TextView(this).apply {
+            text = activeTitle
+            textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        col.addView(backRow)
 
         if (quranSubTab == 2) {
             col.addView(QuranMemorizationView.build(this, store))
@@ -5823,7 +5867,7 @@ class MainActivity : AppCompatActivity() {
                             "dua_wird" -> { adhkarCategory = 10; selectedDuaWirdIdx = -1; adhkarMenuOpen = false; renderTab(2) }
                             "five_prayers" -> { renderTab(3) }
                             "quran_wird" -> { renderTab(1) }
-                            "khatmah_daily" -> { quranSubTab = 1; renderTab(1) }
+                            "khatmah_daily" -> { quranSubTab = 1; quranMenuOpen = false; renderTab(1) }
                             "share_reward" -> { shareAppForReward() }
                         }
                     }

@@ -10,7 +10,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.Window
 import android.widget.*
@@ -307,6 +309,40 @@ object ParentCommandCenterDialog {
                                     textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5"))
                                 })
                             }
+                            statCard.addView(TextView(context).apply {
+                                text = Strings.tr(store.appLanguage, "🗑️ حذف ${ch.name} من المراقبة", "🗑️ Remove ${ch.name} from Monitoring")
+                                textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FCA5A5"))
+                                gravity = Gravity.CENTER
+                                background = cardBg("#EF4444", "#2A1215")
+                                setPadding(dp(10), dp(8), dp(10), dp(8))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                                    topMargin = dp(8)
+                                }
+                                setOnClickListener {
+                                    AlertDialog.Builder(context)
+                                        .setTitle(Strings.tr(store.appLanguage, "حذف الابن من المراقبة", "Remove Child"))
+                                        .setMessage(Strings.tr(store.appLanguage, "هل أنت متأكد من حذف «${ch.name}» وإزالة جهازه من قائمة المراقبة؟", "Are you sure you want to remove ${ch.name} from monitoring?"))
+                                        .setPositiveButton(Strings.tr(store.appLanguage, "نعم، حذف", "Yes, Remove")) { _, _ ->
+                                            Thread {
+                                                val ok = FamilyCloudSync.removeChild(code, ch.childId)
+                                                uiHandler.post {
+                                                    if (ok) {
+                                                        loadedChildren = loadedChildren.filterNot { it.childId == ch.childId }
+                                                        if (selectedChildId == ch.childId) {
+                                                            selectedChildId = loadedChildren.firstOrNull()?.childId
+                                                        }
+                                                        renderContent()
+                                                        Toast.makeText(context, Strings.tr(store.appLanguage, "✅ تم حذف ${ch.name} من المراقبة بنجاح", "✅ Removed ${ch.name}"), Toast.LENGTH_LONG).show()
+                                                    } else {
+                                                        Toast.makeText(context, Strings.tr(store.appLanguage, "⚠️ تعذر الحذف، تحقق من الاتصال بالإنترنت", "⚠️ Could not remove child"), Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            }.start()
+                                        }
+                                        .setNegativeButton(Strings.tr(store.appLanguage, "إلغاء", "Cancel"), null)
+                                        .show()
+                                }
+                            })
                             contentCol.addView(statCard)
 
                             // Custom Phone Lock Card (Minutes / Hours / Days / Months / Years)
@@ -423,27 +459,48 @@ object ParentCommandCenterDialog {
                                         }.start()
                                     } else {
                                         val boxIn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(10), dp(18), dp(4)) }
-                                        val daysIn = EditText(context).apply { hint = "عدد أيام الامتحان"; setText("7"); inputType = InputType.TYPE_CLASS_NUMBER }
-                                        val gradeIn = EditText(context).apply { hint = "الصف الدراسي (اختياري)"; setText(ch.examGrade) }
-                                        boxIn.addView(daysIn); boxIn.addView(gradeIn)
+                                        val gradesArr = if (ar) ExamModeDialog.GRADE_OPTIONS_AR else ExamModeDialog.GRADE_OPTIONS_EN
+                                        var chosenGradeIdx = gradesArr.indexOfFirst { it.equals(ch.examGrade, ignoreCase = true) }.let { if (it >= 0) it else 0 }
+
+                                        boxIn.addView(TextView(context).apply {
+                                            text = Strings.tr(store.appLanguage, "🎓 اختر الصف الدراسي:", "🎓 Select Grade:")
+                                            textSize = 13f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(4), 0, dp(4))
+                                        })
+                                        val gradeSpinner = Spinner(context).apply {
+                                            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, gradesArr)
+                                            setSelection(chosenGradeIdx)
+                                            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                                                override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { chosenGradeIdx = pos }
+                                                override fun onNothingSelected(p: AdapterView<*>?) {}
+                                            }
+                                        }
+                                        boxIn.addView(gradeSpinner)
+
+                                        boxIn.addView(TextView(context).apply {
+                                            text = Strings.tr(store.appLanguage, "📅 عدد أيام الامتحان:", "📅 Number of Exam Days:")
+                                            textSize = 13f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(10), 0, dp(4))
+                                        })
+                                        val daysIn = EditText(context).apply { hint = Strings.tr(store.appLanguage, "عدد أيام الامتحان (1 إلى 30)", "Exam days (1-30)"); setText("7"); inputType = InputType.TYPE_CLASS_NUMBER }
+                                        boxIn.addView(daysIn)
+
                                         AlertDialog.Builder(context)
-                                            .setTitle("📚 تفعيل وضع الامتحان لـ ${ch.name}")
+                                            .setTitle(Strings.tr(store.appLanguage, "📚 تفعيل وضع الامتحان لـ ${ch.name}", "📚 Activate Exam Mode for ${ch.name}"))
                                             .setView(boxIn)
-                                            .setPositiveButton("تفعيل الآن") { _, _ ->
+                                            .setPositiveButton(Strings.tr(store.appLanguage, "تفعيل الآن", "Activate Now")) { _, _ ->
                                                 val d = (daysIn.text.toString().toIntOrNull() ?: 7).coerceIn(1, 30)
-                                                val gr = gradeIn.text.toString().trim()
+                                                val gr = gradesArr[chosenGradeIdx.coerceIn(0, gradesArr.lastIndex)]
                                                 Thread {
                                                     val ok = FamilyCloudSync.sendRemoteCommand(code, ch.childId, "ENABLE_EXAM_MODE", appName = gr, minutes = d)
                                                     uiHandler.post {
                                                         if (ok) {
                                                             sessionExamByChild[ch.childId] = true
                                                             renderContent()
-                                                            Toast.makeText(context, "✅ تم تفعيل وضع الامتحان ($d أيام) على هاتف ${ch.name}!", Toast.LENGTH_LONG).show()
+                                                            Toast.makeText(context, "✅ تم تفعيل وضع الامتحان ($gr - $d أيام) على هاتف ${ch.name}!", Toast.LENGTH_LONG).show()
                                                         }
                                                     }
                                                 }.start()
                                             }
-                                            .setNegativeButton("إلغاء", null)
+                                            .setNegativeButton(Strings.tr(store.appLanguage, "إلغاء", "Cancel"), null)
                                             .show()
                                     }
                                 }
@@ -487,17 +544,47 @@ object ParentCommandCenterDialog {
                                 setPadding(dp(14), dp(12), dp(14), dp(12))
                             }
                             appsCard.addView(TextView(context).apply {
-                                text = Strings.tr(store.appLanguage, "📱 تطبيقات ${ch.name} (اضغط لتحديد مدة قفل أو تقييد مخصصة):", "📱 ${ch.name}'s Apps (Tap to Set Custom Limit/Lock):")
+                                text = Strings.tr(store.appLanguage, "📱 كل تطبيقات وألعاب ${ch.name} (${ch.apps.size} تطبيق):", "📱 All Apps & Games on ${ch.name}'s Phone (${ch.apps.size}):")
                                 textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
                                 setPadding(0, 0, 0, dp(8))
                             })
+                            val appsSearchIn = EditText(context).apply {
+                                hint = Strings.tr(store.appLanguage, "🔍 ابحث عن لعبة أو تطبيق لحظرها فوراً...", "🔍 Search any app or game...")
+                                setHintTextColor(Color.parseColor("#94A3B8"))
+                                setTextColor(Color.WHITE); textSize = 13f
+                                background = cardBg("#475569", "#0F172A")
+                                setPadding(dp(12), dp(8), dp(12), dp(8))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                            }
+                            appsCard.addView(appsSearchIn)
+                            val appsListHolder = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                            appsCard.addView(appsListHolder)
                             val maxMin = maxOf(1, ch.apps.maxOfOrNull { it.todayMinutes } ?: 1)
-                            for (ap in ch.apps.take(20)) {
+
+                            fun populateFilteredApps(query: String) {
+                                appsListHolder.removeAllViews()
+                                val q = query.trim().lowercase(Locale.US)
+                                val filtered = if (q.isEmpty()) ch.apps else ch.apps.filter {
+                                    it.appName.lowercase(Locale.US).contains(q) || it.packageName.lowercase(Locale.US).contains(q)
+                                }
+                                if (filtered.isEmpty()) {
+                                    appsListHolder.addView(TextView(context).apply {
+                                        text = Strings.tr(store.appLanguage, "لا توجد تطبيقات مطابقة لبحثك.", "No matching apps.")
+                                        textSize = 12.5f; setTextColor(Color.parseColor("#94A3B8")); setPadding(0, dp(8), 0, dp(8))
+                                    })
+                                    return
+                                }
+                                for (ap in filtered) {
                                 val isRest = ap.packageName.lowercase(Locale.US) in restrictedPkgSet
                                 val aRow = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
                                 val hdr = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                                val usageSub = if (ap.todayMinutes == 0 && ap.weeklyMinutes == 0) {
+                                    Strings.tr(store.appLanguage, "مثبّت على الهاتف (لم يُستخدم اليوم)", "Installed (0m today)")
+                                } else {
+                                    "اليوم: ${ap.todayMinutes} د  |  الأسبوع: ${ap.weeklyMinutes} د"
+                                }
                                 hdr.addView(TextView(context).apply {
-                                    text = "• ${ap.appName}\n   اليوم: ${ap.todayMinutes} د  |  الأسبوع: ${ap.weeklyMinutes} د"
+                                    text = "• ${ap.appName}\n   $usageSub"
                                     textSize = 12.5f; setTextColor(Color.parseColor("#E2E8F0"))
                                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                                 })
@@ -567,8 +654,17 @@ object ParentCommandCenterDialog {
                                     max = maxMin; progress = ap.todayMinutes
                                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(5))
                                 })
-                                appsCard.addView(aRow)
+                                appsListHolder.addView(aRow)
                             }
+                            }
+                            populateFilteredApps("")
+                            appsSearchIn.addTextChangedListener(object : TextWatcher {
+                                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
+                                    populateFilteredApps(s?.toString() ?: "")
+                                }
+                                override fun afterTextChanged(s: Editable?) {}
+                            })
                             contentCol.addView(appsCard)
                         }
 
