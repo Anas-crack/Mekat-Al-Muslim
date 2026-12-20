@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -186,9 +188,8 @@ private fun AdhkarHubView(
 
         // Featured Free Tasbeeh Card
         MiqatSurfaceCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onOpenFreeTasbeeh() },
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { onOpenFreeTasbeeh() },
             cornerRadius = 22.dp,
             containerColor = extra.warmCardBg,
             borderColor = extra.gold.copy(alpha = 0.70f),
@@ -251,9 +252,8 @@ private fun AdhkarHubView(
             ) {
                 rowItems.forEach { sec ->
                     MiqatSurfaceCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onSelectSection(sec.id) },
+                        modifier = Modifier.weight(1f),
+                        onClick = { onSelectSection(sec.id) },
                         cornerRadius = 20.dp,
                         containerColor = MaterialTheme.colorScheme.surface,
                         borderColor = extra.cardBorder
@@ -328,9 +328,8 @@ private fun AdhkarHubView(
             ) {
                 pair.forEach { (catId, emoji, label) ->
                     MiqatSurfaceCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onOpenSpecialSection(catId) },
+                        modifier = Modifier.weight(1f),
+                        onClick = { onOpenSpecialSection(catId) },
                         cornerRadius = 18.dp,
                         containerColor = extra.warmCardBg,
                         borderColor = extra.gold.copy(alpha = 0.40f)
@@ -375,6 +374,7 @@ private fun FocusedDhikrReaderView(
     onBack: () -> Unit
 ) {
     val extra = LocalMiqatColors.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val items = section.items
     if (items.isEmpty()) {
@@ -600,8 +600,32 @@ private fun FocusedDhikrReaderView(
                         val nextVal = curCount + 1
                         counts[safeIndex] = nextVal
                         store.totalTasbeehCount = store.totalTasbeehCount + 1
+                        val todayCnt = store.incrementTodayTasbeehCount()
+                        if (todayCnt >= 100 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
+                            Toast.makeText(
+                                context,
+                                if (isAr) "📿 ما شاء الله! أتممت 100 تسبيحة اليوم (+5 نقاط في طاعتك)"
+                                else "📿 100 daily tasbeehs completed! (+5 pts in Ta'atak)",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                         if (nextVal == target) {
                             store.addObediencePoints(2)
+                            val allCompletedNow = items.indices.all { idx ->
+                                val c = if (idx == safeIndex) nextVal else counts[idx]
+                                c >= items[idx].target.coerceAtLeast(1)
+                            }
+                            if (allCompletedNow) {
+                                val (missionId, missionMsgAr, missionMsgEn) = when (section.id) {
+                                    0 -> Triple("morning_adhkar", "☀️ ما شاء الله! أتممت أذكار الصباح (+5 نقاط في طاعتك)", "☀️ Morning Adhkar complete! (+5 pts)")
+                                    1 -> Triple("evening_adhkar", "🌆 ما شاء الله! أتممت أذكار المساء (+5 نقاط في طاعتك)", "🌆 Evening Adhkar complete! (+5 pts)")
+                                    3 -> Triple("sleep_adhkar", "🌙 ما شاء الله! أتممت أذكار النوم (+5 نقاط في طاعتك)", "🌙 Sleep Adhkar complete! (+5 pts)")
+                                    else -> Triple("", "", "")
+                                }
+                                if (missionId.isNotEmpty() && store.completeDailyMissionOnce(missionId, 5)) {
+                                    Toast.makeText(context, if (isAr) missionMsgAr else missionMsgEn, Toast.LENGTH_LONG).show()
+                                }
+                            }
                             if (safeIndex < items.lastIndex) {
                                 scope.launch {
                                     delay(360L)
@@ -667,6 +691,7 @@ private fun FreeTasbeehComposeView(
     onBack: () -> Unit
 ) {
     val extra = LocalMiqatColors.current
+    val context = LocalContext.current
     val phrases = remember(isAr) {
         if (isAr) listOf("سبحان الله", "الحمد لله", "الله أكبر", "أستغفر الله", "لا إله إلا الله", "اللهم صل على محمد")
         else listOf("SubhanAllah", "Alhamdulillah", "Allahu Akbar", "Astaghfirullah", "La ilaha illallah", "Salawat")
@@ -771,6 +796,15 @@ private fun FreeTasbeehComposeView(
                 val next = count + 1
                 count = if (targetMode > 0 && next > targetMode) 1 else next
                 store.totalTasbeehCount = store.totalTasbeehCount + 1
+                val todayCnt = store.incrementTodayTasbeehCount()
+                if (todayCnt >= 100 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
+                    Toast.makeText(
+                        context,
+                        if (isAr) "📿 ما شاء الله! أتممت 100 تسبيحة اليوم (+5 نقاط في طاعتك)"
+                        else "📿 100 daily tasbeehs completed! (+5 pts in Ta'atak)",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
                 if (targetMode > 0 && next == targetMode) {
                     store.addObediencePoints(2)
                 }

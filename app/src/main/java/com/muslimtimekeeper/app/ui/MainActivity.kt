@@ -2568,7 +2568,11 @@ class MainActivity : AppCompatActivity() {
                     MiqatBottomNavBar(
                         selectedTab = composeSelectedTab.intValue,
                         isArabic = store.isArabic,
-                        onSelectTab = { idx -> renderTab(idx) }
+                        onSelectTab = { idx ->
+                            if (idx == 1 && currentTab == 1) quranMenuOpen = true
+                            if (idx == 2 && currentTab == 2) adhkarMenuOpen = true
+                            renderTab(idx)
+                        }
                     )
                 }
             }
@@ -3007,12 +3011,6 @@ class MainActivity : AppCompatActivity() {
         radialHubView?.collapseMenu()
         radialHubView?.visibility = if (index == 6) View.GONE else View.VISIBLE
         liquidNavBar?.selectTab(index, animate = true)
-        if (isSameTab && index == 1 && !quranMenuOpen) {
-            quranMenuOpen = true
-        }
-        if (isSameTab && index == 2 && !adhkarMenuOpen) {
-            adhkarMenuOpen = true
-        }
         val pageView = when (index) {
             0 -> buildComposeHomeTab()
             1 -> buildQuranTab()
@@ -6097,7 +6095,7 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     if (isLast) {
                         val awarded = store.completeDailyMissionOnce("dua_${w.id}", 5)
-                        store.completeDailyMissionOnce("dua_wird", 0)
+                        store.completeDailyMissionOnce("dua_wird", if (awarded) 0 else 5)
                         Toast.makeText(
                             this@MainActivity,
                             if (awarded) (Strings.tr(store.appLanguage, "🎉 تقبل الله دعاءك! +5 نقاط طاعة", "🎉 Dua Wird complete! +5 pts"))

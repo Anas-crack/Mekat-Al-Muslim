@@ -149,6 +149,18 @@ class PrefsStore(context: Context) {
         get() = prefs.getBoolean("daily_timer_enabled", true)
         set(v) = prefs.edit().putBoolean("daily_timer_enabled", v).apply()
 
+    fun getTodayTasbeehCount(): Int {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        return if (prefs.getString("today_tasbeeh_date", "") == today) prefs.getInt("today_tasbeeh_count", 0) else 0
+    }
+
+    fun incrementTodayTasbeehCount(): Int {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val next = getTodayTasbeehCount() + 1
+        prefs.edit().putString("today_tasbeeh_date", today).putInt("today_tasbeeh_count", next).apply()
+        return next
+    }
+
     var totalTasbeehCount: Int
         get() = prefs.getInt("total_tasbeeh_count", 0)
         set(v) = prefs.edit().putInt("total_tasbeeh_count", v).apply()

@@ -121,24 +121,45 @@ fun HomeComposeScreen(
         RanksManager.getDrawableResId(context, badge.drawableName)
     }
 
-    // Daily Ayah / Hadith
+    // Daily Islamic Fact (معلومة اليوم — تتجدد كل يوم بمعلومة دينية وتاريخية موثّقة)
     val dayIdx = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-    val dailyWisdomsAr = listOf(
-        "﴿إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا﴾" to "سورة النساء — آية 103",
-        "﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾" to "سورة الرعد — آية 28",
-        "«أحبُّ الأعمال إلى الله أدومُها وإن قلَّ»" to "رواه البخاري ومسلم",
-        "﴿وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا * وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ﴾" to "سورة الطلاق — آية 2-3",
-        "«من سلك طريقاً يلتمس فيه علماً سهّل الله له به طريقاً إلى الجنة»" to "رواه مسلم"
+    val dailyFactsAr = listOf(
+        Triple("شهر رجب الأصبّ", "يُعد شهر رجب أحد الأشهر الحرم الأربعة التي عظّمها الله، وسُمّي «الأصبّ» لأن الرحمة والمغفرة تُصبّ فيه صبّاً، كما كان العرب يعظّمونه ويتركون فيه القتال.", "الأشهر الحرم"),
+        Triple("خالد بن الوليد — سيف الله المسلول", "صحابي جليل وقائد عسكري فذّ لقّبه النبي ﷺ بـ«سيف الله المسلول» في غزوة مؤتة، وخاض أكثر من مئة معركة في الإسلام ولم يُهزم في معركة قط.", "سير الصحابة"),
+        Triple("أول مسجد بُني في الإسلام", "مسجد قُباء بالمدينة المنورة هو أول مسجد أُسس على التقوى في الإسلام؛ بناه النبي ﷺ بنفسه عند هجرته، والصلاة فيه تعدل أجر عمرة.", "المعالم الإسلامية"),
+        Triple("أبو بكر الصديق رضي الله عنه", "أول من آمن من الرجال ورفيق النبي ﷺ في الغار والهجرة، وأول الخلفاء الراشدين؛ جمع القرآن الكريم في مصحف واحد حفظاً له للأمة.", "الخلفاء الراشدون"),
+        Triple("عمر بن الخطاب — الفاروق", "ثاني الخلفاء الراشدين؛ لقّبه النبي ﷺ بـ«الفاروق» لأن الله فرّق به بين الحق والباطل، وهو أول من وضع التقويم الهجري وأنشأ الدواوين.", "الخلفاء الراشدون"),
+        Triple("عثمان بن عفان — ذو النورين", "سُمّي بذي النورين لأنه تزوج ابنتَي النبي ﷺ رقية ثم أم كلثوم، وجهّز جيش العسرة من ماله، وجمع الأمة على مصحف واحد.", "الخلفاء الراشدون"),
+        Triple("علي بن أبي طالب رضي الله عنه", "أول من أسلم من الفتيان وابن عم النبي ﷺ وزوج ابنته فاطمة؛ اشتُهر بالعلم والفصاحة والشجاعة وكان من أبرز قضاة الصحابة.", "الخلفاء الراشدون"),
+        Triple("بلال بن رباح — مؤذن الرسول ﷺ", "أول مؤذن في الإسلام؛ صبر على أشد العذاب في مكة وهو يردد «أحدٌ أحد»، وشرّفه النبي ﷺ برفع الأذان فوق الكعبة يوم فتح مكة.", "سير الصحابة"),
+        Triple("أم المؤمنين خديجة رضي الله عنها", "أول من آمن بالنبي ﷺ على الإطلاق؛ آزرته بنفسها ومالها في أصعب اللحظات، وبشّرها الله ببيت في الجنة من قصب لا صخب فيه ولا نصب.", "أمهات المؤمنين"),
+        Triple("لماذا سُمّيت الفاتحة بأم الكتاب؟", "سُمّيت سورة الفاتحة «أم الكتاب» لأنها افتُتح بها القرآن الكريم، واشتملت بإيجاز بديع على مقاصد القرآن كلها: التوحيد والعبادة والدعاء.", "علوم القرآن"),
+        Triple("غزوة بدر الكبرى", "وقعت في السابع عشر من رمضان في السنة الثانية للهجرة، وسماها الله «يوم الفرقان»؛ نصر الله فيها 313 مؤمناً على جيش يفوقهم عدداً وعدّة.", "السيرة النبوية"),
+        Triple("الإمام البخاري وصحيحه", "قضى الإمام محمد بن إسماعيل البخاري 16 عاماً في جمع «صحيح البخاري» من بين 600 ألف حديث، ولم يضع فيه حديثاً إلا بعد التثبت الكامل.", "علماء الأمة"),
+        Triple("سعد بن أبي وقاص رضي الله عنه", "أول من رمى بسهم في سبيل الله، وأحد العشرة المبشرين بالجنة، وقائد معركة القادسية التي فتحت أبواب المشرق للإسلام.", "سير الصحابة"),
+        Triple("أبو عبيدة بن الجراح — أمين الأمة", "قال عنه النبي ﷺ: «لكل أمة أمين وأمين هذه الأمة أبو عبيدة بن الجراح»؛ قاد فتوحات الشام بتواضع وزهد ضربت بهما الأمثال.", "سير الصحابة"),
+        Triple("صلاح الدين الأيوبي", "القائد المسلم الذي وحّد الصفوف وحرر بيت المقدس عام 583 هـ بعد انتصاره في حطين، وضرب أروع الأمثلة في العفو والرحمة عند المقدرة.", "التاريخ الإسلامي"),
+        Triple("رحلة الإسراء والمعراج", "معجزة عظيمة أسرى الله فيها بنبيه ﷺ من المسجد الحرام إلى المسجد الأقصى ثم عُرج به إلى السماوات العلا، وفيها فُرضت الصلوات الخمس.", "السيرة النبوية"),
+        Triple("سورة الإخلاص تعدل ثلث القرآن", "أخبر النبي ﷺ أن سورة الإخلاص تعدل ثلث القرآن الكريم في المعنى والأجر لأنها خالصة في توحيد الله وصفاته العليا.", "فضائل السور"),
+        Triple("فضل يوم الجمعة وساعة الإجابة", "يوم الجمعة خير يوم طلعت عليه الشمس؛ فيه ساعة لا يوافقها عبد مسلم يسأل الله خيراً إلا أعطاه إياه، ويُستحب فيه الإكثار من الصلاة على النبي ﷺ وقراءة الكهف.", "الآداب والسنن"),
+        Triple("أول ما نزل من القرآن الكريم", "أول آيات نزلت على النبي ﷺ في غار حراء كانت ﴿اقْرَأْ بِاسْمِ رَبِّكَ الَّذِي خَلَقَ﴾ لتجعل طلب العلم والقراءة أساس رسالة الإسلام.", "علوم القرآن"),
+        Triple("عبد الرحمن بن عوف رضي الله عنه", "أحد العشرة المبشرين بالجنة؛ هاجر لا يملك شيئاً وقال «دلوني على السوق»، فبارك الله في تجارته حتى أنفق قوافل كاملة في سبيل الله.", "سير الصحابة"),
+        Triple("سلمان الفارسي وصاحب فكرة الخندق", "رحل في طلب الحق عبر البلدان حتى التقى النبي ﷺ، وهو الذي أشار بحفر الخندق حول المدينة في غزوة الأحزاب لحمايتها.", "سير الصحابة"),
+        Triple("معاذ بن جبل — أعلم الأمة بالحلال والحرام", "بعثه النبي ﷺ قاضياً ومعلماً إلى اليمن لشجاعته العلمية وفقهه العميق، وقال له: «يا معاذ والله إني لأحبك».", "سير الصحابة"),
+        Triple("المسجد الأقصى — أولى القبلتين", "ثالث الحرمين الشريفين وأولى القبلتين ومسرى النبي ﷺ، والصلاة فيه مضاعفة الأجر وبارك الله فيه وما حوله.", "المعالم الإسلامية"),
+        Triple("فضل صيام الأيام البيض", "صيام أيام 13 و14 و15 من كل شهر هجري سنة نبوية مباركة، أجرها كصيام الدهر كله لأن الحسنة بعشر أمثالها.", "الآداب والسنن")
     )
-    val dailyWisdomsEn = listOf(
-        "\"Indeed, prayer has been decreed upon the believers a decree of specified times.\"" to "Surah An-Nisa 4:103",
-        "\"Unquestionably, by the remembrance of Allah hearts are assured.\"" to "Surah Ar-Ra'd 13:28",
-        "\"The most beloved deeds to Allah are those done consistently, even if small.\"" to "Sahih al-Bukhari & Muslim"
+    val dailyFactsEn = listOf(
+        Triple("The Sacred Month of Rajab", "Rajab is one of the four Sacred Months honored by Allah, known as Al-Asabb because mercy is poured abundantly during it.", "Sacred Months"),
+        Triple("Khalid ibn al-Walid — Sword of Allah", "A legendary companion titled 'The Drawn Sword of Allah' by the Prophet (PBUH); he fought in over 100 battles and was never defeated.", "Companions"),
+        Triple("Quba Mosque — First Mosque in Islam", "Built by the Prophet (PBUH) upon arriving in Madinah; praying two rak'ahs in Quba Mosque carries the reward of an Umrah.", "Islamic History"),
+        Triple("Abu Bakr As-Siddiq (RA)", "The first adult male to accept Islam, companion of the Prophet in the cave during Hijrah, and the first Caliph who compiled the Quran.", "Caliphs"),
+        Triple("Imam Al-Bukhari", "Spent 16 years compiling Sahih al-Bukhari with rigorous authentication from hundreds of thousands of narrations.", "Scholars")
     )
-    val (wisdomText, wisdomRef) = if (isAr) {
-        dailyWisdomsAr[dayIdx % dailyWisdomsAr.size]
+    val (factTitle, factBody, factCategory) = if (isAr) {
+        dailyFactsAr[dayIdx % dailyFactsAr.size]
     } else {
-        dailyWisdomsEn[dayIdx % dailyWisdomsEn.size]
+        dailyFactsEn[dayIdx % dailyFactsEn.size]
     }
 
     val quickActions = listOf(
@@ -471,12 +492,12 @@ fun HomeComposeScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 6. Daily Ayah / Hadith Card (Warm Cream + Subtle Gold Border)
+            // 6. Daily Islamic Fact Card (معلومة اليوم — Warm Cream + Gold Accent)
             MiqatSurfaceCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
                 containerColor = extra.warmCardBg,
-                borderColor = extra.gold.copy(alpha = 0.60f),
+                borderColor = extra.gold.copy(alpha = 0.65f),
                 borderWidth = 1.2.dp
             ) {
                 Column(
@@ -485,36 +506,57 @@ fun HomeComposeScreen(
                         .padding(horizontal = 18.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoStories,
-                            contentDescription = null,
-                            tint = extra.gold,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isAr) "آية وحديث اليوم" else "Daily Ayah & Hadith",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = extra.gold
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lightbulb,
+                                contentDescription = null,
+                                tint = extra.gold,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isAr) "معلومة اليوم" else "Daily Islamic Fact",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = extra.gold
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = extra.gold.copy(alpha = 0.16f),
+                            border = BorderStroke(0.8.dp, extra.gold.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = "✦ $factCategory",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = wisdomText,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 15.5.sp,
-                            lineHeight = 26.sp,
+                        text = factTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = factBody,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 23.sp
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "— $wisdomRef —",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = extra.subtleText
                     )
                 }
             }

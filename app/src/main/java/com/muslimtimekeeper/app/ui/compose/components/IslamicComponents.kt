@@ -54,16 +54,30 @@ fun MiqatSurfaceCard(
     containerColor: Color = MaterialTheme.colorScheme.surface,
     borderColor: Color = LocalMiqatColors.current.cardBorder,
     borderWidth: Dp = 1.dp,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(cornerRadius),
-        color = containerColor,
-        border = BorderStroke(borderWidth, borderColor),
-        shadowElevation = 2.dp
-    ) {
-        Column(content = content)
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = RoundedCornerShape(cornerRadius),
+            color = containerColor,
+            border = BorderStroke(borderWidth, borderColor),
+            shadowElevation = 2.dp
+        ) {
+            Column(content = content)
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(cornerRadius),
+            color = containerColor,
+            border = BorderStroke(borderWidth, borderColor),
+            shadowElevation = 2.dp
+        ) {
+            Column(content = content)
+        }
     }
 }
 

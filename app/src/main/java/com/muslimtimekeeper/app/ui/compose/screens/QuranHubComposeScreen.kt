@@ -147,8 +147,8 @@ fun QuranHubComposeScreen(
             MiqatSurfaceCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-                    .clickable { onSelectSubTab(opt.subTabId) },
+                    .padding(bottom = 12.dp),
+                onClick = { onSelectSubTab(opt.subTabId) },
                 cornerRadius = 22.dp,
                 containerColor = if (opt.featured) extra.warmCardBg else MaterialTheme.colorScheme.surface,
                 borderColor = if (opt.featured) extra.gold.copy(alpha = 0.75f) else extra.cardBorder,
