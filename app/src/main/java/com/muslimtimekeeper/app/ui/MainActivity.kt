@@ -3,6 +3,8 @@ package com.muslimtimekeeper.app.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
+import android.graphics.drawable.ColorDrawable
+import android.view.ViewGroup
 import android.app.TimePickerDialog
 import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageStatsManager
@@ -65,6 +67,7 @@ import com.muslimtimekeeper.app.ui.compose.components.MiqatBottomNavBar
 import com.muslimtimekeeper.app.ui.compose.screens.HomeComposeScreen
 import com.muslimtimekeeper.app.ui.compose.screens.AdhkarComposeScreen
 import com.muslimtimekeeper.app.ui.compose.screens.QuranHubComposeScreen
+import com.muslimtimekeeper.app.ui.compose.screens.AstrolabeDevLoginDialog
 import com.muslimtimekeeper.app.core.MuslimAiEngine
 import com.muslimtimekeeper.app.core.AppRule
 import com.muslimtimekeeper.app.core.PrayerCalculator
@@ -97,7 +100,8 @@ class MainActivity : AppCompatActivity() {
     private var adhkarCatIdx = 0
     private var manageSubTab = 0
     private var quranSubTab = 0
-    private var quranMenuOpen = true // 0=Apps, 1=Data, 2=Safety
+    private var quranMenuOpen = true
+    private var activeDevPageDialog: Dialog? = null // 0=Apps, 1=Data, 2=Safety
     private var mushafDownloading = false
     private var mushafDownloadCancelled = false
     private var showFadlInTasbeeh = true
@@ -2570,7 +2574,7 @@ class MainActivity : AppCompatActivity() {
                         isArabic = store.isArabic,
                         onSelectTab = { idx ->
                             if (idx == 1 && currentTab == 1) quranMenuOpen = true
-                            if (idx == 2 && currentTab == 2) adhkarMenuOpen = true
+                            if (idx == 2 && currentTab == 2) { adhkarMenuOpen = true; store.activeAdhkarSectionId = -2 }
                             renderTab(idx)
                         }
                     )
@@ -2961,6 +2965,16 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (_: Exception) { }
         }.start()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (store.isDeveloperMode) {
+            store.isDeveloperMode = false
+            devPreviewLevel = 0
+            try { activeDevPageDialog?.dismiss() } catch (_: Exception) { }
+            activeDevPageDialog = null
+        }
     }
 
     override fun onResume() {
@@ -7671,18 +7685,17 @@ class MainActivity : AppCompatActivity() {
                 if (devVersionTapCount >= 7) {
                     devVersionTapCount = 0
                     if (store.isDeveloperMode) {
-                        openDeveloperInspectorDialog()
+                        openDeveloperModePage()
                     } else {
-                        LampLoginDialog.show(this@MainActivity, store.isArabic, store) { slot ->
+                        AstrolabeDevLoginDialog.show(this@MainActivity, store) {
                             store.isDeveloperMode = true
-                            store.activeDeveloperSlot = slot
-                            val slotTxt = if (slot == 1) (if (store.isArabic) "المطور الرئيسي (١)" else "Primary Dev #1") else (if (store.isArabic) "المطور الاحتياطي ($slot)" else "Backup Dev #$slot")
+                            store.activeDeveloperSlot = 1
                             Toast.makeText(
                                 this@MainActivity,
-                                if (store.isArabic) "✅ أهلاً بك — تم تفعيل وضع المطور كـ $slotTxt" else "✅ Developer Mode unlocked ($slotTxt)!",
-                                Toast.LENGTH_LONG
+                                if (store.isArabic) "🔭 أهلاً بك في وضع المطور الخاص بك!" else "🔭 Welcome to your Developer Mode!",
+                                Toast.LENGTH_SHORT
                             ).show()
-                            renderTab(currentTab)
+                            openDeveloperModePage()
                         }
                     }
                 }
@@ -7731,6 +7744,143 @@ class MainActivity : AppCompatActivity() {
         col.addView(updCard)
 
         if (store.isDeveloperMode) {
+            col.addView(makeBtn("🔭 فتح صفحة وضع المطور الخاص بي", "#06382B", "#0C5944") {
+                openDeveloperModePage()
+            })
+        }
+
+        scroll.addView(col)
+        pendingManageScrollTarget?.let { target ->
+            pendingManageScrollTarget = null
+            val targetView = when (target) {
+                "web" -> webCard
+                "update" -> updCard
+                else -> null
+            }
+            if (targetView != null) {
+                scroll.post { scroll.smoothScrollTo(0, (targetView.top - dp(12)).coerceAtLeast(0)) }
+            }
+        }
+        return scroll
+    }
+
+    /**
+     * Dedicated Full-Screen Developer Mode Page ("وضع المطور الخاص بي").
+     * Preserves 100% of Developer features + adds Astrolabe PIN & Custom Gesture management.
+     * Automatically locks & closes when the user leaves the app (onStop).
+     */
+    private fun openDeveloperModePage() {
+        val ar = store.isArabic
+        try { activeDevPageDialog?.dismiss() } catch (_: Exception) { }
+        val dlg = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#04140F")))
+        activeDevPageDialog = dlg
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#04140F"))
+            layoutDirection = if (Strings.isRtl(store.appLanguage)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        }
+
+        // Top Observatory Emerald & Gold Header
+        val hdr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = gradientBg("#06382B", "#0C5944", 0)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        hdr.addView(TextView(this).apply {
+            text = "← خروج آمن"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F5D77A"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#22D4AF37"))
+                setStroke(dp(1), Color.parseColor("#D4AF37"))
+                cornerRadius = dp(14).toFloat()
+            }
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            setOnClickListener {
+                dlg.dismiss()
+                activeDevPageDialog = null
+            }
+        })
+        hdr.addView(TextView(this).apply {
+            text = "🔭 وضع المطور الخاص بي"
+            textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        hdr.addView(TextView(this).apply {
+            text = "🔎 فحص"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F5D77A"))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setOnClickListener { openDeveloperInspectorDialog() }
+        })
+        root.addView(hdr)
+
+        val sc = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val pageCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(28))
+        }
+
+        // Security & Astrolabe Customization Card (Change PIN + Record Custom Astrolabe Gesture)
+        val secCard = makeCard("🔐 أمان الأسطرلاب (الرمز والحركة السرية)", "#D4AF37")
+        val gestStatus = if (store.devAstrolabeGesture.isNotBlank()) {
+            "حركة المعايرة السرية: مسجّلة ومفعّلة ✅ (${store.devAstrolabeGesture.replace("-", " ➔ ")}°)"
+        } else {
+            "حركة المعايرة السرية: غير مسجّلة بعد (يمكنك تسجيل حركة خاصة بك لفتح الأسطرلاب بدون رمز)"
+        }
+        secCard.addView(TextView(this).apply {
+            text = "الرمز الحالي: **** (الافتراضي 1448)\n$gestStatus\n🔒 ملاحظة: يُغلق وضع المطور تلقائياً بمجرد خروجك من التطبيق."
+            textSize = 12f; setTextColor(textMuted()); setPadding(0, 0, 0, dp(10))
+        })
+        secCard.addView(makeBtn("🔑 تغيير رمز المطور (PIN - 4 أرقام)", "#0C5944", "#149672") {
+            val pinIn = EditText(this).apply {
+                hint = "أدخل 4 أرقام جديدة (مثلاً 2026)"
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                maxLines = 1
+            }
+            AlertDialog.Builder(this)
+                .setTitle("🔑 تغيير رمز المطور")
+                .setMessage("اختر رمزاً جديداً مكوّناً من 4 أرقام للدخول عبر الأسطرلاب:")
+                .setView(pinIn)
+                .setPositiveButton("حفظ الرمز") { _, _ ->
+                    val newPin = pinIn.text.toString().filter { it.isDigit() }
+                    if (newPin.length == 4) {
+                        store.devAstrolabePin = newPin
+                        Toast.makeText(this, "✅ تم حفظ رمز المطور الجديد بنجاح!", Toast.LENGTH_LONG).show()
+                        openDeveloperModePage()
+                    } else {
+                        Toast.makeText(this, "⚠️ يرجى إدخال 4 أرقام بالضبط", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        })
+        secCard.addView(makeBtn("🧭 تسجيل / تعديل حركة المعايرة الفلكية الخاصة بي", "#B45309", "#D4AF37") {
+            AstrolabeDevLoginDialog.show(
+                activity = this,
+                store = store,
+                recordGestureOnly = true,
+                onGestureRecorded = { pattern ->
+                    Toast.makeText(this, "✅ تم حفظ حركتك الفلكية السرية بنجاح! يمكنك الفتح بها من تبويب المعايرة.", Toast.LENGTH_LONG).show()
+                    openDeveloperModePage()
+                }
+            )
+        })
+        if (store.devAstrolabeGesture.isNotBlank()) {
+            secCard.addView(makeBtn("🗑️ مسح الحركة الفلكية المحفوظة", "#7F1D1D", "#B91C1C") {
+                store.devAstrolabeGesture = ""
+                Toast.makeText(this, "✅ تم مسح الحركة السرية", Toast.LENGTH_SHORT).show()
+                openDeveloperModePage()
+            })
+        }
+        pageCol.addView(secCard)
+
+        // All Existing Developer Mode Features (100% Preserved!)
             val devCard = makeCard("🛠️ لوحة اختبار المطور (وضع خاص بالمطور فقط)", "#F59E0B")
             devCard.addView(TextView(this).apply {
                 text = "وضع المطور نشط — يمكنك الآن معاينة كل المستويات الـ 10 والدروع وتجربة النقاط قبل النشر للمستخدمين."
@@ -8019,24 +8169,17 @@ class MainActivity : AppCompatActivity() {
                 store.isDeveloperMode = false
                 devPreviewLevel = 0
                 Toast.makeText(this, "تم إغلاق وضع المطور — عاد التطبيق لوضع المستخدم العادي", Toast.LENGTH_SHORT).show()
+                try { activeDevPageDialog?.dismiss() } catch (_: Exception) { }
+                activeDevPageDialog = null
                 renderTab(currentTab)
             })
-            col.addView(devCard)
-        }
+        pageCol.addView(devCard)
 
-        scroll.addView(col)
-        pendingManageScrollTarget?.let { target ->
-            pendingManageScrollTarget = null
-            val targetView = when (target) {
-                "web" -> webCard
-                "update" -> updCard
-                else -> null
-            }
-            if (targetView != null) {
-                scroll.post { scroll.smoothScrollTo(0, (targetView.top - dp(12)).coerceAtLeast(0)) }
-            }
-        }
-        return scroll
+        sc.addView(pageCol)
+        root.addView(sc)
+        dlg.setContentView(root)
+        dlg.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        dlg.show()
     }
 
     private fun openDeveloperInspectorDialog() {

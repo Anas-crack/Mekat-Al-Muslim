@@ -161,6 +161,61 @@ class PrefsStore(context: Context) {
         return next
     }
 
+    // --- Astrolabe Developer Security ---
+    var devAstrolabePin: String
+        get() = prefs.getString("dev_astrolabe_pin", "1448") ?: "1448"
+        set(v) = prefs.edit().putString("dev_astrolabe_pin", v.filter { it.isDigit() }.take(4).ifBlank { "1448" }).apply()
+
+    var devAstrolabeGesture: String
+        get() = prefs.getString("dev_astrolabe_gesture", "") ?: ""
+        set(v) = prefs.edit().putString("dev_astrolabe_gesture", v.trim()).apply()
+
+    // --- Adhkar & Free Tasbeeh State Persistence (survives Dark/Light theme switch!) ---
+    var activeAdhkarSectionId: Int
+        get() = prefs.getInt("active_adhkar_section_id", -2) // -2 = Hub, -1 = Free Tasbeeh, 0..6 = Section
+        set(v) = prefs.edit().putInt("active_adhkar_section_id", v).apply()
+
+    fun getAdhkarSectionIndex(sectionId: Int): Int {
+        val d = todayDateKey()
+        if (prefs.getString("adhkar_state_date", "") != d) return 0
+        return prefs.getInt("adhkar_sec_idx_$sectionId", 0).coerceAtLeast(0)
+    }
+
+    fun setAdhkarSectionIndex(sectionId: Int, idx: Int) {
+        prefs.edit()
+            .putString("adhkar_state_date", todayDateKey())
+            .putInt("adhkar_sec_idx_$sectionId", idx.coerceAtLeast(0))
+            .apply()
+    }
+
+    fun getAdhkarItemCount(sectionId: Int, itemIdx: Int): Int {
+        val d = todayDateKey()
+        if (prefs.getString("adhkar_state_date", "") != d) return 0
+        return prefs.getInt("adhkar_cnt_${sectionId}_$itemIdx", 0).coerceAtLeast(0)
+    }
+
+    fun setAdhkarItemCount(sectionId: Int, itemIdx: Int, count: Int) {
+        prefs.edit()
+            .putString("adhkar_state_date", todayDateKey())
+            .putInt("adhkar_cnt_${sectionId}_$itemIdx", count.coerceAtLeast(0))
+            .apply()
+    }
+
+    var freeTasbeehSavedCount: Int
+        get() {
+            val d = todayDateKey()
+            return if (prefs.getString("free_tasbeeh_date", "") == d) prefs.getInt("free_tasbeeh_cnt", 0) else 0
+        }
+        set(v) = prefs.edit().putString("free_tasbeeh_date", todayDateKey()).putInt("free_tasbeeh_cnt", v.coerceAtLeast(0)).apply()
+
+    var freeTasbeehPhraseIdx: Int
+        get() = prefs.getInt("free_tasbeeh_phrase_idx", 0).coerceAtLeast(0)
+        set(v) = prefs.edit().putInt("free_tasbeeh_phrase_idx", v.coerceAtLeast(0)).apply()
+
+    var freeTasbeehTargetMode: Int
+        get() = prefs.getInt("free_tasbeeh_target_mode", 33)
+        set(v) = prefs.edit().putInt("free_tasbeeh_target_mode", v).apply()
+
     var totalTasbeehCount: Int
         get() = prefs.getInt("total_tasbeeh_count", 0)
         set(v) = prefs.edit().putInt("total_tasbeeh_count", v).apply()

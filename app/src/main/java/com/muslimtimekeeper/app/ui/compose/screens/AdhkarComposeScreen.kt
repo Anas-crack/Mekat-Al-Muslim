@@ -88,15 +88,24 @@ fun AdhkarComposeScreen(
         )
     }
 
-    var activeSectionId by remember(initialSectionId) { mutableStateOf(initialSectionId) }
+    val restoredSection: Int? = initialSectionId ?: when (val saved = store.activeAdhkarSectionId) {
+        -2 -> null
+        else -> saved
+    }
+    var activeSectionId by remember(initialSectionId) { mutableStateOf(restoredSection) }
+
+    fun updateActiveSection(sec: Int?) {
+        activeSectionId = sec
+        store.activeAdhkarSectionId = sec ?: -2
+    }
 
     when (val secId = activeSectionId) {
         null -> {
             AdhkarHubView(
                 isAr = isAr,
                 sections = sections,
-                onSelectSection = { activeSectionId = it },
-                onOpenFreeTasbeeh = { activeSectionId = -1 },
+                onSelectSection = { updateActiveSection(it) },
+                onOpenFreeTasbeeh = { updateActiveSection(-1) },
                 onOpenSpecialSection = onOpenSpecialSection
             )
         }
@@ -104,7 +113,7 @@ fun AdhkarComposeScreen(
             FreeTasbeehComposeView(
                 store = store,
                 isAr = isAr,
-                onBack = { activeSectionId = null }
+                onBack = { updateActiveSection(null) }
             )
         }
         else -> {
@@ -113,7 +122,7 @@ fun AdhkarComposeScreen(
                 store = store,
                 isAr = isAr,
                 section = section,
-                onBack = { activeSectionId = null }
+                onBack = { updateActiveSection(null) }
             )
         }
     }
@@ -382,8 +391,16 @@ private fun FocusedDhikrReaderView(
         return
     }
 
-    var currentIndex by remember(section.id) { mutableIntStateOf(0) }
-    val counts = remember(section.id) { mutableStateListOf<Int>().apply { repeat(items.size) { add(0) } } }
+    var currentIndex by remember(section.id) {
+        mutableIntStateOf(store.getAdhkarSectionIndex(section.id).coerceIn(0, items.lastIndex))
+    }
+    val counts = remember(section.id) {
+        mutableStateListOf<Int>().apply {
+            for (i in items.indices) {
+                add(store.getAdhkarItemCount(section.id, i))
+            }
+        }
+    }
 
     val safeIndex = currentIndex.coerceIn(0, items.lastIndex)
     val item = items[safeIndex]
@@ -451,6 +468,7 @@ private fun FocusedDhikrReaderView(
                 border = BorderStroke(1.dp, extra.gold.copy(alpha = 0.5f)),
                 modifier = Modifier.clickable {
                     counts[safeIndex] = 0
+                    store.setAdhkarItemCount(section.id, safeIndex, 0)
                 }
             ) {
                 Text(
@@ -567,7 +585,10 @@ private fun FocusedDhikrReaderView(
                 modifier = Modifier
                     .width(86.dp)
                     .clickable(enabled = safeIndex > 0) {
-                        if (safeIndex > 0) currentIndex = safeIndex - 1
+                        if (safeIndex > 0) {
+                            currentIndex = safeIndex - 1
+                            store.setAdhkarSectionIndex(section.id, currentIndex)
+                        }
                     }
             ) {
                 Column(
@@ -599,6 +620,7 @@ private fun FocusedDhikrReaderView(
                     if (curCount < target) {
                         val nextVal = curCount + 1
                         counts[safeIndex] = nextVal
+                        store.setAdhkarItemCount(section.id, safeIndex, nextVal)
                         store.totalTasbeehCount = store.totalTasbeehCount + 1
                         val todayCnt = store.incrementTodayTasbeehCount()
                         if (todayCnt >= 100 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
@@ -631,12 +653,14 @@ private fun FocusedDhikrReaderView(
                                     delay(360L)
                                     if (currentIndex == safeIndex) {
                                         currentIndex = safeIndex + 1
+                                        store.setAdhkarSectionIndex(section.id, currentIndex)
                                     }
                                 }
                             }
                         }
                     } else if (safeIndex < items.lastIndex) {
                         currentIndex = safeIndex + 1
+                        store.setAdhkarSectionIndex(section.id, currentIndex)
                     }
                 }
             )
@@ -649,7 +673,10 @@ private fun FocusedDhikrReaderView(
                 modifier = Modifier
                     .width(86.dp)
                     .clickable(enabled = safeIndex < items.lastIndex) {
-                        if (safeIndex < items.lastIndex) currentIndex = safeIndex + 1
+                        if (safeIndex < items.lastIndex) {
+                            currentIndex = safeIndex + 1
+                            store.setAdhkarSectionIndex(section.id, currentIndex)
+                        }
                     }
             ) {
                 Column(
@@ -696,9 +723,9 @@ private fun FreeTasbeehComposeView(
         if (isAr) listOf("سبحان الله", "الحمد لله", "الله أكبر", "أستغفر الله", "لا إله إلا الله", "اللهم صل على محمد")
         else listOf("SubhanAllah", "Alhamdulillah", "Allahu Akbar", "Astaghfirullah", "La ilaha illallah", "Salawat")
     }
-    var selectedPhraseIdx by remember { mutableIntStateOf(0) }
-    var targetMode by remember { mutableIntStateOf(33) } // 33, 99, 0 (open)
-    var count by remember { mutableIntStateOf(0) }
+    var selectedPhraseIdx by remember { mutableIntStateOf(store.freeTasbeehPhraseIdx.coerceIn(0, phrases.lastIndex)) }
+    var targetMode by remember { mutableIntStateOf(store.freeTasbeehTargetMode) } // 33, 99, 0 (open)
+    var count by remember { mutableIntStateOf(store.freeTasbeehSavedCount) }
 
     Column(
         modifier = Modifier
@@ -764,7 +791,9 @@ private fun FreeTasbeehComposeView(
                         border = BorderStroke(1.dp, if (sel) extra.gold else extra.cardBorder),
                         modifier = Modifier.clickable {
                             selectedPhraseIdx = idx
+                            store.freeTasbeehPhraseIdx = idx
                             count = 0
+                            store.freeTasbeehSavedCount = 0
                         }
                     ) {
                         Text(
@@ -795,6 +824,7 @@ private fun FreeTasbeehComposeView(
             onTap = {
                 val next = count + 1
                 count = if (targetMode > 0 && next > targetMode) 1 else next
+                store.freeTasbeehSavedCount = count
                 store.totalTasbeehCount = store.totalTasbeehCount + 1
                 val todayCnt = store.incrementTodayTasbeehCount()
                 if (todayCnt >= 100 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
@@ -831,7 +861,7 @@ private fun FreeTasbeehComposeView(
                         shape = RoundedCornerShape(14.dp),
                         color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, if (sel) extra.gold else extra.cardBorder),
-                        modifier = Modifier.clickable { targetMode = valTarget }
+                        modifier = Modifier.clickable { targetMode = valTarget; store.freeTasbeehTargetMode = valTarget }
                     ) {
                         Text(
                             text = lbl,
@@ -847,7 +877,7 @@ private fun FreeTasbeehComposeView(
                 shape = RoundedCornerShape(14.dp),
                 color = extra.warmCardBg,
                 border = BorderStroke(1.2.dp, extra.gold.copy(alpha = 0.70f)),
-                modifier = Modifier.clickable { count = 0 }
+                modifier = Modifier.clickable { count = 0; store.freeTasbeehSavedCount = 0 }
             ) {
                 Text(
                     text = if (isAr) "تصفير العداد" else "Reset",
