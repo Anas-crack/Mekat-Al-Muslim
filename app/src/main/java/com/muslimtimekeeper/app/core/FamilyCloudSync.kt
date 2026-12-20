@@ -524,7 +524,7 @@ object FamilyCloudSync {
                     val line = reader.readLine() ?: break
                     if (line.startsWith("data:")) {
                         val dataPart = line.removePrefix("data:").trim()
-                        if (dataPart.isNotEmpty() && dataPart != "null" && dataPart.contains(""action"")) {
+                        if (dataPart.isNotEmpty() && dataPart != "null" && dataPart.contains("\"action\"")) {
                             val executed = pollAndExecuteRemoteCommand(store)
                             if (executed != null) {
                                 onCommandExecuted(executed)
