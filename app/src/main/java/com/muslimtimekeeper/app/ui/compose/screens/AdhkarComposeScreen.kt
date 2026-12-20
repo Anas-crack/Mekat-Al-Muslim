@@ -1,0 +1,1039 @@
+package com.muslimtimekeeper.app.ui.compose.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.muslimtimekeeper.app.core.AdhkarData
+import com.muslimtimekeeper.app.core.PrefsStore
+import com.muslimtimekeeper.app.core.TasbeehItem
+import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+data class AdhkarSectionDef(
+    val id: Int,
+    val emoji: String,
+    val titleAr: String,
+    val titleEn: String,
+    val subtitleAr: String,
+    val subtitleEn: String,
+    val items: List<TasbeehItem>
+)
+
+/**
+ * Lag-free Modern Islamic Minimalist Adhkar Hub & Focused Dhikr Reader + Free Tasbeeh.
+ * - Starts on a clean Hub where the user picks an Adhkar section or Free Tasbeeh.
+ * - Entering a section shows ONE focused Dhikr + Hadith/Evidence card on top,
+ *   and a dedicated smooth Emerald & Gold circular counter dock at the bottom (GPU-only animation, zero lag).
+ */
+@Composable
+fun AdhkarComposeScreen(
+    store: PrefsStore,
+    initialSectionId: Int? = null, // null = Hub, 0..6 = Dhikr Section, -1 = Free Tasbeeh
+    onOpenSpecialSection: (Int) -> Unit // 8=Ta'atak, 10=Dua, 11=Hadith, 12=OnThisDay, 13=Badges
+) {
+    val isAr = store.isArabic
+    val extra = LocalMiqatColors.current
+
+    val sections = remember {
+        listOf(
+            AdhkarSectionDef(0, "🌅", "أذكار الصباح", "Morning Adhkar", "حصنك مع إشراقة اليوم", "Morning remembrance", AdhkarData.morningAdhkar),
+            AdhkarSectionDef(1, "🌆", "أذكار المساء", "Evening Adhkar", "سكينة وحفظ عند المساء", "Evening remembrance", AdhkarData.eveningAdhkar),
+            AdhkarSectionDef(2, "🕌", "أذكار بعد الصلاة", "Post-Prayer", "التسبيح والأذكار عقب الفريضة", "After obligatory prayer", AdhkarData.postPrayerAdhkarTasbeeh),
+            AdhkarSectionDef(3, "🌙", "أذكار النوم", "Sleep Adhkar", "طمأنينة قبل المنام", "Before bedtime", AdhkarData.sleepAdhkar),
+            AdhkarSectionDef(4, "☀️", "أذكار الاستيقاظ", "Waking Up", "بداية مباركة لليوم", "Upon waking up", AdhkarData.wakingAdhkar),
+            AdhkarSectionDef(5, "🛡️", "حصن المسلم", "Hisn Al-Muslim", "أذكار اليوم والليلة المختارة", "Daily fortress", AdhkarData.hisnSimpleAdhkar),
+            AdhkarSectionDef(6, "💚", "الصلاة على النبي ﷺ", "Salawat", "صيغ الصلاة على الحبيب ﷺ", "Blessings upon the Prophet", AdhkarData.salawatWird)
+        )
+    }
+
+    val restoredSection: Int? = initialSectionId ?: when (val saved = store.activeAdhkarSectionId) {
+        -2 -> null
+        else -> saved
+    }
+    var activeSectionId by remember(initialSectionId) { mutableStateOf(restoredSection) }
+
+    fun updateActiveSection(sec: Int?) {
+        activeSectionId = sec
+        store.activeAdhkarSectionId = sec ?: -2
+    }
+
+    when (val secId = activeSectionId) {
+        null -> {
+            AdhkarHubView(
+                isAr = isAr,
+                sections = sections,
+                onSelectSection = { updateActiveSection(it) },
+                onOpenFreeTasbeeh = { updateActiveSection(-1) },
+                onOpenSpecialSection = onOpenSpecialSection
+            )
+        }
+        -1 -> {
+            FreeTasbeehComposeView(
+                store = store,
+                isAr = isAr,
+                onBack = { updateActiveSection(null) }
+            )
+        }
+        else -> {
+            val section = sections.firstOrNull { it.id == secId } ?: sections.first()
+            FocusedDhikrReaderView(
+                store = store,
+                isAr = isAr,
+                section = section,
+                onBack = { updateActiveSection(null) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdhkarHubView(
+    isAr: Boolean,
+    sections: List<AdhkarSectionDef>,
+    onSelectSection: (Int) -> Unit,
+    onOpenFreeTasbeeh: () -> Unit,
+    onOpenSpecialSection: (Int) -> Unit
+) {
+    val extra = LocalMiqatColors.current
+    val scrollState = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(scrollState)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        // Header Banner
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(extra.headerDark, extra.headerMid)
+                    )
+                )
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isAr) "✦ الأذكار والسبحة" else "✦ Adhkar & Tasbeeh",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (isAr) "اختر القسم لتلاوة كل ذكر مع دليله وعدّاده بهدوء وسلاسة"
+                        else "Choose a category for focused remembrance",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.goldLight
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = extra.gold.copy(alpha = 0.20f),
+                    border = BorderStroke(1.2.dp, extra.gold),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable { onOpenFreeTasbeeh() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(text = "📿", fontSize = 22.sp)
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Featured Free Tasbeeh Card
+        MiqatSurfaceCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { onOpenFreeTasbeeh() },
+            cornerRadius = 22.dp,
+            containerColor = extra.warmCardBg,
+            borderColor = extra.gold.copy(alpha = 0.70f),
+            borderWidth = 1.3.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "📿", fontSize = 21.sp)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isAr) "السبحة الإلكترونية الحرة" else "Digital Tasbeeh Counter",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (isAr) "سبّح بحرية (33 • 99 • مفتوح) بعداد زمردي ذهبي سلس"
+                        else "Free tasbeeh counter (33 • 99 • Open)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.subtleText
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronLeft,
+                    contentDescription = null,
+                    tint = extra.gold
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = if (isAr) "أقسام الأذكار اليومية" else "Daily Adhkar Categories",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(bottom = 10.dp, start = 2.dp)
+        )
+
+        // 2-Column Grid of Adhkar Sections
+        val pairs = sections.chunked(2)
+        pairs.forEach { rowItems ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowItems.forEach { sec ->
+                    MiqatSurfaceCard(
+                        modifier = Modifier.weight(1f),
+                        onClick = { onSelectSection(sec.id) },
+                        cornerRadius = 20.dp,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        borderColor = extra.cardBorder
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(extra.pillIndicator),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(text = sec.emoji, fontSize = 21.sp)
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (isAr) sec.titleAr else sec.titleEn,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = extra.gold.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = if (isAr) "${sec.items.size} أذكار" else "${sec.items.size} items",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.gold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (rowItems.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = if (isAr) "أدوات ومكتبات إسلامية" else "Islamic Tools & Libraries",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(bottom = 10.dp, start = 2.dp)
+        )
+
+        val specialTools = listOf(
+            Triple(11, "📚", if (isAr) "البخاري ومسلم" else "Sahih Hadith"),
+            Triple(10, "🤲", if (isAr) "جوامع الدعاء" else "Duas"),
+            Triple(8, "⭐", if (isAr) "طاعتك اليومية" else "Ta'atak"),
+            Triple(12, "📜", if (isAr) "حدث في مثل هذا اليوم" else "On This Day"),
+            Triple(13, "🏆", if (isAr) "الأوسمة والرتب" else "Badges & Ranks")
+        )
+        specialTools.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                pair.forEach { (catId, emoji, label) ->
+                    MiqatSurfaceCard(
+                        modifier = Modifier.weight(1f),
+                        onClick = { onOpenSpecialSection(catId) },
+                        cornerRadius = 18.dp,
+                        containerColor = extra.warmCardBg,
+                        borderColor = extra.gold.copy(alpha = 0.40f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(text = emoji, fontSize = 18.sp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+    }
+}
+
+/**
+ * Focused, Ultra-Smooth Single-Dhikr Reader:
+ * - Top: Back button, Title, Progress pill, Reset
+ * - Middle: Dedicated scrollable card with Dhikr text + Hadith/Evidence (الدليل)
+ * - Bottom: Separate Smooth Emerald & Gold Circular Counter + Previous/Next controls
+ */
+@Composable
+private fun FocusedDhikrReaderView(
+    store: PrefsStore,
+    isAr: Boolean,
+    section: AdhkarSectionDef,
+    onBack: () -> Unit
+) {
+    val extra = LocalMiqatColors.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val items = section.items
+    if (items.isEmpty()) {
+        onBack()
+        return
+    }
+
+    var currentIndex by remember(section.id) {
+        mutableIntStateOf(store.getAdhkarSectionIndex(section.id).coerceIn(0, items.lastIndex))
+    }
+    val counts = remember(section.id) {
+        mutableStateListOf<Int>().apply {
+            for (i in items.indices) {
+                add(store.getAdhkarItemCount(section.id, i))
+            }
+        }
+    }
+
+    val safeIndex = currentIndex.coerceIn(0, items.lastIndex)
+    val item = items[safeIndex]
+    val curCount = counts[safeIndex]
+    val target = item.target.coerceAtLeast(1)
+    val isDone = curCount >= target
+    val completedTotal = items.indices.count { counts[it] >= items[it].target.coerceAtLeast(1) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        // 1. Top Navigation Bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, extra.cardBorder),
+                modifier = Modifier.clickable { onBack() }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (isAr) "الأذكار" else "Back",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "${section.emoji} ${if (isAr) section.titleAr else section.titleEn}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (isAr) "الذكر ${safeIndex + 1} من ${items.size}  •  اكتمل $completedTotal"
+                    else "${safeIndex + 1} of ${items.size}  •  $completedTotal done",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extra.gold
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = extra.warmCardBg,
+                border = BorderStroke(1.dp, extra.gold.copy(alpha = 0.5f)),
+                modifier = Modifier.clickable {
+                    counts[safeIndex] = 0
+                    store.setAdhkarItemCount(section.id, safeIndex, 0)
+                }
+            ) {
+                Text(
+                    text = if (isAr) "تصفير" else "Reset",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = extra.gold,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Overall Section Progress Bar
+        val sectionProgress = (completedTotal.toFloat() / items.size.toFloat()).coerceIn(0f, 1f)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(extra.gold.copy(alpha = 0.16f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(sectionProgress)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, extra.gold)))
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 2. Dedicated Dhikr Text & Evidence Card (Completely Separate from Counter!)
+        MiqatSurfaceCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            cornerRadius = 24.dp,
+            containerColor = MaterialTheme.colorScheme.surface,
+            borderColor = if (isDone) extra.gold else extra.cardBorder,
+            borderWidth = if (isDone) 1.5.dp else 1.dp
+        ) {
+            AnimatedContent(
+                targetState = safeIndex,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "dhikrCardAnim",
+                modifier = Modifier.fillMaxSize()
+            ) { idx ->
+                val curItem = items[idx]
+                val dhikrScroll = rememberScrollState()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(dhikrScroll)
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (isAr) curItem.textAr else curItem.textEn,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 19.sp,
+                            lineHeight = 33.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    val fadl = if (isAr) curItem.fadlAr else curItem.fadlEn
+                    if (fadl.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = extra.warmCardBg,
+                            border = BorderStroke(1.dp, extra.gold.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                Text(
+                                    text = if (isAr) "✦ الدليل والفضل" else "✦ Hadith & Virtue",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = extra.gold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = fadl,
+                                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
+                                    color = extra.subtleText
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 3. Dedicated Bottom Counter Dock (Previous • Big Emerald-Gold Circle • Next)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Previous Button
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, extra.cardBorder),
+                modifier = Modifier
+                    .width(86.dp)
+                    .clickable(enabled = safeIndex > 0) {
+                        if (safeIndex > 0) {
+                            currentIndex = safeIndex - 1
+                            store.setAdhkarSectionIndex(section.id, currentIndex)
+                        }
+                    }
+            ) {
+                Column(
+                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = if (safeIndex > 0) MaterialTheme.colorScheme.primary else extra.subtleText.copy(alpha = 0.4f)
+                    )
+                    Text(
+                        text = if (isAr) "السابق" else "Prev",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (safeIndex > 0) MaterialTheme.colorScheme.onSurface else extra.subtleText.copy(alpha = 0.4f)
+                    )
+                }
+            }
+
+            // Big Smooth Emerald & Gold Circular Counter (Zero-Lag GPU Transform)
+            SmoothEmeraldTasbeehCircle(
+                count = curCount,
+                target = target,
+                topLabel = if (isDone) (if (isAr) "اكتمل الذكر ✓" else "Completed ✓")
+                else (if (isAr) "اضغط للتسبيح" else "Tap to count"),
+                bottomLabel = if (isAr) "الهدف $target" else "Target $target",
+                circleSize = 154.dp,
+                onTap = {
+                    if (curCount < target) {
+                        val nextVal = curCount + 1
+                        counts[safeIndex] = nextVal
+                        store.setAdhkarItemCount(section.id, safeIndex, nextVal)
+                        store.totalTasbeehCount = store.totalTasbeehCount + 1
+                        val todayCnt = store.incrementTodayTasbeehCount()
+                        if (todayCnt >= 100 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
+                            Toast.makeText(
+                                context,
+                                if (isAr) "📿 ما شاء الله! أتممت 100 تسبيحة اليوم (+5 نقاط في طاعتك)"
+                                else "📿 100 daily tasbeehs completed! (+5 pts in Ta'atak)",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        if (nextVal == target) {
+                            store.addObediencePoints(2)
+                            val allCompletedNow = items.indices.all { idx ->
+                                val c = if (idx == safeIndex) nextVal else counts[idx]
+                                c >= items[idx].target.coerceAtLeast(1)
+                            }
+                            if (allCompletedNow) {
+                                val (missionId, missionMsgAr, missionMsgEn) = when (section.id) {
+                                    0 -> Triple("morning_adhkar", "☀️ ما شاء الله! أتممت أذكار الصباح (+5 نقاط في طاعتك)", "☀️ Morning Adhkar complete! (+5 pts)")
+                                    1 -> Triple("evening_adhkar", "🌆 ما شاء الله! أتممت أذكار المساء (+5 نقاط في طاعتك)", "🌆 Evening Adhkar complete! (+5 pts)")
+                                    3 -> Triple("sleep_adhkar", "🌙 ما شاء الله! أتممت أذكار النوم (+5 نقاط في طاعتك)", "🌙 Sleep Adhkar complete! (+5 pts)")
+                                    else -> Triple("", "", "")
+                                }
+                                if (missionId.isNotEmpty() && store.completeDailyMissionOnce(missionId, 5)) {
+                                    Toast.makeText(context, if (isAr) missionMsgAr else missionMsgEn, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                            if (safeIndex < items.lastIndex) {
+                                scope.launch {
+                                    delay(360L)
+                                    if (currentIndex == safeIndex) {
+                                        currentIndex = safeIndex + 1
+                                        store.setAdhkarSectionIndex(section.id, currentIndex)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (safeIndex < items.lastIndex) {
+                        currentIndex = safeIndex + 1
+                        store.setAdhkarSectionIndex(section.id, currentIndex)
+                    }
+                }
+            )
+
+            // Next Button
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (isDone && safeIndex < items.lastIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, if (isDone) extra.gold else extra.cardBorder),
+                modifier = Modifier
+                    .width(86.dp)
+                    .clickable(enabled = safeIndex < items.lastIndex) {
+                        if (safeIndex < items.lastIndex) {
+                            currentIndex = safeIndex + 1
+                            store.setAdhkarSectionIndex(section.id, currentIndex)
+                        }
+                    }
+            ) {
+                Column(
+                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = null,
+                        tint = when {
+                            safeIndex >= items.lastIndex -> extra.subtleText.copy(alpha = 0.4f)
+                            isDone -> Color.White
+                            else -> MaterialTheme.colorScheme.primary
+                        }
+                    )
+                    Text(
+                        text = if (isAr) "التالي" else "Next",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = when {
+                            safeIndex >= items.lastIndex -> extra.subtleText.copy(alpha = 0.4f)
+                            isDone -> Color.White
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Free Digital Tasbeeh View styled directly with the Deep Emerald Circle + Golden Progress Ring
+ * and smooth GPU-only ripple pulse.
+ */
+@Composable
+private fun FreeTasbeehComposeView(
+    store: PrefsStore,
+    isAr: Boolean,
+    onBack: () -> Unit
+) {
+    val extra = LocalMiqatColors.current
+    val context = LocalContext.current
+    val phrases = remember(isAr) {
+        if (isAr) listOf("سبحان الله", "الحمد لله", "الله أكبر", "أستغفر الله", "لا إله إلا الله", "اللهم صل على محمد")
+        else listOf("SubhanAllah", "Alhamdulillah", "Allahu Akbar", "Astaghfirullah", "La ilaha illallah", "Salawat")
+    }
+    var selectedPhraseIdx by remember { mutableIntStateOf(store.freeTasbeehPhraseIdx.coerceIn(0, phrases.lastIndex)) }
+    var targetMode by remember { mutableIntStateOf(store.freeTasbeehTargetMode) } // 33, 99, 0 (open)
+    var count by remember { mutableIntStateOf(store.freeTasbeehSavedCount) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Top Bar
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, extra.cardBorder),
+                    modifier = Modifier.clickable { onBack() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = if (isAr) "الأذكار" else "Back",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Text(
+                    text = if (isAr) "📿 السبحة الإلكترونية" else "📿 Digital Tasbeeh",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(modifier = Modifier.width(64.dp))
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Phrase Selector Chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                phrases.forEachIndexed { idx, phrase ->
+                    val sel = idx == selectedPhraseIdx
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, if (sel) extra.gold else extra.cardBorder),
+                        modifier = Modifier.clickable {
+                            selectedPhraseIdx = idx
+                            store.freeTasbeehPhraseIdx = idx
+                            count = 0
+                            store.freeTasbeehSavedCount = 0
+                        }
+                    ) {
+                        Text(
+                            text = phrase,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Giant Smooth Emerald & Gold Tasbeeh Circle
+        SmoothEmeraldTasbeehCircle(
+            count = count,
+            target = if (targetMode > 0) targetMode else 100,
+            isOpenTarget = (targetMode == 0),
+            topLabel = phrases[selectedPhraseIdx],
+            bottomLabel = when (targetMode) {
+                33 -> if (isAr) "الهدف 33" else "Target 33"
+                99 -> if (isAr) "الهدف 99" else "Target 99"
+                else -> if (isAr) "تسبيح مفتوح ∞" else "Open ∞"
+            },
+            circleSize = 210.dp,
+            onTap = {
+                val next = count + 1
+                count = if (targetMode > 0 && next > targetMode) 1 else next
+                store.freeTasbeehSavedCount = count
+                store.totalTasbeehCount = store.totalTasbeehCount + 1
+                val todayCnt = store.incrementTodayTasbeehCount()
+                if (todayCnt >= 100 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
+                    Toast.makeText(
+                        context,
+                        if (isAr) "📿 ما شاء الله! أتممت 100 تسبيحة اليوم (+5 نقاط في طاعتك)"
+                        else "📿 100 daily tasbeehs completed! (+5 pts in Ta'atak)",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                if (targetMode > 0 && next == targetMode) {
+                    store.addObediencePoints(2)
+                }
+            }
+        )
+
+        // Bottom Controls: Target Mode (33 / 99 / Open) + Reset Button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val targets = listOf(
+                    33 to "33",
+                    99 to "99",
+                    0 to (if (isAr) "مفتوح" else "Open")
+                )
+                targets.forEach { (valTarget, lbl) ->
+                    val sel = targetMode == valTarget
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, if (sel) extra.gold else extra.cardBorder),
+                        modifier = Modifier.clickable { targetMode = valTarget; store.freeTasbeehTargetMode = valTarget }
+                    ) {
+                        Text(
+                            text = lbl,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = extra.warmCardBg,
+                border = BorderStroke(1.2.dp, extra.gold.copy(alpha = 0.70f)),
+                modifier = Modifier.clickable { count = 0; store.freeTasbeehSavedCount = 0 }
+            ) {
+                Text(
+                    text = if (isAr) "تصفير العداد" else "Reset",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = extra.gold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Ultra-smooth, Zero-Lag Emerald & Gold Circular Tasbeeh Button:
+ * - Uses graphicsLayer scale + tap-driven Animatable ripple (NO layout re-measure, NO infinite 60fps CPU burn).
+ * - Deep Emerald circular body (#0C5944 -> #06382B) with Golden progress ring (#D4AF37 / #F3E5AB).
+ */
+@Composable
+private fun SmoothEmeraldTasbeehCircle(
+    count: Int,
+    target: Int,
+    topLabel: String,
+    bottomLabel: String,
+    circleSize: Dp,
+    isOpenTarget: Boolean = false,
+    onTap: () -> Unit
+) {
+    val extra = LocalMiqatColors.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    val safeTarget = target.coerceAtLeast(1)
+    val rawProgress = if (isOpenTarget) {
+        ((count % 33).toFloat() / 33f).coerceIn(0f, 1f)
+    } else {
+        (count.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = rawProgress,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "tasbeehArc"
+    )
+
+    val scaleAnim = remember { Animatable(1f) }
+    val rippleAnim = remember { Animatable(1f) }
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = Modifier
+            .size(circleSize)
+            .graphicsLayer {
+                scaleX = scaleAnim.value
+                scaleY = scaleAnim.value
+            }
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onTap()
+                scope.launch {
+                    scaleAnim.snapTo(0.95f)
+                    scaleAnim.animateTo(1f, tween(130, easing = FastOutSlowInEasing))
+                }
+                scope.launch {
+                    rippleAnim.snapTo(0f)
+                    rippleAnim.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val outerR = size.minDimension / 2f
+            val ringR = outerR - 8.dp.toPx()
+            val strokeW = 7.dp.toPx()
+
+            // Deep Emerald body
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF107157), Color(0xFF0C5944), Color(0xFF06382B)),
+                    center = Offset(cx, cy - outerR * 0.22f),
+                    radius = outerR * 1.15f
+                ),
+                radius = ringR - 2.dp.toPx(),
+                center = Offset(cx, cy)
+            )
+
+            // Tap-triggered golden droplet ripple (only draws during tap animation!)
+            val rVal = rippleAnim.value
+            if (rVal < 0.99f) {
+                drawCircle(
+                    color = extra.goldLight.copy(alpha = (1f - rVal) * 0.42f),
+                    radius = ringR * (0.35f + 0.65f * rVal),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 3.dp.toPx())
+                )
+            }
+
+            // Base golden track
+            val arcTopLeft = Offset(cx - ringR, cy - ringR)
+            val arcSize = Size(ringR * 2f, ringR * 2f)
+            drawArc(
+                color = extra.goldLight.copy(alpha = 0.22f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+            )
+
+            // Active golden progress arc
+            if (animatedProgress > 0.001f) {
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        colors = listOf(Color(0xFFB8860B), extra.gold, extra.goldLight, extra.gold)
+                    ),
+                    startAngle = -90f,
+                    sweepAngle = 360f * animatedProgress,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                )
+            }
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 14.dp)
+        ) {
+            Text(
+                text = topLabel,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = extra.goldLight,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "$count",
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontSize = if (circleSize >= 180.dp) 46.sp else 38.sp,
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                color = Color.White
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = bottomLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.80f)
+            )
+        }
+    }
+}

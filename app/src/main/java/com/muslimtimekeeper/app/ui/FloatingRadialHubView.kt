@@ -49,7 +49,7 @@ class FloatingRadialHubView(
     private val ringAccent = when {
         isRamadan -> Color.parseColor("#F5D061")
         isEid -> Color.parseColor("#34D399")
-        else -> Color.parseColor("#38BDF8")
+        else -> Color.parseColor("#D4AF37")
     }
 
     private var isExpanded = false
@@ -58,7 +58,7 @@ class FloatingRadialHubView(
 
     // Dimmed backdrop scrim (only visible when expanded)
     private val scrimView = View(context).apply {
-        setBackgroundColor(Color.parseColor("#99040814"))
+        setBackgroundColor(Color.parseColor("#9904140F"))
         alpha = 0f
         visibility = View.GONE
         isClickable = true
@@ -104,11 +104,11 @@ class FloatingRadialHubView(
     private val sectionHeaderTv = TextView(context).apply {
         textSize = 14f
         setTypeface(null, Typeface.BOLD)
-        setTextColor(if (isRamadan) Color.parseColor("#FDE68A") else Color.WHITE)
+        setTextColor(Color.parseColor("#F3E5AB"))
         gravity = Gravity.CENTER
         setPadding(dp(18), dp(8), dp(18), dp(8))
         background = GradientDrawable().apply {
-            setColor(Color.parseColor(if (isRamadan) "#DD111C33" else "#DD0F172A"))
+            setColor(Color.parseColor("#EE06382B"))
             cornerRadius = dpf(20f)
             setStroke(dp(1), Color.argb(140, Color.red(ringAccent), Color.green(ringAccent), Color.blue(ringAccent)))
         }
@@ -128,12 +128,14 @@ class FloatingRadialHubView(
     private val centerOrbBtn = TextView(context).apply {
         text = "✦"
         textSize = 22f
-        setTextColor(if (isRamadan) Color.parseColor("#FDE68A") else Color.WHITE)
+        setTextColor(Color.parseColor("#F3E5AB"))
         gravity = Gravity.CENTER
-        background = GradientDrawable().apply {
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor("#06382B"), Color.parseColor("#0C5944"))
+        ).apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor(if (isRamadan) "#E6101B33" else "#E60F172A"))
-            setStroke(dp(2), ringAccent)
+            setStroke(dp(2), Color.parseColor("#D4AF37"))
         }
         elevation = dpf(8f)
     }
@@ -449,10 +451,13 @@ class FloatingRadialHubView(
                 text = item.icon
                 textSize = 22f
                 gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    if (isDarkMode) intArrayOf(Color.parseColor("#F00E2A22"), Color.parseColor("#F006382B"))
+                    else intArrayOf(Color.parseColor("#FAFFFFFF"), Color.parseColor("#FAF7F3EB"))
+                ).apply {
                     shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor(if (isRamadan) "#E614233D" else "#E618243A"))
-                    setStroke(dp(2), Color.argb(210, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                    setStroke(dp(2), Color.parseColor("#D4AF37"))
                 }
                 elevation = dpf(6f)
             }

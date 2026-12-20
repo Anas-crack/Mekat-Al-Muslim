@@ -58,6 +58,7 @@ class PrefsStore(context: Context) {
 
     fun verifyPin(pin: String): Boolean = hashPin(pin) == prefs.getString("pin_hash", "")
     fun updatePin(newPin: String) = prefs.edit().putString("pin_hash", hashPin(newPin)).apply()
+    fun isUsingDefaultPin(): Boolean = verifyPin("1234")
 
     fun todayStr(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
@@ -147,6 +148,76 @@ class PrefsStore(context: Context) {
     var dailyTimerEnabled: Boolean
         get() = prefs.getBoolean("daily_timer_enabled", true)
         set(v) = prefs.edit().putBoolean("daily_timer_enabled", v).apply()
+
+    fun getTodayTasbeehCount(): Int {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        return if (prefs.getString("today_tasbeeh_date", "") == today) prefs.getInt("today_tasbeeh_count", 0) else 0
+    }
+
+    fun incrementTodayTasbeehCount(): Int {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val next = getTodayTasbeehCount() + 1
+        prefs.edit().putString("today_tasbeeh_date", today).putInt("today_tasbeeh_count", next).apply()
+        return next
+    }
+
+    // --- Astrolabe Developer Security ---
+    var devAstrolabePin: String
+        get() = prefs.getString("dev_astrolabe_pin", "1448") ?: "1448"
+        set(v) = prefs.edit().putString("dev_astrolabe_pin", v.filter { it.isDigit() }.take(4).ifBlank { "1448" }).apply()
+
+    var devAstrolabeGesture: String
+        get() = prefs.getString("dev_astrolabe_gesture", "") ?: ""
+        set(v) = prefs.edit().putString("dev_astrolabe_gesture", v.trim()).apply()
+
+    // --- Adhkar & Free Tasbeeh State Persistence (survives Dark/Light theme switch!) ---
+    var activeAdhkarSectionId: Int
+        get() = prefs.getInt("active_adhkar_section_id", -2) // -2 = Hub, -1 = Free Tasbeeh, 0..6 = Section
+        set(v) = prefs.edit().putInt("active_adhkar_section_id", v).apply()
+
+    private fun todayDateKey(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    fun getAdhkarSectionIndex(sectionId: Int): Int {
+        val d = todayDateKey()
+        if (prefs.getString("adhkar_state_date", "") != d) return 0
+        return prefs.getInt("adhkar_sec_idx_$sectionId", 0).coerceAtLeast(0)
+    }
+
+    fun setAdhkarSectionIndex(sectionId: Int, idx: Int) {
+        prefs.edit()
+            .putString("adhkar_state_date", todayDateKey())
+            .putInt("adhkar_sec_idx_$sectionId", idx.coerceAtLeast(0))
+            .apply()
+    }
+
+    fun getAdhkarItemCount(sectionId: Int, itemIdx: Int): Int {
+        val d = todayDateKey()
+        if (prefs.getString("adhkar_state_date", "") != d) return 0
+        return prefs.getInt("adhkar_cnt_${sectionId}_$itemIdx", 0).coerceAtLeast(0)
+    }
+
+    fun setAdhkarItemCount(sectionId: Int, itemIdx: Int, count: Int) {
+        prefs.edit()
+            .putString("adhkar_state_date", todayDateKey())
+            .putInt("adhkar_cnt_${sectionId}_$itemIdx", count.coerceAtLeast(0))
+            .apply()
+    }
+
+    var freeTasbeehSavedCount: Int
+        get() {
+            val d = todayDateKey()
+            return if (prefs.getString("free_tasbeeh_date", "") == d) prefs.getInt("free_tasbeeh_cnt", 0) else 0
+        }
+        set(v) = prefs.edit().putString("free_tasbeeh_date", todayDateKey()).putInt("free_tasbeeh_cnt", v.coerceAtLeast(0)).apply()
+
+    var freeTasbeehPhraseIdx: Int
+        get() = prefs.getInt("free_tasbeeh_phrase_idx", 0).coerceAtLeast(0)
+        set(v) = prefs.edit().putInt("free_tasbeeh_phrase_idx", v.coerceAtLeast(0)).apply()
+
+    var freeTasbeehTargetMode: Int
+        get() = prefs.getInt("free_tasbeeh_target_mode", 33)
+        set(v) = prefs.edit().putInt("free_tasbeeh_target_mode", v).apply()
 
     var totalTasbeehCount: Int
         get() = prefs.getInt("total_tasbeeh_count", 0)
@@ -893,4 +964,14 @@ class PrefsStore(context: Context) {
         }
         return true
     }
+
+    // Persistent Muslim AI conversation history (JSON array of {u, t, d, ms})
+    var muslimAiChatJson: String
+        get() = prefs.getString("muslim_ai_chat_json", "[]") ?: "[]"
+        set(v) = prefs.edit().putString("muslim_ai_chat_json", v).apply()
+
+    fun clearMuslimAiChat() {
+        prefs.edit().remove("muslim_ai_chat_json").apply()
+    }
+
 }

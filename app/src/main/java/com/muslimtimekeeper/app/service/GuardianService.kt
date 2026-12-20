@@ -202,6 +202,95 @@ class GuardianService : Service() {
         }
     }
 
+    private var lastAutoNetSyncMs = 0L
+    private var familyNetworkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    @Volatile private var serviceAlive = true
+    @Volatile private var sseThreadRunning = false
+
+    private val packageChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!store.isParentRole && store.familyCode.length >= 4) {
+                Thread {
+                    try {
+                        com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@GuardianService, store)
+                    } catch (_: Exception) { }
+                }.start()
+            }
+        }
+    }
+
+    private fun handleExecutedRemoteCommand(cmd: String) {
+        handler.post {
+            if (cmd == "UNBAN" || cmd == "ADD_30_MIN" || cmd == "UNBLOCK_APP" || cmd == "DISABLE_EXAM_MODE") {
+                overlay.hide()
+            }
+            evaluateRules()
+        }
+        Thread {
+            try {
+                com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@GuardianService, store)
+            } catch (_: Exception) { }
+        }.start()
+    }
+
+    private fun ensureRealtimeCommandStream() {
+        if (sseThreadRunning || !serviceAlive) return
+        if (store.isParentRole || store.familyCode.length < 4) return
+        sseThreadRunning = true
+        val t = Thread {
+            try {
+                while (serviceAlive && !store.isParentRole && store.familyCode.length >= 4) {
+                    try {
+                        com.muslimtimekeeper.app.core.FamilyCloudSync.listenForRemoteCommandsRealtime(
+                            store = store,
+                            isRunning = { serviceAlive && !store.isParentRole && store.familyCode.length >= 4 },
+                            onCommandExecuted = { cmd -> handleExecutedRemoteCommand(cmd) }
+                        )
+                    } catch (_: Exception) { }
+                    if (!serviceAlive) break
+                    try { Thread.sleep(4000L) } catch (_: InterruptedException) { break }
+                }
+            } finally {
+                sseThreadRunning = false
+            }
+        }
+        t.isDaemon = true
+        t.start()
+    }
+
+    private fun triggerAutoCloudSyncOnNetwork() {
+        val now = System.currentTimeMillis()
+        if (now - lastAutoNetSyncMs < 2_500L) return
+        lastAutoNetSyncMs = now
+        Thread {
+            try {
+                if (store.familyCode.length >= 4) {
+                    if (store.isParentRole) {
+                        com.muslimtimekeeper.app.core.FamilyCloudSync.fetchLinkedChildren(store.familyCode)
+                    } else {
+                        // Execute any queued offline commands & persistent restrictions FIRST within <1s of reconnecting!
+                        val cmd = com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store)
+                        val persistedChanged = com.muslimtimekeeper.app.core.FamilyCloudSync.syncChildPersistentStateFromCloud(store)
+                        if (cmd != null) {
+                            handleExecutedRemoteCommand(cmd)
+                        } else if (persistedChanged) {
+                            handler.post { evaluateRules() }
+                        }
+                        com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@GuardianService, store)
+                        ensureRealtimeCommandStream()
+                    }
+                }
+                val cfg = com.muslimtimekeeper.app.core.FamilyCloudSync.fetchGlobalDevConfig()
+                if (cfg != null) {
+                    if (cfg.season != null) store.seasonThemeOverride = cfg.season
+                    if (cfg.khatmahEnabled != null) store.khatmahSystemEnabled = cfg.khatmahEnabled
+                    if (cfg.ramadanGmEnabled != null) store.ramadanGmEnabled = cfg.ramadanGmEnabled
+                    if (cfg.examFeatureEnabled != null) store.examFeatureEnabled = cfg.examFeatureEnabled
+                }
+            } catch (_: Exception) { }
+        }.start()
+    }
+
     override fun onCreate() {
         super.onCreate()
         store = PrefsStore(this)
@@ -239,13 +328,43 @@ class GuardianService : Service() {
                 registerReceiver(hwSilenceReceiver, f)
             }
         } catch (_: Exception) { }
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            if (cm != null) {
+                val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        triggerAutoCloudSyncOnNetwork()
+                    }
+                    override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                        if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                            triggerAutoCloudSyncOnNetwork()
+                        }
+                    }
+                }
+                familyNetworkCallback = cb
+                cm.registerDefaultNetworkCallback(cb)
+            }
+        } catch (_: Exception) { }
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         try {
             ServiceCompat.startForeground(this, 101, buildNotification(), fgsType)
         } catch (_: Exception) {
             try { startForeground(101, buildNotification()) } catch (_: Exception) { }
         }
+        try {
+            val pf = IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addDataScheme("package")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(packageChangeReceiver, pf, Context.RECEIVER_EXPORTED)
+            } else {
+                registerReceiver(packageChangeReceiver, pf)
+            }
+        } catch (_: Exception) { }
         scheduleNextPrayerAlarms()
+        ensureRealtimeCommandStream()
         handler.post(tickRunnable)
     }
 
@@ -311,9 +430,12 @@ class GuardianService : Service() {
     }
 
     override fun onDestroy() {
+        serviceAlive = false
         handler.removeCallbacks(tickRunnable)
         stopAdhanAudio()
         try { unregisterReceiver(hwSilenceReceiver) } catch (_: Exception) { }
+        try { unregisterReceiver(packageChangeReceiver) } catch (_: Exception) { }
+        try { familyNetworkCallback?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager)?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         restoreRingerMode()
         overlay.hide()
         super.onDestroy()
@@ -766,9 +888,11 @@ class GuardianService : Service() {
                     "⛔ 4-Hour Phone Ban active due to missed prayer."
                 enforceLockOverlay("PRAYER_BAN", reason, store.prayerBanUntilMs)
             }
-            if (tickCounter % 12 == 0 && store.familyCode.length >= 4) {
+            if (tickCounter % 4 == 0 && store.familyCode.length >= 4) {
+                ensureRealtimeCommandStream()
                 Thread {
-                    if (com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store) == "UNBAN") {
+                    val c = com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store)
+                    if (c == "UNBAN") {
                         handler.post { overlay.hide() }
                     }
                 }.start()
@@ -850,16 +974,18 @@ class GuardianService : Service() {
             }
         }
 
-        // 5B. Firebase Realtime Family Sync (Child uploads app usage every 60s, polls Parent commands every 15s)
+        // 5B. Firebase Realtime Family Sync (SSE instant push + 8s fallback poll + persistent sync)
         if (!store.isParentRole && store.familyCode.length >= 4) {
-            if (tickCounter % 15 == 0) {
+            ensureRealtimeCommandStream()
+            if (tickCounter % 8 == 0) {
                 Thread {
                     val cmd = com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store)
                     if (cmd != null) {
-                        if (cmd == "UNBAN" || cmd == "ADD_30_MIN" || cmd == "UNBLOCK_APP" || cmd == "DISABLE_EXAM_MODE") {
-                            handler.post { overlay.hide() }
+                        handleExecutedRemoteCommand(cmd)
+                    } else if (tickCounter % 32 == 0) {
+                        if (com.muslimtimekeeper.app.core.FamilyCloudSync.syncChildPersistentStateFromCloud(store)) {
+                            handler.post { evaluateRules() }
                         }
-                        com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@GuardianService, store)
                     }
                 }.start()
             }

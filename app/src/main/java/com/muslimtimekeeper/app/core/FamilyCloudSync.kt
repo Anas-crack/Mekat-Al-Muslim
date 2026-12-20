@@ -2,6 +2,8 @@ package com.muslimtimekeeper.app.core
 
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -212,8 +214,59 @@ object FamilyCloudSync {
         } catch (_: Exception) { }
 
         val pm = context.packageManager
-        val allPkgs = (todayApps.keys + weekApps.keys).distinct()
-        val sortedPkgs = allPkgs.sortedByDescending { todayApps[it] ?: 0L }.take(20)
+        // Auto-discover ALL installed launchable apps & games on the child's device immediately upon pairing
+        val installedLabels = LinkedHashMap<String, String>()
+        try {
+            val launchIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            val resolved = pm.queryIntentActivities(launchIntent, 0)
+            val skipCore = setOf(
+                context.packageName,
+                "com.android.settings",
+                "com.android.dialer",
+                "com.google.android.dialer",
+                "com.android.contacts",
+                "com.google.android.contacts",
+                "com.android.deskclock",
+                "com.google.android.deskclock",
+                "com.android.calculator2",
+                "com.google.android.calculator",
+                "com.android.systemui",
+                "com.android.vending"
+            )
+            for (ri in resolved) {
+                val pkg = ri.activityInfo?.packageName ?: continue
+                if (pkg in skipCore || pkg.startsWith("com.android.launcher") || pkg.contains("miui.home") || pkg.contains("sec.android.app.launcher")) continue
+                val ai = ri.activityInfo?.applicationInfo
+                val isUserApp = ai != null && ((ai.flags and ApplicationInfo.FLAG_SYSTEM) == 0 || (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0)
+                val isPopularPreinstalled = pkg.contains("youtube") || pkg.contains("chrome") || pkg.contains("facebook") || pkg.contains("instagram") || pkg.contains("tiktok") || pkg.contains("snapchat") || pkg.contains("whatsapp") || pkg.contains("telegram") || pkg.contains("netflix") || pkg.contains("game")
+                if (isUserApp || isPopularPreinstalled) {
+                    val lbl = try { ri.loadLabel(pm).toString().trim() } catch (_: Exception) { pkg.substringAfterLast('.') }
+                    if (lbl.isNotBlank()) installedLabels[pkg] = lbl
+                }
+            }
+        } catch (_: Exception) { }
+
+        val allPkgs = (todayApps.keys + weekApps.keys + installedLabels.keys).distinct()
+            .filter { it != context.packageName }
+
+        val labelByPkg = HashMap<String, String>(allPkgs.size)
+        for (pkg in allPkgs) {
+            labelByPkg[pkg] = installedLabels[pkg] ?: try {
+                val ai = pm.getApplicationInfo(pkg, 0)
+                pm.getApplicationLabel(ai).toString().trim().ifBlank { pkg.substringAfterLast('.') }
+            } catch (_: Exception) {
+                pkg.substringAfterLast('.')
+            }
+        }
+
+        // Used apps first (sorted by today's minutes desc), then ALL other installed apps alphabetically
+        val sortedPkgs = allPkgs.sortedWith(
+            compareByDescending<String> { todayApps[it] ?: 0L }
+                .thenByDescending { weekApps[it] ?: 0L }
+                .thenBy { (labelByPkg[it] ?: it).lowercase(Locale.US) }
+        ).take(120)
 
         val appsArr = JSONArray()
         var totalTodayMin = 0
@@ -223,14 +276,7 @@ object FamilyCloudSync {
             val wMin = maxOf(tMin, ((weekApps[pkg] ?: 0L) / 60_000L).toInt())
             totalTodayMin += tMin
             totalWeekMin += wMin
-            val appLabel = try {
-                val ai = pm.getApplicationInfo(pkg, 0)
-                pm.getApplicationLabel(ai).toString()
-            } catch (_: PackageManager.NameNotFoundException) {
-                pkg.substringAfterLast('.')
-            } catch (_: Exception) {
-                pkg.substringAfterLast('.')
-            }
+            val appLabel = labelByPkg[pkg] ?: pkg.substringAfterLast('.')
             appsArr.put(JSONObject().apply {
                 put("appName", appLabel.take(60))
                 put("pkg", pkg.take(120))
@@ -377,6 +423,133 @@ object FamilyCloudSync {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Syncs persistent parent_restrictions and parent_exam from Firebase RTDB to the child device.
+     * Ensures that if the parent blocked multiple apps or toggled Exam Mode while the child was offline,
+     * EVERY rule is enforced immediately the second the child reconnects to the internet.
+     */
+    fun syncChildPersistentStateFromCloud(store: PrefsStore): Boolean {
+        val code = sanitizeCode(store.familyCode) ?: return false
+        if (store.isParentRole) return false
+        val childId = sanitizeChildId(store.deviceChildId)
+        var changed = false
+        try {
+            val prRaw = httpJson("$RTDB_BASE/families/$code/parent_restrictions/$childId.json", "GET")
+            if (prRaw != null && prRaw != "null" && prRaw.length >= 2) {
+                val root = JSONObject(prRaw)
+                val existing = store.getAppRules().toMutableList()
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val ro = root.optJSONObject(k) ?: continue
+                    val pkg = ro.optString("pkg", "").trim()
+                    if (pkg.isEmpty()) continue
+                    val appName = ro.optString("appName", pkg.substringAfterLast('.'))
+                    val blocked = ro.optBoolean("blocked", false)
+                    val limitMin = ro.optInt("limitMin", 30).coerceIn(1, 360)
+                    val current = existing.firstOrNull { it.packageName.equals(pkg, ignoreCase = true) }
+                    if (blocked) {
+                        if (current == null || current.dailyLimitMinutes != 1 || current.secondsUsedToday < 9000) {
+                            existing.removeAll { it.packageName.equals(pkg, ignoreCase = true) }
+                            existing.add(AppRule(pkg, appName, 1, secondsUsedToday = 9999))
+                            changed = true
+                        }
+                    } else {
+                        if (current == null || current.dailyLimitMinutes != limitMin) {
+                            val usedSec = current?.secondsUsedToday ?: 0
+                            existing.removeAll { it.packageName.equals(pkg, ignoreCase = true) }
+                            existing.add(AppRule(pkg, appName, limitMin, secondsUsedToday = usedSec))
+                            changed = true
+                        }
+                    }
+                }
+                if (changed) store.saveAppRules(existing)
+            }
+        } catch (_: Exception) { }
+
+        try {
+            val peRaw = httpJson("$RTDB_BASE/families/$code/parent_exam/$childId.json", "GET")
+            if (peRaw != null && peRaw != "null" && peRaw.length >= 2) {
+                val eo = JSONObject(peRaw)
+                if (eo.optBoolean("active", false) && !store.isExamModeCurrentlyActive()) {
+                    val days = eo.optInt("days", 7).coerceIn(1, 30)
+                    val grade = eo.optString("grade", "").trim()
+                    val calStart = Calendar.getInstance().apply {
+                        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                    }
+                    val startMs = calStart.timeInMillis
+                    store.examFeatureEnabled = true
+                    store.examSetupDone = true
+                    store.examModeActive = true
+                    store.examDaysCount = days
+                    store.examStartMs = startMs
+                    store.examEndMs = startMs + days * 86_400_000L
+                    if (grade.isNotEmpty()) store.examGrade = grade
+                    changed = true
+                }
+            }
+        } catch (_: Exception) { }
+        return changed
+    }
+
+    /**
+     * Real-time Firebase RTDB Server-Sent Events (SSE) listener for instant (<1s) parent commands.
+     * Blocks on the current background thread while connected; returns cleanly on disconnect/stop.
+     */
+    fun listenForRemoteCommandsRealtime(
+        store: PrefsStore,
+        isRunning: () -> Boolean,
+        onCommandExecuted: (String) -> Unit
+    ) {
+        val code = sanitizeCode(store.familyCode) ?: return
+        if (store.isParentRole) return
+        val childId = sanitizeChildId(store.deviceChildId)
+        val urlStr = "$RTDB_BASE/families/$code/commands/$childId.json"
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 9000
+                readTimeout = 45000
+                setRequestProperty("Accept", "text/event-stream")
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper/5.2.5")
+            }
+            if (conn.responseCode !in 200..299) return
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                while (isRunning()) {
+                    val line = reader.readLine() ?: break
+                    if (line.startsWith("data:")) {
+                        val dataPart = line.removePrefix("data:").trim()
+                        if (dataPart.isNotEmpty() && dataPart != "null" && dataPart.contains("\"action\"")) {
+                            val executed = pollAndExecuteRemoteCommand(store)
+                            if (executed != null) {
+                                onCommandExecuted(executed)
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+    }
+
+    /**
+     * Parent deletes/removes a child from family monitoring cleanly across all RTDB nodes.
+     */
+    fun removeChild(familyCode: String, childId: String): Boolean {
+        val code = sanitizeCode(familyCode) ?: return false
+        val safeCid = sanitizeChildId(childId)
+        val okMain = httpJson("$RTDB_BASE/families/$code/children/$safeCid.json", "DELETE") != null
+        httpJson("$RTDB_BASE/families/$code/commands/$safeCid.json", "DELETE")
+        httpJson("$RTDB_BASE/families/$code/parent_restrictions/$safeCid.json", "DELETE")
+        httpJson("$RTDB_BASE/families/$code/parent_exam/$safeCid.json", "DELETE")
+        return okMain
     }
 
     /**

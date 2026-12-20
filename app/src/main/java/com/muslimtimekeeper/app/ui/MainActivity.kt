@@ -3,6 +3,8 @@ package com.muslimtimekeeper.app.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
+import android.graphics.drawable.ColorDrawable
+import android.view.ViewGroup
 import android.app.TimePickerDialog
 import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageStatsManager
@@ -57,6 +59,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.muslimtimekeeper.app.R
 import com.muslimtimekeeper.app.core.AdhkarData
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.muslimtimekeeper.app.ui.compose.theme.MiqatTheme
+import com.muslimtimekeeper.app.ui.compose.components.MiqatBottomNavBar
+import com.muslimtimekeeper.app.ui.compose.screens.HomeComposeScreen
+import com.muslimtimekeeper.app.ui.compose.screens.AdhkarComposeScreen
+import com.muslimtimekeeper.app.ui.compose.screens.QuranHubComposeScreen
+import com.muslimtimekeeper.app.ui.compose.screens.AstrolabeDevLoginDialog
 import com.muslimtimekeeper.app.core.MuslimAiEngine
 import com.muslimtimekeeper.app.core.AppRule
 import com.muslimtimekeeper.app.core.PrayerCalculator
@@ -79,6 +90,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: PrefsStore
     private var parentUnlocked = false
     private var currentTab = 0
+    private val composeSelectedTab = mutableIntStateOf(0)
+    private var composeBottomNavView: ComposeView? = null
     private var testPlayer: MediaPlayer? = null
     private var prayerWaveView: AdhanWaveView? = null
     private var tasbeehTts: TextToSpeech? = null
@@ -86,7 +99,9 @@ class MainActivity : AppCompatActivity() {
     private var adhkarCategory = 0 // 0=Daily, 1=Morning, 2=Evening, 3=Sleep, 4=Waking
     private var adhkarCatIdx = 0
     private var manageSubTab = 0
-    private var quranSubTab = 0 // 0=Apps, 1=Data, 2=Safety
+    private var quranSubTab = 0
+    private var quranMenuOpen = true
+    private var activeDevPageDialog: Dialog? = null // 0=Apps, 1=Data, 2=Safety
     private var mushafDownloading = false
     private var mushafDownloadCancelled = false
     private var showFadlInTasbeeh = true
@@ -140,7 +155,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val muslimAiHistory = mutableListOf<Pair<Boolean, String>>() // Pair(isUser, text)
+    private data class MuslimAiMessage(
+        val isUser: Boolean,
+        val text: String,
+        val timeDate: String,
+        val epochMs: Long
+    )
+
+    private val muslimAiHistory = mutableListOf<MuslimAiMessage>()
+    private var muslimAiHistoryLoaded = false
+    private var muslimAiBusy = false
+    private var activeAiChatBox: LinearLayout? = null
+    private var activeAiChatScroll: ScrollView? = null
+    private var activeAiSendBtn: TextView? = null
+    private var activeAiTypingRow: View? = null
+    private var activeAiHistoryBadge: TextView? = null
 
     private val googleAccountPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == RESULT_OK) {
@@ -157,6 +186,53 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val qrScannerLauncher = registerForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { result ->
+        val raw = result?.contents
+        if (raw.isNullOrBlank()) return@registerForActivityResult
+        val parsedCode = com.muslimtimekeeper.app.core.QrCodeHelper.extractFamilyCode(raw)
+        if (parsedCode != null) {
+            store.familyCode = parsedCode
+            Toast.makeText(
+                this,
+                if (store.isArabic) "⏳ تم قراءة رمز QR ($parsedCode) — جاري الربط والمزامنة..." else "⏳ QR scanned ($parsedCode) — linking & syncing...",
+                Toast.LENGTH_SHORT
+            ).show()
+            Thread {
+                val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@MainActivity, store)
+                com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store)
+                uiHandler.post {
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (ok) (if (store.isArabic) "✅ تم ربط هاتفك بهاتف الوالد عبر QR Code والمزامنة بنجاح!" else "✅ Linked to Parent via QR Code & synced!")
+                        else (if (store.isArabic) "✅ تم حفظ كود العائلة ($parsedCode) وسيتم المزامنة تلقائياً فور فتح الإنترنت" else "✅ Family code ($parsedCode) saved — will auto-sync when online"),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    renderTab(5)
+                }
+            }.start()
+        } else {
+            Toast.makeText(
+                this,
+                if (store.isArabic) "⚠️ هذا الـ QR Code غير خاص بكود عائلة ميقات المسلم" else "⚠️ Invalid Miqat Al-Muslim family QR code",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun launchFamilyQrScanner() {
+        try {
+            val opts = com.journeyapps.barcodescanner.ScanOptions().apply {
+                setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                setPrompt(if (store.isArabic) "وجّه الكاميرا نحو QR Code على هاتف الوالد للربط التلقائي" else "Point camera at the Parent's QR Code to link automatically")
+                setBeepEnabled(true)
+                setOrientationLocked(false)
+            }
+            qrScannerLauncher.launch(opts)
+        } catch (_: Exception) {
+            Toast.makeText(this, if (store.isArabic) "⚠️ تعذر فتح الكاميرا لمسح الـ QR Code" else "⚠️ Could not open QR scanner", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun launchGoogleAccountSignIn() {
         try {
             val intent = android.accounts.AccountManager.newChooseAccountIntent(
@@ -169,6 +245,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openParentRemoteDashboard() {
+        if (store.googleEmail.isBlank()) {
+            AlertDialog.Builder(this)
+                .setTitle(Strings.tr(store.appLanguage, "🔐 تسجيل الدخول بحساب جوجل مطلوب للوالد", "🔐 Google Sign-In Required for Parent"))
+                .setMessage(Strings.tr(
+                    store.appLanguage,
+                    "لفتح لوحة مراقبة الأبناء وإظهار كود الـ QR العائلي بأمان، يجب على الوالد تسجيل الدخول بحساب Google أولاً.\n\n(ملاحظة: هاتف الابن لا يشترط تسجيل الدخول بجوجل — يكفي ربطه بالكود أو بمسح الـ QR Code).",
+                    "To open the Parent Monitoring Dashboard and Family QR Code securely, the parent must sign in with a Google Account first.\n\n(Note: The child's phone does NOT require Google Sign-In.)"
+                ))
+                .setPositiveButton(Strings.tr(store.appLanguage, "🔵 تسجيل الدخول بحساب جوجل", "🔵 Sign in with Google")) { _, _ ->
+                    launchGoogleAccountSignIn()
+                }
+                .setNegativeButton(Strings.tr(store.appLanguage, "إلغاء", "Cancel"), null)
+                .show()
+            return
+        }
         if (!parentUnlocked) {
             requireParentPin { openParentRemoteDashboard() }
             return
@@ -633,13 +724,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isDeviceOnline(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return true
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     private fun launchVoiceInput(onResult: (String) -> Unit) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 4102)
+            Toast.makeText(
+                this,
+                if (store.isArabic) "🎤 يرجى السماح بإذن الميكروفون ثم اضغط مرة أخرى" else "🎤 Please grant Microphone permission then tap again",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         pendingVoiceCallback = onResult
         try {
+            val online = isDeviceOnline()
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (store.isArabic) "ar-EG" else "en-US")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, if (store.isArabic) "🎤 تحدّث بسؤالك الآن..." else "🎤 Speak your question now...")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                if (!online) {
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                }
+                putExtra(RecognizerIntent.EXTRA_PROMPT, if (store.isArabic) "🎤 تحدّث الآن..." else "🎤 Speak now...")
             }
             voiceRecognizerLauncher.launch(intent)
         } catch (_: Exception) {
@@ -827,38 +943,38 @@ class MainActivity : AppCompatActivity() {
 
     // Translucent Glass Palette over Phone Wallpaper (Pure Native Kotlin — Zero AGSL/WebView Lag!)
     private fun bgCanvas(): Int = when (activeSeason()) {
-        "RAMADAN" -> Color.parseColor("#D40A1124")
-        "EID" -> Color.parseColor("#AA06241C")
-        else -> Color.parseColor(if (store.isDarkMode) "#7807111F" else "#E8CDD6E2")
+        "RAMADAN" -> Color.parseColor("#071A15")
+        "EID" -> Color.parseColor("#06241C")
+        else -> Color.parseColor(if (store.isDarkMode) "#071A15" else "#F7F3EB")
     }
     private fun activeSeason(): String = PrayerCalculator.getActiveSeason(store.hijriOffsetDays, store.seasonThemeOverride)
 
     private fun bgBar(): Int {
         return when (activeSeason()) {
-            "RAMADAN" -> Color.parseColor("#E6091022")
-            "EID" -> Color.parseColor("#CC0B2D2A")
-            else -> Color.parseColor(if (store.isDarkMode) "#99091526" else "#F2D7DFE9")
+            "RAMADAN" -> Color.parseColor("#04241B")
+            "EID" -> Color.parseColor("#06382B")
+            else -> Color.parseColor(if (store.isDarkMode) "#04241B" else "#06382B")
         }
     }
     private fun bgCard(): Int = when (activeSeason()) {
-        "RAMADAN" -> Color.parseColor("#C8111D35")
-        "EID" -> Color.parseColor("#990D3B2E")
-        else -> Color.parseColor(if (store.isDarkMode) "#780F2036" else "#F5E4EAEF")
+        "RAMADAN" -> Color.parseColor("#0E2A22")
+        "EID" -> Color.parseColor("#0D3B2E")
+        else -> Color.parseColor(if (store.isDarkMode) "#0E2A22" else "#FFFFFF")
     }
     private fun borderCol(): Int = when (activeSeason()) {
         "RAMADAN" -> Color.parseColor("#AAD4AF37")
-        "EID" -> Color.parseColor("#10B981")
-        else -> Color.parseColor(if (store.isDarkMode) "#254668" else "#B4C2D4")
+        "EID" -> Color.parseColor("#D4AF37")
+        else -> Color.parseColor(if (store.isDarkMode) "#1E493C" else "#E5DEC9")
     }
-    private fun textPrimary(): Int = Color.parseColor(if (store.isDarkMode) "#F8FAFC" else "#0F172A")
-    private fun textMuted(): Int = Color.parseColor(if (store.isDarkMode) "#CBD5E1" else "#334155")
-    private fun btnNeutralBg(): String = if (store.isDarkMode) "#1E293B" else "#D5DFEC"
-    private fun btnNeutralFg(): String = if (store.isDarkMode) "#F8FAFC" else "#0F172A"
+    private fun textPrimary(): Int = Color.parseColor(if (store.isDarkMode) "#F4F7F5" else "#102A22")
+    private fun textMuted(): Int = Color.parseColor(if (store.isDarkMode) "#A7C0B6" else "#546B63")
+    private fun btnNeutralBg(): String = if (store.isDarkMode) "#13362C" else "#EFE8D8"
+    private fun btnNeutralFg(): String = if (store.isDarkMode) "#F4F7F5" else "#06382B"
     private fun accentCol(): Int {
         return when (activeSeason()) {
-            "RAMADAN" -> Color.parseColor("#F5D061")
-            "EID" -> Color.parseColor("#34D399")
-            else -> Color.parseColor(if (store.isDarkMode) "#38BDF8" else "#0284C7")
+            "RAMADAN" -> Color.parseColor("#D4AF37")
+            "EID" -> Color.parseColor("#D4AF37")
+            else -> Color.parseColor(if (store.isDarkMode) "#D4AF37" else "#0C5944")
         }
     }
 
@@ -1238,54 +1354,88 @@ class MainActivity : AppCompatActivity() {
             val body: String,
             val accent: String
         )
+        val defaultPinNoteAr = if (store.isUsingDefaultPin()) {
+            "كلمة المرور الافتراضية لأول مرة هي: (1234) — يمكنك تغييرها فوراً من الإعدادات، وبمجرد تغييرها لن تعمل 1234 ولن تظهر مرة أخرى! كما يمكنك تفعيل البصمة بالكلمة الصوتية السرية وتعمل بدون إنترنت."
+        } else {
+            "لقد قمت بتغيير كلمة مرور ولي الأمر بنجاح لحماية إعداداتك، كما يمكنك تفعيل البصمة بالكلمة الصوتية السرية (تعمل بدون إنترنت عند توفر حزمة الصوت)."
+        }
+        val defaultPinNoteEn = if (store.isUsingDefaultPin()) {
+            "Your first-time default Parent PIN is 1234 — change it anytime in Settings (once changed, 1234 is disabled and hidden). You can also set a Secret Voice Passphrase that supports offline use."
+        } else {
+            "Your custom Parent PIN is active, and you can also unlock with your Secret Voice Passphrase (supports offline recognition)."
+        }
         val steps = listOf(
             TourStep(
                 0, -1, "🏠",
-                Strings.tr(store.appLanguage, "1. الشاشة الرئيسية (كارت الوسام ثلاثي الأبعاد)", "1. Home Screen (3D Rank Card)"),
-                Strings.tr(store.appLanguage, "هنا ترى وسامك الحالي ودرعك ومستواك (من 1 إلى 10) ونقاط طاعتك وعدد تسبيحاتك، وتحته بطاقة الترحيب وحالة حماية التطبيقات والويب.", "See your 3D Rank Shield, Level (1–10), Obedience Points, Tasbeeh count, plus your Greeting & Protection status."),
+                Strings.tr(store.appLanguage, "1. الشاشة الرئيسية وكارت الوسام 3D", "1. Home Screen & 3D Rank Card"),
+                Strings.tr(store.appLanguage, "تجمع كل يومك في مكان واحد: وسامك ودرعك ومستواك (1 إلى 10)، نقاط الطاعة، عدد التسبيحات، أزرار الوصول السريع، وبطاقة حالة حماية التطبيقات والإنترنت.", "Your daily hub: 3D Rank Shield (Levels 1–10), Obedience Points, Tasbeeh count, quick shortcuts, and live protection status."),
                 "#0284C7"
             ),
             TourStep(
+                1, 0, "📖",
+                Strings.tr(store.appLanguage, "2. المصحف الشريف (مصحف المدينة)", "2. Holy Quran (Madinah Mushaf)"),
+                Strings.tr(store.appLanguage, "تصفح القرآن الكريم كاملاً بخط مصحف المدينة المنورة الأصلي (مجمع الملك فهد)، مع التفسير الميسر، والبحث السريع، وحفظ آخر صفحة وصلت إليها تلقائياً.", "Read the complete Holy Quran in authentic Madinah Mushaf Uthmanic script with easy Tafsir, fast search, and automatic bookmarking."),
+                "#059669"
+            ),
+            TourStep(
+                1, 1, "🧠",
+                Strings.tr(store.appLanguage, "3. الحفظ والتسميع وإخفاء الآيات والختمة", "3. Memorization, Audio Recitation & Khatmah"),
+                Strings.tr(store.appLanguage, "اختر السورة واكتب رقم الآية (من / إلى) مباشرة، ثم أخفِ نص الآيات مع بقاء أرقامها ظاهرة لتختبر حفظك أو تسمّع بصوتك عبر الميكروفون، وتابع ورد الختمة اليومي!", "Type From/To Ayah numbers directly, mask verse text while keeping ayah numbers visible, test yourself by voice, and track your daily Khatmah."),
+                "#10B981"
+            ),
+            TourStep(
                 2, -1, "📿",
-                Strings.tr(store.appLanguage, "2. قسم الأذكار وطاعتك والسبحة والدعاء", "2. Adhkar, Ta'atak, Free Tasbeeh & Dua"),
-                Strings.tr(store.appLanguage, "هنا لوحة أوسمتك ومستوياتك، وقسم «طاعتك» للمهام اليومية الثابتة، و«السبحة الحرة» بدون عدد محدد، و«الدعاء» بـ 5 أوراد يومية مع الأجر بالنشر!", "Your 10-level badges, Ta'atak daily missions, Free Prophetic Tasbeeh, 5 Daily Dua Wirds, and Share Reward!"),
+                Strings.tr(store.appLanguage, "4. الأذكار والسبحة الحرة والدعاء وطاعتك", "4. Adhkar, Free Tasbeeh, Dua & Ta'atak"),
+                Strings.tr(store.appLanguage, "أذكار الصباح والمساء والنوم والصلاة، السبحة الإلكترونية الحرة، 5 أوراد يومية للدعاء، قسم «طاعتك» للمهام اليومية، ولوحة الأوسمة والإنجازات!", "Morning/Evening/Sleep Adhkar, Free Tasbeeh counter, 5 Daily Dua Wirds, Ta'atak daily missions, and your 10-level achievement badges."),
                 "#D97706"
             ),
             TourStep(
+                2, -1, "📚",
+                Strings.tr(store.appLanguage, "5. مكتبة الحديث الشريف وحدث اليوم", "5. Hadith Library & On This Day"),
+                Strings.tr(store.appLanguage, "تصفح صحيح البخاري (97 كتاباً) وصحيح مسلم (57 كتاباً) بأسماء الكتب الأصلية المرتبة، واكتشف «حدث في مثل هذا اليوم» من التاريخ الإسلامي الهجري.", "Browse Sahih al-Bukhari (97 books) and Sahih Muslim (57 books) with authentic Arabic chapter names, plus 'On This Day' in Islamic history."),
+                "#B45309"
+            ),
+            TourStep(
                 3, -1, "📅",
-                Strings.tr(store.appLanguage, "3. قسم الجدول اليومي والمهام", "3. Daily Schedule & Tasks"),
-                Strings.tr(store.appLanguage, "رتّب يومك ومذاكرتك وتابع صلواتك الخمس وورد الصلاة على النبي، وكل التزام حقيقي يمنحك +5 نقاط طاعة!", "Organize your daily study schedule and track your 5 daily prayers — every completed item earns +5 pts!"),
+                Strings.tr(store.appLanguage, "6. الجدول اليومي ووضع الامتحانات", "6. Daily Schedule & Exam Mode"),
+                Strings.tr(store.appLanguage, "رتّب مذاكرتك وصلواتك الخمس (+5 نقاط طاعة لكل التزام)، وفعّل «وضع الامتحانات» المخصص للطلاب (20 سنة فأقل) لتنظيم المراجعة ومنع الألعاب وقت الامتحان.", "Organize study sessions and your 5 prayers (+5 pts each), and activate Exam Mode (for students age 20 or under) to stay focused."),
                 "#059669"
             ),
             TourStep(
                 4, -1, "🕌",
-                Strings.tr(store.appLanguage, "4. قسم مواقيت الصلاة وبوصلة القبلة", "4. Prayer Times & Qibla Compass"),
-                Strings.tr(store.appLanguage, "مواقيت دقيقة للأذان والإقامة مع إسكات فوري بزر الصوت، وبوصلة قبلة إسلامية فائقة الدقة بتصميم فاخر.", "Accurate Adhan & Iqama alerts with instant volume-key silence, plus the ornate Islamic Qibla compass."),
+                Strings.tr(store.appLanguage, "7. مواقيت الصلاة والأذان وبوصلة القبلة", "7. Prayer Times, Adhan & Qibla Compass"),
+                Strings.tr(store.appLanguage, "مواقيت دقيقة حسب موقعك التلقائي مع سماء حية، تنبيهات الأذان والإقامة مع إسكات فوري بزر الصوت، وبوصلة قبلة إسلامية فائقة الدقة.", "Accurate location-based prayer times, live sky animation, Adhan & Iqama alerts with instant volume-key silence, and a precision Qibla compass."),
                 "#0EA5E9"
             ),
             TourStep(
-                6, -1, "🤖",
-                Strings.tr(store.appLanguage, "5. المساعد الذكي «مسلم AI»", "5. Muslim AI Smart Assistant"),
-                Strings.tr(store.appLanguage, "اسأله في أي مسألة دينية أو حديث أو تنظيم وقت — يفهم سياق محادثتك ويجيبك فوراً بوضوح!", "Ask about Islamic rulings, Hadith, or time planning — context-aware and instant!"),
+                6, -1, "✨",
+                Strings.tr(store.appLanguage, "8. المساعد الشرعي الذكي «مسلم AI»", "8. Muslim AI — Dynamic Islamic Assistant"),
+                Strings.tr(store.appLanguage, "ياخد ويدي معك في الحوار ويفهم سياق أسئلتك الشرعية وأحوالك اليومية بالأدلة من القرآن والسنة، ويعرض وقت وتاريخ كل إجابة، ويحفظ السجل بالكامل مع زر لمسحه متى شئت.", "Context-aware Islamic assistant with Quran & Sunnah proofs, exact time & date on every answer, and persistent chat history with a one-tap clear button."),
                 "#7C3AED"
             ),
             TourStep(
                 5, 0, "🛡️",
-                Strings.tr(store.appLanguage, "6. لوحة الإدارة: حجب التطبيقات والحدود", "6. Admin Panel: App Blocking & Limits"),
-                Strings.tr(store.appLanguage, "هنا تتحكم في كل تطبيق على جهازك: ضع له حداً يومياً أو احجبه وقت الصلاة أو قفله بالكامل لحماية وقتك!", "Control every app on your device: set daily time limits or lock distracting apps during prayers!"),
+                Strings.tr(store.appLanguage, "9. الإدارة: حجب التطبيقات والحد اليومي", "9. Admin: App Blocking & Daily Limits"),
+                Strings.tr(store.appLanguage, "تحكم في أي تطبيق على الجهاز: حدد له وقتاً يومياً محدداً، أو اقفله تلقائياً أثناء وقت الصلاة، أو احجبه بالكامل لحماية وقتك وتركيزك.", "Set daily time limits per app, automatically lock distracting apps during prayer times, or block apps completely."),
                 "#DC2626"
             ),
             TourStep(
                 5, 1, "👨‍👩‍👦",
-                Strings.tr(store.appLanguage, "7. لوحة الإدارة: الرقابة العائلية والبيانات", "7. Admin Panel: Cloud Family Control"),
-                Strings.tr(store.appLanguage, "اربط جهاز الوالد بجهاز الطفل بكود عائلي آمن لمتابعة استهلاك التطبيقات يومياً، وحظر التطبيقات أو تحديد حد الإنترنت عن بُعد!", "Link Parent & Child devices with a 6-digit Family Code to view live usage, block apps, or set remote data limits!"),
+                Strings.tr(store.appLanguage, "10. الرقابة العائلية: QR Code والمزامنة التلقائية", "10. Family Control: QR Code & Auto-Sync"),
+                Strings.tr(store.appLanguage, "على هاتف الوالد: سجّل الدخول بجوجل (شرط للوالد فقط وليس للابن) واعرض كود العائلة أو QR Code. على هاتف الابن: امسح الـ QR Code أو أدخل الكود ليتم الربط والمزامنة التلقائية فور فتح الإنترنت!", "Parent signs in with Google (not required on child phone) to show the Family Code & QR Code. Child scans the QR Code to pair instantly—both phones auto-sync the moment internet connects!"),
                 "#0284C7"
             ),
             TourStep(
                 5, 2, "⚙️",
-                Strings.tr(store.appLanguage, "8. لوحة الإدارة: الأمان والنسخ الاحتياطي والتحديث", "8. Admin Panel: Safety, Backup & OTA"),
-                Strings.tr(store.appLanguage, "فعّل حماية الويب الآمن (Safe DNS)، بدّل لثيم رمضان أو العيد، صدّر إعداداتك بملف .mtk، وحدّث التطبيق تلقائياً!", "Enable Safe DNS web protection, switch to Ramadan/Eid theme, export .mtk backups, and auto-update!"),
+                Strings.tr(store.appLanguage, "11. الأمان وحماية الويب والنسخ الاحتياطي", "11. Web Safety, Backup & Auto-Update"),
+                Strings.tr(store.appLanguage, "فعّل حماية الإنترنت الآمن (Safe DNS)، تحكم بباقة الجيجات، بدّل الثيمات (ليلي/نهاري/رمضان/العيد)، صدّر نسخة احتياطية .mtk، وحدّث التطبيق تلقائياً.", "Enable Safe DNS web filtering, manage data quotas, switch themes, export/import .mtk backups, and receive automatic updates."),
                 "#059669"
+            ),
+            TourStep(
+                5, 2, "🔐",
+                Strings.tr(store.appLanguage, "12. كلمة مرور الوالد (1234) والبصمة الصوتية", "12. Parent PIN (1234) & Offline Voice"),
+                Strings.tr(store.appLanguage, defaultPinNoteAr, defaultPinNoteEn),
+                "#D97706"
             )
         )
 
@@ -1356,6 +1506,7 @@ class MainActivity : AppCompatActivity() {
             val st = steps[step]
             // LIVE navigation into the actual app screen!
             permissionsGateSkipped = true
+            if (st.tabIdx == 1 && st.subTab >= 0) quranSubTab = st.subTab
             if (st.tabIdx == 2) adhkarMenuOpen = true
             if (st.tabIdx == 5 && st.subTab >= 0) manageSubTab = st.subTab
             renderTab(st.tabIdx)
@@ -1730,27 +1881,251 @@ class MainActivity : AppCompatActivity() {
         renderTab(6)
     }
 
+    private fun formatAiTimestamp(epochMs: Long): String {
+        val loc = if (store.isArabic) Locale("ar", "EG") else Locale.US
+        val timeStr = SimpleDateFormat("hh:mm a", loc).format(Date(epochMs))
+        val dateStr = SimpleDateFormat("dd/MM/yyyy", Locale.US).format(Date(epochMs))
+        return "🕒 $timeStr  •  📅 $dateStr"
+    }
+
+    private fun ensureMuslimAiHistoryLoaded() {
+        if (muslimAiHistoryLoaded) return
+        muslimAiHistoryLoaded = true
+        muslimAiHistory.clear()
+        try {
+            val arr = org.json.JSONArray(store.muslimAiChatJson)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val isU = obj.optBoolean("u", false)
+                val txt = obj.optString("t", "")
+                val ms = obj.optLong("ms", System.currentTimeMillis())
+                val td = obj.optString("d", "").ifBlank { formatAiTimestamp(ms) }
+                if (txt.isNotBlank()) {
+                    muslimAiHistory.add(MuslimAiMessage(isU, txt, td, ms))
+                }
+            }
+        } catch (_: Exception) { }
+        if (muslimAiHistory.isEmpty()) {
+            val now = System.currentTimeMillis()
+            muslimAiHistory.add(
+                MuslimAiMessage(
+                    isUser = false,
+                    text = Strings.tr(
+                        store.appLanguage,
+                        "السلام عليكم ورحمة الله وبركاته 👋\nأنا مسلم AI — اسألني أي سؤال شرعي أو ظرف يومي يواجهك، أو تحقق من صحة أي حديث بالأدلة، وسآخذ وأعطي معك في الإجابة مع حفظ السجل بالتاريخ والوقت.",
+                        "Assalamu Alaikum 👋\nI am Muslim AI — ask any Islamic question, follow up naturally on your situation, or verify a Hadith with authentic references."
+                    ),
+                    timeDate = formatAiTimestamp(now),
+                    epochMs = now
+                )
+            )
+        }
+    }
+
+    private fun persistMuslimAiHistory() {
+        try {
+            val trimmed = if (muslimAiHistory.size > 200) muslimAiHistory.takeLast(200) else muslimAiHistory
+            val arr = org.json.JSONArray()
+            for (m in trimmed) {
+                val obj = org.json.JSONObject()
+                obj.put("u", m.isUser)
+                obj.put("t", m.text)
+                obj.put("d", m.timeDate)
+                obj.put("ms", m.epochMs)
+                arr.put(obj)
+            }
+            store.muslimAiChatJson = arr.toString()
+        } catch (_: Exception) { }
+    }
+
+    private fun updateAiHistoryBadge() {
+        val count = muslimAiHistory.count { it.isUser }
+        activeAiHistoryBadge?.text = Strings.tr(
+            store.appLanguage,
+            "📜 السجل المحفوظ: $count سؤال • ذكاء ديناميكي متصل بالسياق ✨",
+            "📜 Saved History: $count questions • Dynamic Context AI ✨"
+        )
+    }
+
+    private fun buildAiChatBubbleView(msg: MuslimAiMessage): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (msg.isUser) Gravity.END or Gravity.TOP else Gravity.START or Gravity.TOP
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        }
+        val avatar = makeSenderAvatarView(msg.isUser, 36).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                marginStart = dp(6); marginEnd = dp(6); topMargin = dp(2)
+            }
+        }
+        val bubble = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = NeonGlassStyle.curvedNeonCard(
+                this@MainActivity, store.isDarkMode,
+                if (msg.isUser) "#10B981" else "#38BDF8",
+                20
+            )
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        bubble.addView(TextView(this).apply {
+            text = if (msg.isUser) store.userName.ifBlank { Strings.tr(store.appLanguage, "أنت", "You") }
+            else Strings.tr(store.appLanguage, "مسلم AI", "Muslim AI")
+            textSize = 11f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (msg.isUser) "#34D399" else "#38BDF8"))
+            setPadding(0, 0, 0, dp(3))
+        })
+        bubble.addView(TextView(this).apply {
+            text = msg.text
+            textSize = 13.5f; setTextColor(textPrimary())
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+            setTextIsSelectable(true)
+        })
+        bubble.addView(TextView(this).apply {
+            text = msg.timeDate
+            textSize = 10f
+            setTextColor(textMuted())
+            gravity = if (msg.isUser) Gravity.END else Gravity.START
+            setPadding(0, dp(6), 0, 0)
+        })
+        if (msg.isUser) {
+            row.addView(bubble); row.addView(avatar)
+        } else {
+            row.addView(avatar); row.addView(bubble)
+        }
+        return row
+    }
+
+    private fun buildAiTypingBubbleView(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        }
+        val avatar = makeSenderAvatarView(false, 36).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                marginStart = dp(6); marginEnd = dp(6)
+            }
+        }
+        val bubble = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 18)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        bubble.addView(TextView(this).apply {
+            text = Strings.tr(store.appLanguage, "⏳ مسلم AI يجهّز الإجابة بالأدلة...", "⏳ Muslim AI is preparing your answer...")
+            textSize = 12.5f
+            setTypeface(null, Typeface.ITALIC)
+            setTextColor(Color.parseColor("#38BDF8"))
+        })
+        row.addView(avatar); row.addView(bubble)
+        return row
+    }
+
+    private fun scrollAiChatToBottom() {
+        val scroll = activeAiChatScroll ?: return
+        val box = activeAiChatBox ?: return
+        box.requestLayout()
+        scroll.post {
+            scroll.fullScroll(View.FOCUS_DOWN)
+        }
+        scroll.postDelayed({
+            if (scroll.isAttachedToWindow) {
+                scroll.smoothScrollTo(0, box.bottom)
+                scroll.fullScroll(View.FOCUS_DOWN)
+            }
+        }, 90L)
+    }
+
+    private fun submitMuslimAiQuestion(qText: String) {
+        val clean = qText.trim()
+        if (clean.length < 2 || muslimAiBusy) return
+        ensureMuslimAiHistoryLoaded()
+
+        val userNow = System.currentTimeMillis()
+        val userMsg = MuslimAiMessage(true, clean, formatAiTimestamp(userNow), userNow)
+        muslimAiHistory.add(userMsg)
+        persistMuslimAiHistory()
+        muslimAiBusy = true
+
+        val box = activeAiChatBox
+        if (box != null && box.isAttachedToWindow) {
+            box.addView(buildAiChatBubbleView(userMsg))
+            activeAiTypingRow?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+            val typingRow = buildAiTypingBubbleView()
+            activeAiTypingRow = typingRow
+            box.addView(typingRow)
+            updateAiHistoryBadge()
+            activeAiSendBtn?.isEnabled = false
+            activeAiSendBtn?.alpha = 0.6f
+            scrollAiChatToBottom()
+        }
+
+        val ar = store.isArabic
+        val histSnap = muslimAiHistory.dropLast(1).map { it.isUser to it.text }
+
+        Thread {
+            val reply = try {
+                MuslimAiEngine.answerWithHistory(clean, histSnap, ar)
+            } catch (_: Exception) {
+                if (ar) "حدث خطأ مؤقت أثناء تجهيز الإجابة، حاول مرة أخرى." else "A temporary error occurred. Please try again."
+            }
+            val replyNow = System.currentTimeMillis()
+            val aiMsg = MuslimAiMessage(false, reply, formatAiTimestamp(replyNow), replyNow)
+
+            uiHandler.post {
+                muslimAiHistory.add(aiMsg)
+                persistMuslimAiHistory()
+                muslimAiBusy = false
+
+                activeAiTypingRow?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+                activeAiTypingRow = null
+
+                val liveBox = activeAiChatBox
+                if (currentTab == 6) {
+                    if (liveBox != null && liveBox.isAttachedToWindow) {
+                        liveBox.addView(buildAiChatBubbleView(aiMsg))
+                        updateAiHistoryBadge()
+                        activeAiSendBtn?.isEnabled = true
+                        activeAiSendBtn?.alpha = 1f
+                        scrollAiChatToBottom()
+                    } else {
+                        renderTab(6)
+                    }
+                }
+            }
+        }.start()
+    }
+
     private fun buildMuslimAiTab(): View {
         val ar = store.isArabic
+        ensureMuslimAiHistoryLoaded()
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         }
 
-        // Curved Dark Neon Header Card with User's Official Muslim AI Logo!
+        // Curved Dark Neon Header Card with User's Official Muslim AI Logo + Clear History Button
         val hdrCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 24)
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
         }
         val logoView = ImageView(this).apply {
             val raw = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.muslim_ai_logo)
             if (raw != null) setImageBitmap(NeonGlassStyle.makeCircularBitmap(raw))
             else setImageResource(R.drawable.muslim_ai_logo)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(dp(50), dp(50)).apply { marginEnd = dp(10) }
         }
         val hdrText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1758,16 +2133,46 @@ class MainActivity : AppCompatActivity() {
         }
         hdrText.addView(TextView(this).apply {
             text = Strings.tr(store.appLanguage, "مسلم AI — المساعد الشرعي", "Muslim AI — Islamic Assistant")
-            textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
         })
-        hdrText.addView(TextView(this).apply {
-            text = Strings.tr(store.appLanguage, "اسأل أي سؤال ديني أو تحقق من صحة حديث بالأدلة ✨", "Ask any Islamic question or verify Hadith with evidence ✨")
-            textSize = 11.5f; setTextColor(textMuted())
-        })
-        val avatarEditBtn = makeSenderAvatarView(true, 38).apply {
+        val historyBadgeTv = TextView(this).apply {
+            textSize = 11f; setTextColor(textMuted())
+        }
+        activeAiHistoryBadge = historyBadgeTv
+        updateAiHistoryBadge()
+        hdrText.addView(historyBadgeTv)
+
+        val clearHistoryBtn = TextView(this).apply {
+            text = Strings.tr(store.appLanguage, "🗑️ مسح", "🗑️ Clear")
+            textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = gradientBg("#DC2626", "#EF4444", 12)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(Strings.tr(store.appLanguage, "مسح سجل محادثات مسلم AI", "Clear Muslim AI History"))
+                    .setMessage(Strings.tr(store.appLanguage, "هل تريد حذف جميع الأسئلة والإجابات المحفوظة في السجل؟", "Delete all saved questions and answers from history?"))
+                    .setPositiveButton(Strings.tr(store.appLanguage, "نعم، امسح السجل", "Yes, Clear")) { _, _ ->
+                        store.clearMuslimAiChat()
+                        muslimAiHistory.clear()
+                        muslimAiHistoryLoaded = false
+                        muslimAiBusy = false
+                        ensureMuslimAiHistoryLoaded()
+                        persistMuslimAiHistory()
+                        renderTab(6)
+                        Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "✅ تم مسح سجل المحادثات", "✅ Chat history cleared"), Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(Strings.tr(store.appLanguage, "إلغاء", "Cancel"), null)
+                    .show()
+            }
+        }
+        val avatarEditBtn = makeSenderAvatarView(true, 34).apply {
             setOnClickListener { promptUserName() }
         }
-        hdrCard.addView(logoView); hdrCard.addView(hdrText); hdrCard.addView(avatarEditBtn)
+        hdrCard.addView(logoView); hdrCard.addView(hdrText); hdrCard.addView(clearHistoryBtn); hdrCard.addView(avatarEditBtn)
         root.addView(hdrCard)
 
         // Quick question chips
@@ -1777,9 +2182,9 @@ class MainActivity : AppCompatActivity() {
         }
         val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val quickQs = listOf(
+            "ما حكم تارك الصلاة؟",
+            "بأخر الصلاة بسبب الدرس",
             "أول من أسلم من الرجال؟",
-            "أول من أسلم من النساء؟",
-            "ما حكم تأخير الصلاة؟",
             "صحة حديث: اطلبوا العلم ولو بالصين؟"
         )
         chipScroll.addView(chipRow)
@@ -1789,62 +2194,25 @@ class MainActivity : AppCompatActivity() {
         val chatScroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
             isVerticalScrollBarEnabled = false
+            isFillViewport = true
         }
         val chatBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(4), dp(2), dp(10))
+            setPadding(dp(2), dp(4), dp(2), dp(12))
         }
         chatScroll.addView(chatBox)
         root.addView(chatScroll)
 
-        fun addChatBubble(isUser: Boolean, textStr: String) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = if (isUser) Gravity.END or Gravity.TOP else Gravity.START or Gravity.TOP
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
-            }
-            val avatar = makeSenderAvatarView(isUser, 36).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
-                    marginStart = dp(6); marginEnd = dp(6); topMargin = dp(2)
-                }
-            }
-            val bubble = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = NeonGlassStyle.curvedNeonCard(
-                    this@MainActivity, store.isDarkMode,
-                    if (isUser) "#10B981" else "#38BDF8",
-                    20
-                )
-                setPadding(dp(14), dp(10), dp(14), dp(12))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            bubble.addView(TextView(this).apply {
-                text = if (isUser) store.userName.ifBlank { Strings.tr(store.appLanguage, "أنت", "You") } else (Strings.tr(store.appLanguage, "مسلم AI", "Muslim AI"))
-                textSize = 11f; setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor(if (isUser) "#34D399" else "#38BDF8"))
-                setPadding(0, 0, 0, dp(3))
-            })
-            bubble.addView(TextView(this).apply {
-                text = textStr
-                textSize = 13.5f; setTextColor(textPrimary())
-                setLineSpacing(dp(3).toFloat(), 1.0f)
-                setTextIsSelectable(true)
-            })
-            if (isUser) {
-                row.addView(bubble); row.addView(avatar)
-            } else {
-                row.addView(avatar); row.addView(bubble)
-            }
-            chatBox.addView(row)
-            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-        }
+        activeAiChatScroll = chatScroll
+        activeAiChatBox = chatBox
 
-        if (muslimAiHistory.isEmpty()) {
-            muslimAiHistory.add(
-                false to (Strings.tr(store.appLanguage, "السلام عليكم ورحمة الله وبركاته 👋\nأنا مسلم AI — اسألني أي سؤال شرعي أو تحقق من صحة أي حديث بالأدلة والمصادر الموثّقة.", "Assalamu Alaikum 👋\nI am Muslim AI — ask any Islamic question or verify a Hadith with authentic references."))
-            )
+        muslimAiHistory.forEach { msg -> chatBox.addView(buildAiChatBubbleView(msg)) }
+        if (muslimAiBusy) {
+            val typingRow = buildAiTypingBubbleView()
+            activeAiTypingRow = typingRow
+            chatBox.addView(typingRow)
         }
-        muslimAiHistory.forEach { (isU, msg) -> addChatBubble(isU, msg) }
+        scrollAiChatToBottom()
 
         // Curved Floating Input Bar with Neon Rim
         val inputBar = LinearLayout(this).apply {
@@ -1854,9 +2222,11 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
         }
         val inputEt = EditText(this).apply {
-            hint = Strings.tr(store.appLanguage, "اكتب سؤالك الشرعي أو الحديث هنا...", "Ask your question here...")
+            hint = Strings.tr(store.appLanguage, "اكتب سؤالك الشرعي أو تابع المحادثة...", "Ask your question or follow up...")
             setTextColor(textPrimary()); setHintTextColor(textMuted())
             background = null; textSize = 13.5f
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            maxLines = 4
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
         }
         val sendBtn = TextView(this).apply {
@@ -1864,39 +2234,36 @@ class MainActivity : AppCompatActivity() {
             textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = gradientBg("#059669", "#10B981", 16)
             setPadding(dp(14), dp(9), dp(14), dp(9))
+            isEnabled = !muslimAiBusy
+            alpha = if (muslimAiBusy) 0.6f else 1f
         }
+        activeAiSendBtn = sendBtn
 
-        fun submitQuestion(qText: String) {
-            val clean = qText.trim()
-            if (clean.length < 2) return
-            inputEt.setText("")
-            muslimAiHistory.add(true to clean)
-            addChatBubble(true, clean)
-            sendBtn.isEnabled = false
-            sendBtn.alpha = 0.6f
-
-            Thread {
-                val histSnap = muslimAiHistory.dropLast(1).toList()
-                val reply = MuslimAiEngine.answerWithHistory(clean, histSnap, ar)
-                uiHandler.post {
-                    muslimAiHistory.add(false to reply)
-                    if (currentTab == 6) {
-                        addChatBubble(false, reply)
-                        sendBtn.isEnabled = true
-                        sendBtn.alpha = 1f
-                    }
+        sendBtn.setOnClickListener {
+            val txt = inputEt.text.toString()
+            if (txt.trim().length >= 2) {
+                inputEt.setText("")
+                submitMuslimAiQuestion(txt)
+            }
+        }
+        inputEt.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                val txt = inputEt.text.toString()
+                if (txt.trim().length >= 2) {
+                    inputEt.setText("")
+                    submitMuslimAiQuestion(txt)
                 }
-            }.start()
+                true
+            } else false
         }
 
-        sendBtn.setOnClickListener { submitQuestion(inputEt.text.toString()) }
         quickQs.forEach { q ->
             chipRow.addView(TextView(this).apply {
                 text = q; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
                 background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 16)
                 setPadding(dp(12), dp(7), dp(12), dp(9))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
-                setOnClickListener { submitQuestion(q) }
+                setOnClickListener { submitMuslimAiQuestion(q) }
             })
         }
 
@@ -1911,8 +2278,8 @@ class MainActivity : AppCompatActivity() {
             }
             setOnClickListener {
                 launchVoiceInput { spoken ->
-                    inputEt.setText(spoken)
-                    submitQuestion(spoken)
+                    inputEt.setText("")
+                    submitMuslimAiQuestion(spoken)
                 }
             }
         }
@@ -2066,11 +2433,11 @@ class MainActivity : AppCompatActivity() {
             }
             textSize = 15.5f
             setTypeface(if (sNow != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
-            setTextColor(if (sNow == "RAMADAN") Color.parseColor("#FDE68A") else if (sNow == "EID") Color.parseColor("#A7F3D0") else textPrimary())
+            setTextColor(if (sNow == "RAMADAN") Color.parseColor("#F3E5AB") else Color.WHITE)
         })
         titleBox.addView(TextView(this).apply {
             text = if (store.isArabic) "أهلاً ${store.userName.ifBlank { "" }}" else "Hi ${store.userName.ifBlank { "" }}"
-            textSize = 11.5f; setTextColor(textMuted())
+            textSize = 11.5f; setTextColor(Color.parseColor("#F3E5AB"))
         })
 
         val themeBtn = ParticleThemeSwitchView(this, initialIsLight = !store.isDarkMode).apply {
@@ -2109,6 +2476,7 @@ class MainActivity : AppCompatActivity() {
             isRtl = Strings.isRtl(store.appLanguage),
             labels = labels,
             seasonTheme = activeSeason(),
+            customTabIcons = mapOf(6 to R.drawable.muslim_ai_badge),
             onTabSelected = { idx -> renderTab(idx) }
         ).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)).apply {
@@ -2190,7 +2558,31 @@ class MainActivity : AppCompatActivity() {
             ramMsgTv.text = if (arShell) "🎉 عيد مبارك وسعيد — كل عام وأنتم بخير 🍪💵🌙" else "🎉 Eid Mubarak — Joy & Blessings to You 🍪💵🌙"
             ramBar.background = gradientBg("#065F46", "#B45309", 14)
         }
-        root.addView(topBar); root.addView(ramBar); root.addView(contentContainer); root.addView(navBar)
+        val composeNav = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setContent {
+                MiqatTheme(
+                    darkTheme = store.isDarkMode,
+                    isRtl = Strings.isRtl(store.appLanguage)
+                ) {
+                    MiqatBottomNavBar(
+                        selectedTab = composeSelectedTab.intValue,
+                        isArabic = store.isArabic,
+                        onSelectTab = { idx ->
+                            if (idx == 1 && currentTab == 1) quranMenuOpen = true
+                            if (idx == 2 && currentTab == 2) { adhkarMenuOpen = true; store.activeAdhkarSectionId = -2 }
+                            renderTab(idx)
+                        }
+                    )
+                }
+            }
+        }
+        composeBottomNavView = composeNav
+        root.addView(topBar); root.addView(ramBar); root.addView(contentContainer); root.addView(composeNav)
 
         val masterFrame = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
@@ -2269,7 +2661,7 @@ class MainActivity : AppCompatActivity() {
                 renderTab(2)
             }
             id == "tab_quran" -> { quranSubTab = 0; renderTab(1) }
-            id == "quran_khatmah" -> { quranSubTab = 1; renderTab(1) }
+            id == "quran_khatmah" -> { quranSubTab = 1; quranMenuOpen = false; renderTab(1) }
             id == "tab_schedule" -> renderTab(3)
             id == "tab_prayer" -> renderTab(4)
             id == "tab_ai" -> renderTab(6)
@@ -2556,12 +2948,44 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private var lastFamilyResumeSyncMs = 0L
+
+    private fun autoSyncFamilyIfOnline() {
+        if (store.familyCode.length < 4) return
+        val now = System.currentTimeMillis()
+        if (now - lastFamilyResumeSyncMs < 30_000L) return
+        lastFamilyResumeSyncMs = now
+        Thread {
+            try {
+                if (store.isParentRole) {
+                    com.muslimtimekeeper.app.core.FamilyCloudSync.fetchLinkedChildren(store.familyCode)
+                } else {
+                    com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@MainActivity, store)
+                    com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store)
+                }
+            } catch (_: Exception) { }
+        }.start()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (store.isDeveloperMode) {
+            store.isDeveloperMode = false
+            devPreviewLevel = 0
+            try { activeDevPageDialog?.dismiss() } catch (_: Exception) { }
+            activeDevPageDialog = null
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { }
         syncGlobalDevConfigFromCloud(throttled = true)
+        autoSyncFamilyIfOnline()
         if (::contentContainer.isInitialized) {
-            renderTab(currentTab)
+            if (!(currentTab == 6 && activeAiChatBox?.isAttachedToWindow == true)) {
+                renderTab(currentTab)
+            }
         }
     }
 
@@ -2584,9 +3008,12 @@ class MainActivity : AppCompatActivity() {
         } else 0
         if (index != 4) selectedPrayerKey = null
         currentTab = index
+        composeSelectedTab.intValue = index
         liveTimerTv = null; livePctTv = null; liveBar = null; liveMosqueSky = null
+        activeAiChatBox = null; activeAiChatScroll = null; activeAiSendBtn = null; activeAiTypingRow = null; activeAiHistoryBadge = null
         if (!permissionsGateSkipped && !areAllRequiredPermissionsGranted()) {
             liquidNavBar?.visibility = View.GONE
+            composeBottomNavView?.visibility = View.GONE
             radialHubView?.collapseMenu()
             radialHubView?.visibility = View.GONE
             contentContainer.removeAllViews()
@@ -2594,13 +3021,14 @@ class MainActivity : AppCompatActivity() {
             return
         }
         liquidNavBar?.visibility = View.VISIBLE
+        composeBottomNavView?.visibility = View.VISIBLE
         radialHubView?.collapseMenu()
-        radialHubView?.visibility = View.VISIBLE
+        radialHubView?.visibility = if (index == 6) View.GONE else View.VISIBLE
         liquidNavBar?.selectTab(index, animate = true)
         val pageView = when (index) {
-            0 -> buildHomeTab()
+            0 -> buildComposeHomeTab()
             1 -> buildQuranTab()
-            2 -> buildTasbeehTab()
+            2 -> if (adhkarMenuOpen || adhkarCategory in 0..6 || adhkarCategory == 9) buildComposeAdhkarTab() else buildTasbeehTab()
             3 -> buildScheduleTab()
             4 -> buildPrayerTab()
             5 -> buildManageTab()
@@ -2608,8 +3036,38 @@ class MainActivity : AppCompatActivity() {
         }
         contentContainer.removeAllViews()
         pageView.alpha = if (isSameTab) 1f else 0f
+        if (!isSameTab) pageView.translationY = dp(18).toFloat()
         contentContainer.addView(pageView)
-        if (!isSameTab) pageView.animate().alpha(1f).setDuration(120L).start()
+        if (!isSameTab) {
+            pageView.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(240L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .start()
+            // Staggered entrance cascade for top-level cards inside the tab ScrollView
+            val firstChild = (pageView as? ScrollView)?.getChildAt(0) as? LinearLayout
+                ?: (pageView as? LinearLayout)
+            if (firstChild != null) {
+                val maxCascade = minOf(firstChild.childCount, 8)
+                for (ci in 0 until maxCascade) {
+                    val card = firstChild.getChildAt(ci) ?: continue
+                    card.alpha = 0f
+                    card.translationY = dp(20).toFloat()
+                    card.scaleX = 0.97f
+                    card.scaleY = 0.97f
+                    card.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setStartDelay((ci * 36L).coerceAtMost(220L))
+                        .setDuration(280L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.8f))
+                        .start()
+                }
+            }
+        }
         if (isSameTab && savedScrollY > 0) {
             findFirstScrollView(pageView)?.let { sv ->
                 sv.post { sv.scrollTo(0, savedScrollY) }
@@ -2677,6 +3135,76 @@ class MainActivity : AppCompatActivity() {
     }
 
     // --- Tab 0: Emerald Hero Card (Matching User's Reference Screenshots — No Pomodoro!) ---
+    private fun buildComposeHomeTab(): View {
+        return ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            setContent {
+                MiqatTheme(
+                    darkTheme = store.isDarkMode,
+                    isRtl = Strings.isRtl(store.appLanguage)
+                ) {
+                    HomeComposeScreen(
+                        store = store,
+                        userAvatarBitmap = loadUserAvatarBitmap(),
+                        onAvatarClick = { promptUserName() },
+                        onOpenQuran = { quranMenuOpen = true; renderTab(1) },
+                        onOpenAdhkar = { adhkarMenuOpen = true; renderTab(2) },
+                        onOpenTasbeeh = { adhkarCategory = 9; adhkarMenuOpen = false; renderTab(2) },
+                        onOpenQibla = { renderTab(4) },
+                        onOpenSchedule = { renderTab(3) },
+                        onOpenPrayerTab = { renderTab(4) },
+                        onOpenMuslimAi = { renderTab(6) },
+                        onOpenBadges = { adhkarCategory = 13; adhkarMenuOpen = false; renderTab(2) },
+                        onOpenManage = { manageSubTab = 0; renderTab(5) },
+                        onOpenDemoTour = { showAppDemoDialog(afterDemoContinueSetup = false) }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildComposeAdhkarTab(): View {
+        val initialSec: Int? = when {
+            adhkarMenuOpen -> null
+            adhkarCategory == 9 -> -1
+            adhkarCategory == 1 -> 0
+            adhkarCategory == 2 -> 1
+            adhkarCategory == 0 -> 2
+            adhkarCategory == 3 -> 3
+            adhkarCategory == 4 -> 4
+            adhkarCategory == 5 -> 5
+            adhkarCategory == 6 -> 6
+            else -> null
+        }
+        return ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            setContent {
+                MiqatTheme(
+                    darkTheme = store.isDarkMode,
+                    isRtl = Strings.isRtl(store.appLanguage)
+                ) {
+                    AdhkarComposeScreen(
+                        store = store,
+                        initialSectionId = initialSec,
+                        onOpenSpecialSection = { specialCat ->
+                            adhkarCategory = specialCat
+                            adhkarMenuOpen = false
+                            renderTab(2)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
     private fun buildHomeTab(): View {
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(24)) }
@@ -3992,36 +4520,70 @@ class MainActivity : AppCompatActivity() {
     // --- Tab 1: Authentic King Fahd Madinah Mushaf (مصحف المدينة المنورة — 604 صفحة) ---
     private fun buildQuranTab(): View {
         val ar = store.isArabic
+        if (!store.khatmahSystemEnabled && quranSubTab == 1) quranSubTab = 0
+
+        if (quranMenuOpen) {
+            return ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                setContent {
+                    MiqatTheme(
+                        darkTheme = store.isDarkMode,
+                        isRtl = Strings.isRtl(store.appLanguage)
+                    ) {
+                        QuranHubComposeScreen(
+                            store = store,
+                            onSelectSubTab = { chosen ->
+                                quranSubTab = chosen
+                                quranMenuOpen = false
+                                renderTab(1)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(24)) }
 
-        if (!store.khatmahSystemEnabled && quranSubTab == 1) quranSubTab = 0
-        val qSubScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
+        val activeTitle = when (quranSubTab) {
+            2 -> Strings.tr(store.appLanguage, "🎙️ نظام الحفظ الذكي", "🎙️ Smart Memorization")
+            3 -> Strings.tr(store.appLanguage, "📜 الأحاديث النبوية", "📜 Sahih Hadith")
+            1 -> Strings.tr(store.appLanguage, "📅 الختمات والورد اليومي", "📅 Quran Khatmah")
+            else -> Strings.tr(store.appLanguage, "📖 مصحف المدينة المنورة", "📖 Madinah Mushaf")
+        }
+        val backRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = gradientBg("#06382B", "#0C5944", 18)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
         }
-        val qSubBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val qTabs = buildList {
-            add(0 to (Strings.tr(store.appLanguage, "📖 المصحف", "📖 Mushaf")))
-            add(2 to (Strings.tr(store.appLanguage, "🎙️ الحفظ", "🎙️ Memorize")))
-            add(3 to (Strings.tr(store.appLanguage, "📜 الأحاديث النبوية", "📜 Sahih Hadith")))
-            if (store.khatmahSystemEnabled) {
-                add(1 to (Strings.tr(store.appLanguage, "📅 الختمات", "📅 Khatmah")))
+        backRow.addView(TextView(this).apply {
+            text = Strings.tr(store.appLanguage, "← رجوع", "← Back")
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F3E5AB"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#22D4AF37"))
+                setStroke(dp(1), Color.parseColor("#D4AF37"))
+                cornerRadius = dp(14).toFloat()
             }
-        }
-        for ((tabId, lbl) in qTabs) {
-            val sel = (quranSubTab == tabId)
-            qSubBar.addView(Button(this).apply {
-                text = lbl; isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD)
-                background = if (sel) gradientBg(if (activeSeason() == "RAMADAN") "#D97706" else "#0284C7", if (activeSeason() == "RAMADAN") "#F59E0B" else "#0EA5E9", 14) else gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
-                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginEnd = dp(6) }
-                setOnClickListener { quranSubTab = tabId; renderTab(1) }
-            })
-        }
-        qSubScroll.addView(qSubBar)
-        col.addView(qSubScroll)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener {
+                quranMenuOpen = true
+                renderTab(1)
+            }
+        })
+        backRow.addView(TextView(this).apply {
+            text = activeTitle
+            textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        col.addView(backRow)
 
         if (quranSubTab == 2) {
             col.addView(QuranMemorizationView.build(this, store))
@@ -5317,7 +5879,7 @@ class MainActivity : AppCompatActivity() {
                             "dua_wird" -> { adhkarCategory = 10; selectedDuaWirdIdx = -1; adhkarMenuOpen = false; renderTab(2) }
                             "five_prayers" -> { renderTab(3) }
                             "quran_wird" -> { renderTab(1) }
-                            "khatmah_daily" -> { quranSubTab = 1; renderTab(1) }
+                            "khatmah_daily" -> { quranSubTab = 1; quranMenuOpen = false; renderTab(1) }
                             "share_reward" -> { shareAppForReward() }
                         }
                     }
@@ -5547,7 +6109,7 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     if (isLast) {
                         val awarded = store.completeDailyMissionOnce("dua_${w.id}", 5)
-                        store.completeDailyMissionOnce("dua_wird", 0)
+                        store.completeDailyMissionOnce("dua_wird", if (awarded) 0 else 5)
                         Toast.makeText(
                             this@MainActivity,
                             if (awarded) (Strings.tr(store.appLanguage, "🎉 تقبل الله دعاءك! +5 نقاط طاعة", "🎉 Dua Wird complete! +5 pts"))
@@ -6900,17 +7462,45 @@ class MainActivity : AppCompatActivity() {
             })
         }
         if (store.isParentRole) {
+            if (store.googleEmail.isBlank()) {
+                famCard.addView(TextView(this).apply {
+                    text = if (store.isArabic) "🔐 شرط الوالد: يجب تسجيل الدخول بحساب جوجل أعلاه لفتح المراقبة وإظهار QR Code العائلة" else "🔐 Parent Requirement: Sign in with Google above to unlock monitoring & Family QR Code"
+                    textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
+                    setPadding(0, 0, 0, dp(8))
+                })
+            }
             famCard.addView(TextView(this).apply {
                 text = if (store.isArabic) "👨‍👩‍👦 فتح لوحة متابعة الأبناء عن بُعد (التطبيقات وفك التبنيد)" else "👨‍👩‍👦 Open Remote Child Monitor Dashboard"
                 gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
                 background = gradientBg("#059669", "#10B981", 14); setPadding(dp(12), dp(11), dp(12), dp(11))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                 setOnClickListener { openParentRemoteDashboard() }
             })
-        } else {
-            val codeInfo = if (store.familyCode.length >= 4) "🔗 مرتبط بكود الوالد: ${store.familyCode}" else "🔗 غير مربوط بهاتف الوالد بعد"
             famCard.addView(TextView(this).apply {
-                text = codeInfo; textSize = 12f; setTextColor(Color.parseColor("#FDE68A")); setPadding(0, 0, 0, dp(6))
+                text = if (store.isArabic) "📱 عرض QR Code وكود العائلة لربط هاتف الابن" else "📱 Show Family QR Code to Pair Child Phone"
+                gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#0284C7", "#0EA5E9", 14); setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                setOnClickListener {
+                    if (store.googleEmail.isBlank()) {
+                        openParentRemoteDashboard()
+                    } else {
+                        val fc = store.familyCode.ifBlank { com.muslimtimekeeper.app.core.FamilyCloudSync.generateFamilyCode().also { store.familyCode = it } }
+                        ParentCommandCenterDialog.showFamilyQrDialog(this@MainActivity, store, fc)
+                    }
+                }
+            })
+        } else {
+            val codeInfo = if (store.familyCode.length >= 4) "🔗 مرتبط بكود الوالد: ${store.familyCode} (مزامنة تلقائية عند فتح الإنترنت ✅)" else "🔗 غير مربوط بهاتف الوالد بعد — لا يشترط تسجيل جوجل للابن"
+            famCard.addView(TextView(this).apply {
+                text = codeInfo; textSize = 12f; setTextColor(Color.parseColor("#FDE68A")); setPadding(0, 0, 0, dp(8))
+            })
+            famCard.addView(TextView(this).apply {
+                text = if (store.isArabic) "📷 مسح QR Code من هاتف الوالد للربط الفوري" else "📷 Scan Parent's QR Code to Link Instantly"
+                gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#7C3AED", "#8B5CF6", 14); setPadding(dp(12), dp(11), dp(12), dp(11))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                setOnClickListener { launchFamilyQrScanner() }
             })
             val cRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             cRow.addView(TextView(this).apply {
@@ -7095,18 +7685,17 @@ class MainActivity : AppCompatActivity() {
                 if (devVersionTapCount >= 7) {
                     devVersionTapCount = 0
                     if (store.isDeveloperMode) {
-                        openDeveloperInspectorDialog()
+                        openDeveloperModePage()
                     } else {
-                        LampLoginDialog.show(this@MainActivity, store.isArabic, store) { slot ->
+                        AstrolabeDevLoginDialog.show(this@MainActivity, store) {
                             store.isDeveloperMode = true
-                            store.activeDeveloperSlot = slot
-                            val slotTxt = if (slot == 1) (if (store.isArabic) "المطور الرئيسي (١)" else "Primary Dev #1") else (if (store.isArabic) "المطور الاحتياطي ($slot)" else "Backup Dev #$slot")
+                            store.activeDeveloperSlot = 1
                             Toast.makeText(
                                 this@MainActivity,
-                                if (store.isArabic) "✅ أهلاً بك — تم تفعيل وضع المطور كـ $slotTxt" else "✅ Developer Mode unlocked ($slotTxt)!",
-                                Toast.LENGTH_LONG
+                                if (store.isArabic) "🔭 أهلاً بك في وضع المطور الخاص بك!" else "🔭 Welcome to your Developer Mode!",
+                                Toast.LENGTH_SHORT
                             ).show()
-                            renderTab(currentTab)
+                            openDeveloperModePage()
                         }
                     }
                 }
@@ -7155,6 +7744,143 @@ class MainActivity : AppCompatActivity() {
         col.addView(updCard)
 
         if (store.isDeveloperMode) {
+            col.addView(makeBtn("🔭 فتح صفحة وضع المطور الخاص بي", "#06382B", "#0C5944") {
+                openDeveloperModePage()
+            })
+        }
+
+        scroll.addView(col)
+        pendingManageScrollTarget?.let { target ->
+            pendingManageScrollTarget = null
+            val targetView = when (target) {
+                "web" -> webCard
+                "update" -> updCard
+                else -> null
+            }
+            if (targetView != null) {
+                scroll.post { scroll.smoothScrollTo(0, (targetView.top - dp(12)).coerceAtLeast(0)) }
+            }
+        }
+        return scroll
+    }
+
+    /**
+     * Dedicated Full-Screen Developer Mode Page ("وضع المطور الخاص بي").
+     * Preserves 100% of Developer features + adds Astrolabe PIN & Custom Gesture management.
+     * Automatically locks & closes when the user leaves the app (onStop).
+     */
+    private fun openDeveloperModePage() {
+        val ar = store.isArabic
+        try { activeDevPageDialog?.dismiss() } catch (_: Exception) { }
+        val dlg = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#04140F")))
+        activeDevPageDialog = dlg
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#04140F"))
+            layoutDirection = if (Strings.isRtl(store.appLanguage)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        }
+
+        // Top Observatory Emerald & Gold Header
+        val hdr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = gradientBg("#06382B", "#0C5944", 0)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        hdr.addView(TextView(this).apply {
+            text = "← خروج آمن"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F5D77A"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#22D4AF37"))
+                setStroke(dp(1), Color.parseColor("#D4AF37"))
+                cornerRadius = dp(14).toFloat()
+            }
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            setOnClickListener {
+                dlg.dismiss()
+                activeDevPageDialog = null
+            }
+        })
+        hdr.addView(TextView(this).apply {
+            text = "🔭 وضع المطور الخاص بي"
+            textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        hdr.addView(TextView(this).apply {
+            text = "🔎 فحص"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F5D77A"))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setOnClickListener { openDeveloperInspectorDialog() }
+        })
+        root.addView(hdr)
+
+        val sc = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val pageCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(28))
+        }
+
+        // Security & Astrolabe Customization Card (Change PIN + Record Custom Astrolabe Gesture)
+        val secCard = makeCard("🔐 أمان الأسطرلاب (الرمز والحركة السرية)", "#D4AF37")
+        val gestStatus = if (store.devAstrolabeGesture.isNotBlank()) {
+            "حركة المعايرة السرية: مسجّلة ومفعّلة ✅ (${store.devAstrolabeGesture.replace("-", " ➔ ")}°)"
+        } else {
+            "حركة المعايرة السرية: غير مسجّلة بعد (يمكنك تسجيل حركة خاصة بك لفتح الأسطرلاب بدون رمز)"
+        }
+        secCard.addView(TextView(this).apply {
+            text = "الرمز الحالي: **** (الافتراضي 1448)\n$gestStatus\n🔒 ملاحظة: يُغلق وضع المطور تلقائياً بمجرد خروجك من التطبيق."
+            textSize = 12f; setTextColor(textMuted()); setPadding(0, 0, 0, dp(10))
+        })
+        secCard.addView(makeBtn("🔑 تغيير رمز المطور (PIN - 4 أرقام)", "#0C5944", "#149672") {
+            val pinIn = EditText(this).apply {
+                hint = "أدخل 4 أرقام جديدة (مثلاً 2026)"
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                maxLines = 1
+            }
+            AlertDialog.Builder(this)
+                .setTitle("🔑 تغيير رمز المطور")
+                .setMessage("اختر رمزاً جديداً مكوّناً من 4 أرقام للدخول عبر الأسطرلاب:")
+                .setView(pinIn)
+                .setPositiveButton("حفظ الرمز") { _, _ ->
+                    val newPin = pinIn.text.toString().filter { it.isDigit() }
+                    if (newPin.length == 4) {
+                        store.devAstrolabePin = newPin
+                        Toast.makeText(this, "✅ تم حفظ رمز المطور الجديد بنجاح!", Toast.LENGTH_LONG).show()
+                        openDeveloperModePage()
+                    } else {
+                        Toast.makeText(this, "⚠️ يرجى إدخال 4 أرقام بالضبط", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        })
+        secCard.addView(makeBtn("🧭 تسجيل / تعديل حركة المعايرة الفلكية الخاصة بي", "#B45309", "#D4AF37") {
+            AstrolabeDevLoginDialog.show(
+                activity = this,
+                store = store,
+                recordGestureOnly = true,
+                onGestureRecorded = { pattern ->
+                    Toast.makeText(this, "✅ تم حفظ حركتك الفلكية السرية بنجاح! يمكنك الفتح بها من تبويب المعايرة.", Toast.LENGTH_LONG).show()
+                    openDeveloperModePage()
+                }
+            )
+        })
+        if (store.devAstrolabeGesture.isNotBlank()) {
+            secCard.addView(makeBtn("🗑️ مسح الحركة الفلكية المحفوظة", "#7F1D1D", "#B91C1C") {
+                store.devAstrolabeGesture = ""
+                Toast.makeText(this, "✅ تم مسح الحركة السرية", Toast.LENGTH_SHORT).show()
+                openDeveloperModePage()
+            })
+        }
+        pageCol.addView(secCard)
+
+        // All Existing Developer Mode Features (100% Preserved!)
             val devCard = makeCard("🛠️ لوحة اختبار المطور (وضع خاص بالمطور فقط)", "#F59E0B")
             devCard.addView(TextView(this).apply {
                 text = "وضع المطور نشط — يمكنك الآن معاينة كل المستويات الـ 10 والدروع وتجربة النقاط قبل النشر للمستخدمين."
@@ -7443,24 +8169,17 @@ class MainActivity : AppCompatActivity() {
                 store.isDeveloperMode = false
                 devPreviewLevel = 0
                 Toast.makeText(this, "تم إغلاق وضع المطور — عاد التطبيق لوضع المستخدم العادي", Toast.LENGTH_SHORT).show()
+                try { activeDevPageDialog?.dismiss() } catch (_: Exception) { }
+                activeDevPageDialog = null
                 renderTab(currentTab)
             })
-            col.addView(devCard)
-        }
+        pageCol.addView(devCard)
 
-        scroll.addView(col)
-        pendingManageScrollTarget?.let { target ->
-            pendingManageScrollTarget = null
-            val targetView = when (target) {
-                "web" -> webCard
-                "update" -> updCard
-                else -> null
-            }
-            if (targetView != null) {
-                scroll.post { scroll.smoothScrollTo(0, (targetView.top - dp(12)).coerceAtLeast(0)) }
-            }
-        }
-        return scroll
+        sc.addView(pageCol)
+        root.addView(sc)
+        dlg.setContentView(root)
+        dlg.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        dlg.show()
     }
 
     private fun openDeveloperInspectorDialog() {
