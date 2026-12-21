@@ -37,7 +37,9 @@ data class DevAccount(
     val nameAr: String,
     val nameEn: String,
     val passHash: String,
-    val enabled: Boolean
+    val enabled: Boolean,
+    val astrolabePin: String = "1448",
+    val astrolabeGesture: String = ""
 )
 
 class PrefsStore(context: Context) {
@@ -763,14 +765,50 @@ class PrefsStore(context: Context) {
             .joinToString("") { "%02x".format(it) }
     }
 
+    fun getDevAstrolabePin(slot: Int): String {
+        if (slot == 1) return devAstrolabePin.ifBlank { "1448" }
+        val s = slot.coerceIn(2, 3)
+        return prefs.getString("dev_${s}_astrolabe_pin", "") ?: ""
+    }
+
+    fun setDevAstrolabePin(slot: Int, pin: String) {
+        val clean = pin.filter { it.isDigit() }.take(4)
+        if (slot == 1) {
+            devAstrolabePin = clean.ifBlank { "1448" }
+            return
+        }
+        val s = slot.coerceIn(2, 3)
+        prefs.edit().putString("dev_${s}_astrolabe_pin", clean).apply()
+    }
+
+    fun getDevAstrolabeGesture(slot: Int): String {
+        if (slot == 1) return devAstrolabeGesture.trim()
+        val s = slot.coerceIn(2, 3)
+        return (prefs.getString("dev_${s}_astrolabe_gesture", "") ?: "").trim()
+    }
+
+    fun setDevAstrolabeGesture(slot: Int, pattern: String) {
+        val clean = pattern.trim()
+        if (slot == 1) {
+            devAstrolabeGesture = clean
+            return
+        }
+        val s = slot.coerceIn(2, 3)
+        prefs.edit().putString("dev_${s}_astrolabe_gesture", clean).apply()
+    }
+
     fun getDevAccount(slot: Int): DevAccount {
         if (slot == 1) {
+            val nAr = (prefs.getString("dev_1_name_ar", "أنس محمد") ?: "أنس محمد").ifBlank { "أنس محمد" }
+            val nEn = (prefs.getString("dev_1_name_en", "Anas Mohamed") ?: "Anas Mohamed").ifBlank { "Anas Mohamed" }
             return DevAccount(
                 slot = 1,
-                nameAr = "أنس محمد",
-                nameEn = "Anas Mohamed",
+                nameAr = nAr,
+                nameEn = nEn,
                 passHash = devPassHash,
-                enabled = true
+                enabled = true,
+                astrolabePin = getDevAstrolabePin(1),
+                astrolabeGesture = getDevAstrolabeGesture(1)
             )
         }
         val s = slot.coerceIn(2, 3)
@@ -778,17 +816,41 @@ class PrefsStore(context: Context) {
         val nAr = prefs.getString("dev_${s}_name_ar", "") ?: ""
         val nEn = prefs.getString("dev_${s}_name_en", "") ?: ""
         val pHash = prefs.getString("dev_${s}_pass_hash", "") ?: ""
-        return DevAccount(s, nAr, nEn, pHash, enabled && pHash.isNotBlank() && (nAr.isNotBlank() || nEn.isNotBlank()))
+        val pin = getDevAstrolabePin(s)
+        val gest = getDevAstrolabeGesture(s)
+        val active = enabled && (pin.length == 4 || gest.isNotBlank() || pHash.isNotBlank()) && (nAr.isNotBlank() || nEn.isNotBlank())
+        return DevAccount(s, nAr, nEn, pHash, active, pin, gest)
     }
 
-    fun saveBackupDevAccount(slot: Int, nameAr: String, nameEn: String, passHash: String, enabled: Boolean = true) {
-        if (slot !in 2..3) return
+    fun savePrimaryDevName(nameAr: String, nameEn: String) {
         prefs.edit()
+            .putString("dev_1_name_ar", nameAr.trim().ifBlank { "أنس محمد" })
+            .putString("dev_1_name_en", nameEn.trim().ifBlank { "Anas Mohamed" })
+            .apply()
+    }
+
+    fun saveBackupDevAccount(
+        slot: Int,
+        nameAr: String,
+        nameEn: String,
+        passHash: String,
+        enabled: Boolean = true,
+        astrolabePin: String? = null,
+        astrolabeGesture: String? = null
+    ) {
+        if (slot !in 2..3) return
+        val ed = prefs.edit()
             .putBoolean("dev_${slot}_enabled", enabled)
             .putString("dev_${slot}_name_ar", nameAr.trim())
             .putString("dev_${slot}_name_en", nameEn.trim())
             .putString("dev_${slot}_pass_hash", passHash.trim())
-            .apply()
+        if (astrolabePin != null) {
+            ed.putString("dev_${slot}_astrolabe_pin", astrolabePin.filter { it.isDigit() }.take(4))
+        }
+        if (astrolabeGesture != null) {
+            ed.putString("dev_${slot}_astrolabe_gesture", astrolabeGesture.trim())
+        }
+        ed.apply()
     }
 
     fun clearBackupDevAccount(slot: Int) {
@@ -798,6 +860,8 @@ class PrefsStore(context: Context) {
             .remove("dev_${slot}_name_ar")
             .remove("dev_${slot}_name_en")
             .remove("dev_${slot}_pass_hash")
+            .remove("dev_${slot}_astrolabe_pin")
+            .remove("dev_${slot}_astrolabe_gesture")
             .apply()
     }
 

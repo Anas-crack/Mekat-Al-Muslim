@@ -3162,7 +3162,9 @@ class MainActivity : AppCompatActivity() {
                         onOpenMuslimAi = { renderTab(6) },
                         onOpenBadges = { adhkarCategory = 13; adhkarMenuOpen = false; renderTab(2) },
                         onOpenManage = { manageSubTab = 0; renderTab(5) },
-                        onOpenDemoTour = { showAppDemoDialog(afterDemoContinueSetup = false) }
+                        onOpenDemoTour = { showAppDemoDialog(afterDemoContinueSetup = false) },
+                        onOpenDailyReport = { showDailyReportDialog() },
+                        onOpenWeeklyReport = { showWeeklyReportDialog() }
                     )
                 }
             }
@@ -7501,6 +7503,229 @@ class MainActivity : AppCompatActivity() {
         col.addView(famCard)
         col.addView(gaugeCard)
 
+        // 1.5. Wi-Fi vs Mobile Data Breakdown + Per-App Internet Consumption Monitor
+        val netMonitorCard = makeCard(
+            if (store.isArabic) "📡 الواي فاي وبيانات الهاتف واستهلاك التطبيقات"
+            else "📡 Wi-Fi, Mobile Data & Per-App Usage",
+            "#D4AF37"
+        )
+        var monitorWeekly = false
+        val periodRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+        }
+        val btnNetToday = Button(this).apply {
+            text = if (store.isArabic) "📅 اليوم" else "📅 Today"
+            isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) }
+        }
+        val btnNetWeek = Button(this).apply {
+            text = if (store.isArabic) "📆 هذا الأسبوع (7 أيام)" else "📆 This Week (7d)"
+            isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) }
+        }
+        periodRow.addView(btnNetToday)
+        periodRow.addView(btnNetWeek)
+        netMonitorCard.addView(periodRow)
+
+        // Wi-Fi & Mobile Side-by-Side Tiles
+        val splitRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        val wifiValTv = TextView(this).apply {
+            text = "..."
+            textSize = 15.5f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#10B981")); gravity = Gravity.CENTER
+        }
+        val mobileValTv = TextView(this).apply {
+            text = "..."
+            textSize = 15.5f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#D4AF37")); gravity = Gravity.CENTER
+        }
+        val wifiBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = solidBg(if (store.isDarkMode) "#0E2A22" else "#ECFDF5", 14, "#10B981")
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) }
+            addView(TextView(this@MainActivity).apply {
+                text = if (store.isArabic) "📶 استهلاك الواي فاي" else "📶 Wi-Fi Usage"
+                textSize = 11.5f; setTextColor(textMuted()); gravity = Gravity.CENTER
+            })
+            addView(wifiValTv)
+        }
+        val mobileBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = solidBg(if (store.isDarkMode) "#261E0A" else "#FFFBEB", 14, "#D4AF37")
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) }
+            addView(TextView(this@MainActivity).apply {
+                text = if (store.isArabic) "📱 بيانات الهاتف" else "📱 Mobile Data"
+                textSize = 11.5f; setTextColor(textMuted()); gravity = Gravity.CENTER
+            })
+            addView(mobileValTv)
+        }
+        splitRow.addView(wifiBox)
+        splitRow.addView(mobileBox)
+        netMonitorCard.addView(splitRow)
+
+        val totalSplitTv = TextView(this).apply {
+            text = if (store.isArabic) "جاري حساب استهلاك الشبكة والتطبيقات..." else "Calculating network & app usage..."
+            textSize = 12f; setTextColor(textMuted()); gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(8))
+        }
+        netMonitorCard.addView(totalSplitTv)
+
+        val appSearchNetIn = EditText(this).apply {
+            hint = if (store.isArabic) "🔍 ابحث عن تطبيق لعرض استهلاكه..." else "🔍 Search app data usage..."
+            textSize = 12.5f; setTextColor(textPrimary()); setHintTextColor(textMuted())
+            background = solidBg(if (store.isDarkMode) "#102820" else "#F7F3EB", 12, "#D4AF37")
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        netMonitorCard.addView(appSearchNetIn)
+
+        val appsNetListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        netMonitorCard.addView(appsNetListContainer)
+
+        var lastLoadedApps: List<com.muslimtimekeeper.app.core.AppNetworkUsageItem> = emptyList()
+
+        fun renderFilteredNetApps(query: String) {
+            appsNetListContainer.removeAllViews()
+            val q = query.trim().lowercase(Locale.ROOT)
+            val filtered = if (q.isEmpty()) lastLoadedApps else lastLoadedApps.filter {
+                it.appName.lowercase(Locale.ROOT).contains(q) || it.packageName.lowercase(Locale.ROOT).contains(q)
+            }
+            if (filtered.isEmpty()) {
+                appsNetListContainer.addView(TextView(this@MainActivity).apply {
+                    text = if (store.isArabic) "لا توجد بيانات استهلاك تطبيقات مطابقة لهذه الفترة."
+                    else "No matching app network usage for this period."
+                    textSize = 12f; setTextColor(textMuted()); gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(10), dp(8), dp(10))
+                })
+                return
+            }
+            val maxBytes = filtered.first().totalBytes.coerceAtLeast(1L)
+            for (item in filtered.take(15)) {
+                val row = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) }
+                }
+                val topLine = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                }
+                topLine.addView(TextView(this@MainActivity).apply {
+                    text = item.appName
+                    textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+                    maxLines = 1
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                topLine.addView(TextView(this@MainActivity).apply {
+                    text = com.muslimtimekeeper.app.core.NetworkDataMonitorHelper.formatDataSize(item.totalBytes, store.isArabic)
+                    textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+                })
+                row.addView(topLine)
+
+                val wStr = com.muslimtimekeeper.app.core.NetworkDataMonitorHelper.formatDataSize(item.wifiBytes, store.isArabic)
+                val mStr = com.muslimtimekeeper.app.core.NetworkDataMonitorHelper.formatDataSize(item.mobileBytes, store.isArabic)
+                row.addView(TextView(this@MainActivity).apply {
+                    text = if (store.isArabic) "📶 واي فاي: $wStr   •   📱 بيانات: $mStr"
+                    else "📶 Wi-Fi: $wStr   •   📱 Mobile: $mStr"
+                    textSize = 11.5f; setTextColor(textMuted()); setPadding(0, dp(3), 0, dp(5))
+                })
+
+                // Dual-color proportional bar (Emerald = Wi-Fi, Gold = Mobile)
+                val barTrack = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    background = solidBg(if (store.isDarkMode) "#1E293B" else "#E2E8F0", 6)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6))
+                }
+                val totalFrac = (item.totalBytes.toFloat() / maxBytes.toFloat()).coerceIn(0.05f, 1f)
+                val wifiShare = if (item.totalBytes > 0L) (item.wifiBytes.toFloat() / item.totalBytes.toFloat()) * totalFrac else 0f
+                val mobShare = (totalFrac - wifiShare).coerceAtLeast(0f)
+                if (wifiShare > 0.005f) {
+                    barTrack.addView(View(this@MainActivity).apply {
+                        setBackgroundColor(Color.parseColor("#10B981"))
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, wifiShare)
+                    })
+                }
+                if (mobShare > 0.005f) {
+                    barTrack.addView(View(this@MainActivity).apply {
+                        setBackgroundColor(Color.parseColor("#D4AF37"))
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, mobShare)
+                    })
+                }
+                val remShare = (1f - wifiShare - mobShare).coerceAtLeast(0f)
+                if (remShare > 0.005f) {
+                    barTrack.addView(View(this@MainActivity).apply {
+                        setBackgroundColor(Color.TRANSPARENT)
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, remShare)
+                    })
+                }
+                row.addView(barTrack)
+                appsNetListContainer.addView(row)
+            }
+        }
+
+        appSearchNetIn.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                renderFilteredNetApps(s?.toString() ?: "")
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+
+        fun refreshNetMonitor(weekly: Boolean) {
+            monitorWeekly = weekly
+            btnNetToday.background = if (!weekly) gradientBg("#06382B", "#0C5944", 12) else gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+            btnNetToday.setTextColor(if (!weekly) Color.WHITE else Color.parseColor(btnNeutralFg()))
+            btnNetWeek.background = if (weekly) gradientBg("#06382B", "#0C5944", 12) else gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+            btnNetWeek.setTextColor(if (weekly) Color.WHITE else Color.parseColor(btnNeutralFg()))
+            totalSplitTv.text = if (store.isArabic) "⏳ جاري قراءة إحصائيات الشبكة..." else "⏳ Reading network statistics..."
+
+            Thread {
+                val report = com.muslimtimekeeper.app.core.NetworkDataMonitorHelper.queryUsageReport(this@MainActivity, weekly)
+                uiHandler.post {
+                    val ar = store.isArabic
+                    wifiValTv.text = com.muslimtimekeeper.app.core.NetworkDataMonitorHelper.formatDataSize(report.summary.wifiBytes, ar)
+                    mobileValTv.text = com.muslimtimekeeper.app.core.NetworkDataMonitorHelper.formatDataSize(report.summary.mobileBytes, ar)
+                    val totStr = com.muslimtimekeeper.app.core.NetworkDataMonitorHelper.formatDataSize(report.summary.totalBytes, ar)
+                    totalSplitTv.text = if (report.permissionMissing) {
+                        if (ar) "⚠️ فعّل صلاحية «الوصول للاستخدام» لعرض استهلاك الواي فاي والبيانات بدقة"
+                        else "⚠️ Grant Usage Access permission to view exact Wi-Fi & Mobile usage"
+                    } else {
+                        val periodLbl = if (weekly) (if (ar) "آخر 7 أيام" else "Last 7 Days") else (if (ar) "اليوم" else "Today")
+                        if (ar) "📊 إجمالي استهلاك ($periodLbl): $totStr • ${report.apps.size} تطبيق"
+                        else "📊 Total ($periodLbl): $totStr • ${report.apps.size} apps"
+                    }
+                    lastLoadedApps = report.apps
+                    renderFilteredNetApps(appSearchNetIn.text?.toString() ?: "")
+                }
+            }.start()
+        }
+
+        btnNetToday.setOnClickListener { refreshNetMonitor(false) }
+        btnNetWeek.setOnClickListener { refreshNetMonitor(true) }
+        refreshNetMonitor(false)
+
+        col.addView(netMonitorCard)
+
         // 2. Enable Data Cut-off + Adjust GB Quota Card
         val ctrlCard = makeCard(if (store.isArabic) "⚙️ التحكم في الباقة وقطع الإنترنت" else "⚙️ Quota Limit & Auto Cut-Off")
         val swQuota = Switch(this).apply {
@@ -7637,12 +7862,14 @@ class MainActivity : AppCompatActivity() {
                     if (store.isDeveloperMode) {
                         openDeveloperModePage()
                     } else {
-                        AstrolabeDevLoginDialog.show(this@MainActivity, store) {
+                        AstrolabeDevLoginDialog.show(this@MainActivity, store) { unlockedSlot ->
                             store.isDeveloperMode = true
-                            store.activeDeveloperSlot = 1
+                            store.activeDeveloperSlot = unlockedSlot
+                            val devAcc = store.getDevAccount(unlockedSlot)
+                            val devName = devAcc.nameAr.ifBlank { devAcc.nameEn }.ifBlank { "#$unlockedSlot" }
                             Toast.makeText(
                                 this@MainActivity,
-                                if (store.isArabic) "🔭 أهلاً بك في وضع المطور الخاص بك!" else "🔭 Welcome to your Developer Mode!",
+                                if (store.isArabic) "🔭 أهلاً بك يا $devName (المطور #$unlockedSlot)!" else "🔭 Welcome $devName (Developer #$unlockedSlot)!",
                                 Toast.LENGTH_SHORT
                             ).show()
                             openDeveloperModePage()
@@ -7776,32 +8003,44 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(14), dp(14), dp(14), dp(28))
         }
 
-        // Security & Astrolabe Customization Card (Change PIN + Record Custom Astrolabe Gesture)
-        val secCard = makeCard("🔐 أمان الأسطرلاب (الرمز والحركة السرية)", "#D4AF37")
-        val gestStatus = if (store.devAstrolabeGesture.isNotBlank()) {
-            "حركة المعايرة السرية: مسجّلة ومفعّلة ✅ (${store.devAstrolabeGesture.replace("-", " ➔ ")}°)"
-        } else {
-            "حركة المعايرة السرية: غير مسجّلة بعد (يمكنك تسجيل حركة خاصة بك لفتح الأسطرلاب بدون رمز)"
+        // Security & Multi-Developer Astrolabe Management (Primary #1 + Backup #2 & #3)
+        val curDevSlot = store.activeDeveloperSlot
+        val curDevAcc = store.getDevAccount(curDevSlot)
+        val curDevDisp = curDevAcc.nameAr.ifBlank { curDevAcc.nameEn }.ifBlank { "المطور #$curDevSlot" }
+
+        val secCard = makeCard("🔐 أمان الإسطرلاب وإدارة المطورين (3 مطورين)", "#D4AF37")
+        val myGest = store.getDevAstrolabeGesture(curDevSlot)
+        val myPinSet = store.getDevAstrolabePin(curDevSlot).length == 4
+        val roleTitle = when (curDevSlot) {
+            1 -> "👑 المطور الأول (الأساسي)"
+            2 -> "🛠️ المطور الثاني (احتياطي 1)"
+            else -> "🛠️ المطور الثالث (احتياطي 2)"
         }
         secCard.addView(TextView(this).apply {
-            text = "الرمز الحالي: **** (الافتراضي 1448)\n$gestStatus\n🔒 ملاحظة: يُغلق وضع المطور تلقائياً بمجرد خروجك من التطبيق."
+            text = "$roleTitle: $curDevDisp\n" +
+                "• باسورد الإسطرلاب (PIN): ${if (myPinSet) "مفعّل (4 أرقام) ✅" else "غير محدد"}\n" +
+                "• شفرة الإسطرلاب (12 قطاع): ${if (myGest.isNotBlank()) "مسجّلة ✅ (${myGest.replace("-", " ➔ ")}°)" else "غير مسجّلة بعد"}\n" +
+                "🔒 يُغلق وضع المطور تلقائياً بمجرد خروجك من التطبيق."
             textSize = 12f; setTextColor(textMuted()); setPadding(0, 0, 0, dp(10))
         })
-        secCard.addView(makeBtn("🔑 تغيير رمز المطور (PIN - 4 أرقام)", "#0C5944", "#149672") {
+
+        fun promptChangeSlotPin(slotNum: Int) {
+            val acc = store.getDevAccount(slotNum)
+            val nm = acc.nameAr.ifBlank { acc.nameEn }.ifBlank { "المطور #$slotNum" }
             val pinIn = EditText(this).apply {
                 hint = "أدخل 4 أرقام جديدة (مثلاً 2026)"
                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
                 maxLines = 1
             }
             AlertDialog.Builder(this)
-                .setTitle("🔑 تغيير رمز المطور")
-                .setMessage("اختر رمزاً جديداً مكوّناً من 4 أرقام للدخول عبر الأسطرلاب:")
+                .setTitle("🔑 تغيير باسورد الإسطرلاب — $nm (#$slotNum)")
+                .setMessage("اختر رمزاً مكوّناً من 4 أرقام خاصاً بهذا المطور للدخول عبر الإسطرلاب:")
                 .setView(pinIn)
-                .setPositiveButton("حفظ الرمز") { _, _ ->
+                .setPositiveButton("💾 حفظ الباسورد") { _, _ ->
                     val newPin = pinIn.text.toString().filter { it.isDigit() }
                     if (newPin.length == 4) {
-                        store.devAstrolabePin = newPin
-                        Toast.makeText(this, "✅ تم حفظ رمز المطور الجديد بنجاح!", Toast.LENGTH_LONG).show()
+                        store.setDevAstrolabePin(slotNum, newPin)
+                        Toast.makeText(this, "✅ تم حفظ باسورد المطور #$slotNum بنجاح!", Toast.LENGTH_LONG).show()
                         openDeveloperModePage()
                     } else {
                         Toast.makeText(this, "⚠️ يرجى إدخال 4 أرقام بالضبط", Toast.LENGTH_SHORT).show()
@@ -7809,24 +8048,170 @@ class MainActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("إلغاء", null)
                 .show()
-        })
-        secCard.addView(makeBtn("🧭 تسجيل / تعديل حركة المعايرة الفلكية الخاصة بي", "#B45309", "#D4AF37") {
+        }
+
+        fun recordSlotAstrolabeCipher(slotNum: Int) {
             AstrolabeDevLoginDialog.show(
                 activity = this,
                 store = store,
+                targetSlot = slotNum,
                 recordGestureOnly = true,
-                onGestureRecorded = { pattern ->
-                    Toast.makeText(this, "✅ تم حفظ حركتك الفلكية السرية بنجاح! يمكنك الفتح بها من تبويب المعايرة.", Toast.LENGTH_LONG).show()
+                onGestureRecorded = { _ ->
+                    Toast.makeText(this, "✅ تم حفظ شفرة الإسطرلاب للمطور #$slotNum بنجاح!", Toast.LENGTH_LONG).show()
                     openDeveloperModePage()
                 }
             )
+        }
+
+        fun openDevProfileEditor(slotNum: Int) {
+            val existing = store.getDevAccount(slotNum)
+            val form = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(14), dp(18), dp(8))
+            }
+            val arNameIn = EditText(this@MainActivity).apply {
+                hint = "الاسم بالعربية (مثال: أحمد علي)"
+                setText(existing.nameAr)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
+            }
+            val enNameIn = EditText(this@MainActivity).apply {
+                hint = "الاسم بالإنجليزية (مثال: Ahmed Ali)"
+                setText(existing.nameEn)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
+            }
+            val pinIn = EditText(this@MainActivity).apply {
+                hint = if (existing.astrolabePin.length == 4) "باسورد جديد (4 أرقام — اتركه فارغاً للإبقاء)" else "باسورد الإسطرلاب (4 أرقام)"
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                maxLines = 1
+            }
+            form.addView(TextView(this@MainActivity).apply { text = "الاسم بالعربية:"; textSize = 12f; setTypeface(null, Typeface.BOLD) })
+            form.addView(arNameIn)
+            form.addView(TextView(this@MainActivity).apply { text = "الاسم بالإنجليزية:"; textSize = 12f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, 0) })
+            form.addView(enNameIn)
+            form.addView(TextView(this@MainActivity).apply { text = "باسورد الإسطرلاب (4 أرقام):"; textSize = 12f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, 0) })
+            form.addView(pinIn)
+
+            val b = AlertDialog.Builder(this@MainActivity)
+                .setTitle("👤 إعداد المطور #$slotNum")
+                .setView(form)
+                .setPositiveButton("💾 حفظ") { _, _ ->
+                    val nAr = arNameIn.text.toString().trim()
+                    val nEn = enNameIn.text.toString().trim()
+                    val rawPin = pinIn.text.toString().filter { it.isDigit() }
+                    if (nAr.isBlank() && nEn.isBlank()) {
+                        Toast.makeText(this@MainActivity, "⚠️ أدخل الاسم بالعربية أو الإنجليزية", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    val finalPin = when {
+                        rawPin.length == 4 -> rawPin
+                        rawPin.isNotEmpty() -> {
+                            Toast.makeText(this@MainActivity, "⚠️ الباسورد يجب أن يكون 4 أرقام بالضبط", Toast.LENGTH_SHORT).show()
+                            return@setPositiveButton
+                        }
+                        existing.astrolabePin.length == 4 -> existing.astrolabePin
+                        else -> {
+                            Toast.makeText(this@MainActivity, "⚠️ أدخل باسورد (4 أرقام) للمطور الجديد", Toast.LENGTH_SHORT).show()
+                            return@setPositiveButton
+                        }
+                    }
+                    if (slotNum == 1) {
+                        store.savePrimaryDevName(nAr, nEn)
+                        store.setDevAstrolabePin(1, finalPin)
+                    } else {
+                        store.saveBackupDevAccount(
+                            slot = slotNum,
+                            nameAr = nAr,
+                            nameEn = nEn,
+                            passHash = store.sha256DevPass(finalPin),
+                            enabled = true,
+                            astrolabePin = finalPin,
+                            astrolabeGesture = existing.astrolabeGesture
+                        )
+                    }
+                    Toast.makeText(this@MainActivity, "✅ تم حفظ بيانات وباسورد المطور #$slotNum بنجاح!", Toast.LENGTH_LONG).show()
+                    openDeveloperModePage()
+                }
+                .setNegativeButton("إلغاء", null)
+            if (slotNum in 2..3 && existing.enabled) {
+                b.setNeutralButton("🗑️ حذف المطور") { _, _ ->
+                    store.clearBackupDevAccount(slotNum)
+                    Toast.makeText(this@MainActivity, "🗑️ تم حذف المطور #$slotNum", Toast.LENGTH_SHORT).show()
+                    openDeveloperModePage()
+                }
+            }
+            b.show()
+        }
+
+        // Quick Actions for Current Developer
+        secCard.addView(makeBtn("🔑 تغيير باسوردي الخاص (المطور #$curDevSlot)", "#0C5944", "#149672") {
+            promptChangeSlotPin(curDevSlot)
         })
-        if (store.devAstrolabeGesture.isNotBlank()) {
-            secCard.addView(makeBtn("🗑️ مسح الحركة الفلكية المحفوظة", "#7F1D1D", "#B91C1C") {
-                store.devAstrolabeGesture = ""
-                Toast.makeText(this, "✅ تم مسح الحركة السرية", Toast.LENGTH_SHORT).show()
+        secCard.addView(makeBtn("🧭 تسجيل / تعديل شفرة الإسطرلاب الخاصة بي (12 قطاع)", "#B45309", "#D4AF37") {
+            recordSlotAstrolabeCipher(curDevSlot)
+        })
+        if (myGest.isNotBlank()) {
+            secCard.addView(makeBtn("🗑️ مسح شفرة الإسطرلاب الخاصة بي", "#7F1D1D", "#B91C1C") {
+                store.setDevAstrolabeGesture(curDevSlot, "")
+                Toast.makeText(this, "✅ تم مسح شفرة الإسطرلاب", Toast.LENGTH_SHORT).show()
                 openDeveloperModePage()
             })
+        }
+
+        // Primary Developer (#1) can manage all 3 Developer Slots (Name + PIN + Astrolabe Cipher)
+        if (curDevSlot == 1) {
+            secCard.addView(TextView(this).apply {
+                text = "👥 إدارة المطورين (المطور الأول + مطورَين احتياطيين) — لكل مطور باسورده وشفرته:"
+                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F5D77A"))
+                setPadding(0, dp(12), 0, dp(6))
+            })
+            for (slotNum in listOf(1, 2, 3)) {
+                val acc = store.getDevAccount(slotNum)
+                val roleLbl = when (slotNum) {
+                    1 -> "👑 المطور الأول (الأساسي)"
+                    2 -> "🛠️ المطور الثاني (احتياطي 1)"
+                    else -> "🛠️ المطور الثالث (احتياطي 2)"
+                }
+                val disp = listOf(acc.nameAr, acc.nameEn).filter { it.isNotBlank() }.joinToString(" / ").ifBlank { "غير مفعّل بعد" }
+                val gestInfo = if (acc.astrolabeGesture.isNotBlank()) "شفرة: ${acc.astrolabeGesture.replace("-", "➔")}° ✅" else "بدون شفرة إسطرلاب"
+                val pinInfo = if (acc.astrolabePin.length == 4) "PIN: **** ✅" else "بدون PIN"
+
+                val slotBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = solidBg(if (acc.enabled) "#0B2920" else "#121C1A", 14, if (acc.enabled) "#D4AF37" else "#334155")
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(8) }
+                }
+                slotBox.addView(TextView(this).apply {
+                    text = "$roleLbl — $disp"
+                    textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                })
+                slotBox.addView(TextView(this).apply {
+                    text = if (acc.enabled) "$pinInfo  •  $gestInfo" else "اضغط «إعداد» لإضافة هذا المطور وباسورده وشفرته"
+                    textSize = 11.5f; setTextColor(Color.parseColor("#94A3B8")); setPadding(0, dp(2), 0, dp(8))
+                })
+                val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                btnRow.addView(Button(this).apply {
+                    text = if (acc.enabled) "✏️ الاسم والـ PIN" else "➕ إعداد المطور #$slotNum"
+                    isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+                    background = gradientBg("#0284C7", "#0EA5E9", 10); setTextColor(Color.WHITE)
+                    layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) }
+                    setOnClickListener { openDevProfileEditor(slotNum) }
+                })
+                if (acc.enabled) {
+                    btnRow.addView(Button(this).apply {
+                        text = "🧭 شفرة الإسطرلاب"
+                        isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+                        background = gradientBg("#B45309", "#D4AF37", 10); setTextColor(Color.WHITE)
+                        layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) }
+                        setOnClickListener { recordSlotAstrolabeCipher(slotNum) }
+                    })
+                }
+                slotBox.addView(btnRow)
+                secCard.addView(slotBox)
+            }
         }
         pageCol.addView(secCard)
 
@@ -7943,141 +8328,6 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "تم تصفير النقاط إلى 0", Toast.LENGTH_SHORT).show()
             }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(40), 0.8f) })
             devCard.addView(ptsRow)
-            val curDevSlot = store.activeDeveloperSlot
-            val curDevAcc = store.getDevAccount(curDevSlot)
-            devCard.addView(TextView(this).apply {
-                text = if (curDevSlot == 1) {
-                    if (store.isArabic) "👑 مسجّل الدخول حالياً: المطور الرئيسي (رقم ١ — أنس محمد)" else "👑 Signed in as: Primary Developer (#1)"
-                } else {
-                    if (store.isArabic) "🛠️ مسجّل الدخول حالياً: المطور الاحتياطي (رقم $curDevSlot — ${curDevAcc.nameAr.ifBlank { curDevAcc.nameEn }})" else "🛠️ Signed in as: Backup Developer (#$curDevSlot)"
-                }
-                textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399"))
-                setPadding(0, dp(8), 0, dp(4))
-            })
-
-            // Multi-Developer Backup Management (Primary Dev #1 can configure Backup Dev #2 and #3)
-            if (curDevSlot == 1) {
-                devCard.addView(TextView(this).apply {
-                    text = if (store.isArabic) "👥 إدارة المطورين الاحتياطيين (حتى 3 مطورين: أنت + مطورَين):" else "👥 Manage Backup Developers (Up to 3 total):"
-                    textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
-                    setPadding(0, dp(8), 0, dp(6))
-                })
-
-                fun openBackupDevEditor(slotNum: Int) {
-                    val existing = store.getDevAccount(slotNum)
-                    val ar = store.isArabic
-                    val form = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(18), dp(14), dp(18), dp(8))
-                    }
-                    val arNameIn = EditText(this@MainActivity).apply {
-                        hint = Strings.tr(store.appLanguage, "الاسم بالعربية (مثال: أحمد علي)", "Arabic Name")
-                        setText(existing.nameAr)
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
-                    }
-                    val enNameIn = EditText(this@MainActivity).apply {
-                        hint = Strings.tr(store.appLanguage, "الاسم بالإنجليزية (مثال: Ahmed Ali)", "English Name")
-                        setText(existing.nameEn)
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
-                    }
-                    val passIn = EditText(this@MainActivity).apply {
-                        hint = if (existing.enabled) {
-                            Strings.tr(store.appLanguage, "كلمة مرور جديدة (اتركها فارغة للإبقاء على الحالية)", "New password (leave blank to keep current)")
-                        } else {
-                            Strings.tr(store.appLanguage, "كلمة المرور (4 أحرف على الأقل)", "Password (min 4 chars)")
-                        }
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                    }
-                    form.addView(TextView(this@MainActivity).apply { text = Strings.tr(store.appLanguage, "الاسم بالعربية:", "Arabic Name:"); textSize = 12f; setTypeface(null, Typeface.BOLD) })
-                    form.addView(arNameIn)
-                    form.addView(TextView(this@MainActivity).apply { text = Strings.tr(store.appLanguage, "الاسم بالإنجليزية:", "English Name:"); textSize = 12f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, 0) })
-                    form.addView(enNameIn)
-                    form.addView(TextView(this@MainActivity).apply { text = Strings.tr(store.appLanguage, "كلمة المرور الخاصة به:", "Developer Password:"); textSize = 12f; setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, 0) })
-                    form.addView(passIn)
-
-                    val b = AlertDialog.Builder(this@MainActivity)
-                        .setTitle(Strings.tr(store.appLanguage, "👤 إعداد المطور رقم $slotNum", "👤 Configure Developer #$slotNum"))
-                        .setView(form)
-                        .setPositiveButton(Strings.tr(store.appLanguage, "💾 حفظ", "💾 Save")) { _, _ ->
-                            val nAr = arNameIn.text.toString().trim()
-                            val nEn = enNameIn.text.toString().trim()
-                            val rawP = passIn.text.toString().trim()
-                            if (nAr.isBlank() && nEn.isBlank()) {
-                                Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "⚠️ أدخل الاسم بالعربية أو الإنجليزية", "⚠️ Enter a name"), Toast.LENGTH_SHORT).show()
-                                return@setPositiveButton
-                            }
-                            val finalHash = when {
-                                rawP.isNotEmpty() && rawP.length < 4 -> {
-                                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "⚠️ كلمة المرور 4 أحرف على الأقل", "⚠️ Password min 4 chars"), Toast.LENGTH_SHORT).show()
-                                    return@setPositiveButton
-                                }
-                                rawP.isNotEmpty() -> store.sha256DevPass(rawP)
-                                existing.enabled && existing.passHash.isNotBlank() -> existing.passHash
-                                else -> {
-                                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "⚠️ أدخل كلمة مرور للمطور الجديد", "⚠️ Enter password"), Toast.LENGTH_SHORT).show()
-                                    return@setPositiveButton
-                                }
-                            }
-                            store.saveBackupDevAccount(slotNum, nAr, nEn, finalHash, true)
-                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "✅ تم حفظ بيانات المطور رقم $slotNum بنجاح!", "✅ Developer #$slotNum saved!"), Toast.LENGTH_LONG).show()
-                            renderTab(currentTab)
-                            openDeveloperModePage()
-                        }
-                        .setNegativeButton(s("cancel"), null)
-                    if (existing.enabled) {
-                        b.setNeutralButton(Strings.tr(store.appLanguage, "🗑️ حذف المطور", "🗑️ Remove")) { _, _ ->
-                            store.clearBackupDevAccount(slotNum)
-                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🗑️ تم حذف المطور رقم $slotNum", "🗑️ Developer #$slotNum removed"), Toast.LENGTH_SHORT).show()
-                            renderTab(currentTab)
-                            openDeveloperModePage()
-                        }
-                    }
-                    b.show()
-                }
-
-                for (slotNum in listOf(2, 3)) {
-                    val acc = store.getDevAccount(slotNum)
-                    val lbl = if (acc.enabled) {
-                        val disp = listOf(acc.nameAr, acc.nameEn).filter { it.isNotBlank() }.joinToString(" / ")
-                        if (store.isArabic) "✏️ المطور رقم $slotNum: $disp (اضغط للتعديل/الحذف)" else "✏️ Dev #$slotNum: $disp (Edit/Remove)"
-                    } else {
-                        if (store.isArabic) "➕ إضافة المطور الاحتياطي رقم $slotNum" else "➕ Add Backup Developer #$slotNum"
-                    }
-                    devCard.addView(makeBtn(lbl, if (acc.enabled) "#0284C7" else "#475569", if (acc.enabled) "#0EA5E9" else "#334155") {
-                        openBackupDevEditor(slotNum)
-                    })
-                }
-            }
-
-            devCard.addView(TextView(this).apply {
-                text = if (store.isArabic) "🔐 تغيير كلمة مرور حسابك (المطور رقم $curDevSlot):" else "🔐 Change Your Dev Password (Slot #$curDevSlot):"
-                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, dp(10), 0, dp(4))
-            })
-            val newDevPassIn = EditText(this).apply {
-                hint = if (store.isArabic) "أدخل كلمة المرور الجديدة (4 أحرف على الأقل)" else "New developer password (min 4 chars)"
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                setTextColor(textPrimary()); setHintTextColor(textMuted())
-                background = solidBg(if (store.isDarkMode) "#1E293B" else "#E2E8F0", 12, "#F59E0B")
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
-            }
-            devCard.addView(newDevPassIn)
-            devCard.addView(makeBtn(if (store.isArabic) "💾 حفظ كلمة المرور الجديدة" else "💾 Save New Dev Password", "#D97706", "#F59E0B") {
-                val np = newDevPassIn.text.toString().trim()
-                if (np.length < 4) {
-                    Toast.makeText(this, if (store.isArabic) "كلمة المرور يجب أن تكون 4 أحرف على الأقل" else "Min 4 characters", Toast.LENGTH_SHORT).show()
-                } else {
-                    val h = store.sha256DevPass(np)
-                    if (curDevSlot == 1) {
-                        store.devPassHash = h
-                    } else {
-                        val a = store.getDevAccount(curDevSlot)
-                        store.saveBackupDevAccount(curDevSlot, a.nameAr, a.nameEn, h, true)
-                    }
-                    newDevPassIn.text.clear()
-                    Toast.makeText(this, if (store.isArabic) "✅ تم تغيير كلمة مرور المطور رقم $curDevSlot بنجاح!" else "✅ Developer #$curDevSlot password updated!", Toast.LENGTH_LONG).show()
-                }
-            })
             val exVis = store.examFeatureEnabled
             devCard.addView(makeBtn(
                 if (exVis) "📚 إظهار وضع الامتحان للمستخدمين: ظاهر ✅ (اضغط لإخفائه عن الكل)" else "📚 إظهار وضع الامتحان للمستخدمين: مخفي 🔒 (اضغط لإظهاره للكل)",
