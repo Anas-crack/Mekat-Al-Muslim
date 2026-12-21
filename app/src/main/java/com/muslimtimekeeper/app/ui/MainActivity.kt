@@ -6687,7 +6687,7 @@ class MainActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(8) }
             }
-            val isDoubledNow = store.smartStudyExamBoost || store.isExamModeActiveNow() || store.examModeActive
+            val isDoubledNow = store.smartStudyExamBoost || store.isExamModeCurrentlyActive() || store.examModeActive
             modeRow.addView(Button(this).apply {
                 text = if (ar) "📘 أيام عادية (1×)" else "📘 Normal (1×)"
                 isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD)

@@ -167,7 +167,7 @@ object SmartStudyScheduler {
         val lessonMinutesTotal = lessonIntervals.sumOf { (it.second - it.first).coerceAtLeast(0) }
         val allBusy = prayerIntervals + lessonIntervals
 
-        val isExamDoubled = store.smartStudyExamBoost || store.isExamModeActiveNow() || store.examModeActive
+        val isExamDoubled = store.smartStudyExamBoost || store.isExamModeCurrentlyActive() || store.examModeActive
 
         // Primary study window: Night after Isha (ishaEnd + 5m .. 23:30)
         // Secondary/overflow window (especially for Exam 2x or heavy days): Afternoon/Evening (16:00 .. ishaEnd)
