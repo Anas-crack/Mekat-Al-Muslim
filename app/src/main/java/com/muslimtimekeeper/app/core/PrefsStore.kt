@@ -967,6 +967,20 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("exam_grade", "") ?: ""
         set(v) = prefs.edit().putString("exam_grade", v.trim()).apply()
 
+    // Education Track in Exam Mode: "GENERAL" (التعليم العام) vs "AZHAR" (التعليم الأزهري)
+    var examEducationTrack: String
+        get() = prefs.getString("exam_education_track", "GENERAL") ?: "GENERAL"
+        set(v) = prefs.edit().putString("exam_education_track", if (v.uppercase(Locale.US) == "AZHAR") "AZHAR" else "GENERAL").apply()
+
+    // Smart Auto-Study Schedule settings
+    var smartStudyAutoEnabled: Boolean
+        get() = prefs.getBoolean("smart_study_auto_enabled", true)
+        set(v) = prefs.edit().putBoolean("smart_study_auto_enabled", v).apply()
+
+    var smartStudyExamBoost: Boolean
+        get() = prefs.getBoolean("smart_study_exam_boost", false)
+        set(v) = prefs.edit().putBoolean("smart_study_exam_boost", v).apply()
+
     var examStartMs: Long
         get() = prefs.getLong("exam_start_ms", 0L)
         set(v) = prefs.edit().putLong("exam_start_ms", v).apply()

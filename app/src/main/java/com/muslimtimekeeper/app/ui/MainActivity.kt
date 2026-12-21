@@ -6528,6 +6528,16 @@ class MainActivity : AppCompatActivity() {
                 if (idx >= 0) items[idx] = existing.copy(title = t, hour = startH, minute = startM, days = orderedDays, endHour = endH, endMinute = endM)
             }
             store.saveScheduleItems(items)
+            if (store.smartStudyAutoEnabled && (existing == null || !com.muslimtimekeeper.app.core.SmartStudyScheduler.isSmartStudyItem(existing))) {
+                val created = com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, store.isArabic)
+                if (created > 0) {
+                    Toast.makeText(
+                        this,
+                        if (store.isArabic) "🧠 تم تحديث جدول المذاكرة الليلي لمواد الغد تلقائياً ($created حصة)!" else "🧠 Auto-updated night study plan ($created sessions)!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
             dlg.dismiss()
             renderTab(3)
         }
@@ -6594,6 +6604,172 @@ class MainActivity : AppCompatActivity() {
             "#059669", "#10B981"
         ) { openScheduleTaskDialog(null) })
         col.addView(hdrCard)
+
+        // 1.0 Smart Auto-Study Planner Card (جدول المذاكرة الذكي التلقائي لمواد الغد مع مراعاة الصلاة والامتحانات)
+        run {
+            val allSched = store.getScheduleItems()
+            val manualOnly = allSched.filterNot { com.muslimtimekeeper.app.core.SmartStudyScheduler.isSmartStudyItem(it) }
+            val smartCountAll = allSched.count { com.muslimtimekeeper.app.core.SmartStudyScheduler.isSmartStudyItem(it) }
+            val (daySummary, _) = com.muslimtimekeeper.app.core.SmartStudyScheduler.planDay(store, selectedScheduleDay, manualOnly, ar)
+            val nextDayName = if (ar) com.muslimtimekeeper.app.core.SmartStudyScheduler.arabicDayName(daySummary.nextDayDow)
+                else com.muslimtimekeeper.app.core.SmartStudyScheduler.englishDayName(daySummary.nextDayDow)
+
+            fun fmtMin(m: Int): String {
+                val h = m / 60; val rm = m % 60
+                return if (ar) {
+                    when {
+                        h > 0 && rm > 0 -> "$h س $rm د"
+                        h > 0 -> "$h س"
+                        else -> "$rm د"
+                    }
+                } else {
+                    when {
+                        h > 0 && rm > 0 -> "${h}h ${rm}m"
+                        h > 0 -> "${h}h"
+                        else -> "${rm}m"
+                    }
+                }
+            }
+
+            val smartCard = makeCard(
+                if (ar) "🧠 المخطط الذكي التلقائي للمذاكرة (مواد الغد ليلاً)"
+                else "🧠 Smart Auto-Study Planner (Night-Before)",
+                "#D4AF37"
+            )
+
+            // Live daily time analysis banner (Lessons + Prayers + Free Evening)
+            val statsLine = if (ar) {
+                "📚 دروس اليوم: ${fmtMin(daySummary.lessonMinutesToday)}   •   🕌 الصلاة: ${fmtMin(daySummary.prayerMinutesToday)}\n" +
+                "🌙 الفراغ المسائي المتاح: ${fmtMin(daySummary.eveningFreeMinutes)}"
+            } else {
+                "📚 Lessons Today: ${fmtMin(daySummary.lessonMinutesToday)}   •   🕌 Prayers: ${fmtMin(daySummary.prayerMinutesToday)}\n" +
+                "🌙 Available Evening Free Time: ${fmtMin(daySummary.eveningFreeMinutes)}"
+            }
+            smartCard.addView(TextView(this).apply {
+                text = statsLine
+                textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+                setPadding(0, 0, 0, dp(6))
+            })
+
+            val tomorrowInfo = if (daySummary.tomorrowSubjects.isEmpty()) {
+                if (ar) "📌 لا توجد دروس مسجلة لغدٍ ($nextDayName) بعد — أضف دروسك في أيامها وسيقوم الجدول بتجهيز مذاكرة كل مادة في الليلة التي تسبقها بعد العشاء تلقائياً."
+                else "📌 No lessons scheduled for tomorrow ($nextDayName) yet — add your lessons and night-before study blocks will be created automatically."
+            } else {
+                val modeTag = if (daySummary.isExamDoubled) {
+                    if (ar) "🔥 وضع الامتحانات والمراجعة (ضعف الوقت 2×)" else "🔥 Exam Revision Mode (2× Time)"
+                } else {
+                    if (ar) "📘 وضع الأيام العادية (1×)" else "📘 Normal Days Mode (1×)"
+                }
+                if (ar) {
+                    "📌 مواد غدٍ ($nextDayName — ${daySummary.tomorrowSubjects.size} مواد): ${daySummary.tomorrowSubjects.joinToString("، ")}\n" +
+                    "⏱️ المذاكرة المخصصة الليلة (بعد العشاء دون تعارض مع الصلاة): ${fmtMin(daySummary.plannedStudyMinutes)}  •  $modeTag"
+                } else {
+                    "📌 Tomorrow ($nextDayName — ${daySummary.tomorrowSubjects.size} subjects): ${daySummary.tomorrowSubjects.joinToString(", ")}\n" +
+                    "⏱️ Planned Tonight (after Isha, prayer-safe): ${fmtMin(daySummary.plannedStudyMinutes)}  •  $modeTag"
+                }
+            }
+            smartCard.addView(TextView(this).apply {
+                text = tomorrowInfo
+                textSize = 12f; setTextColor(textPrimary())
+                background = solidBg(if (store.isDarkMode) "#0E2A22" else "#F7F3EB", 12, "#D4AF37")
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            })
+
+            // Intensity Toggle: Normal Days (1x) vs Exam Days (2x Double Study)
+            val modeRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            val isDoubledNow = store.smartStudyExamBoost || store.isExamModeActiveNow() || store.examModeActive
+            modeRow.addView(Button(this).apply {
+                text = if (ar) "📘 أيام عادية (1×)" else "📘 Normal (1×)"
+                isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD)
+                background = if (!isDoubledNow) gradientBg("#06382B", "#0C5944", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (!isDoubledNow) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) }
+                setOnClickListener {
+                    store.smartStudyExamBoost = false
+                    if (store.smartStudyAutoEnabled) {
+                        com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, ar)
+                    }
+                    renderTab(3)
+                }
+            })
+            modeRow.addView(Button(this).apply {
+                text = if (ar) "🔥 أيام الامتحانات (ضعف 2×)" else "🔥 Exam Mode (2×)"
+                isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD)
+                background = if (isDoubledNow) gradientBg("#B45309", "#D4AF37", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (isDoubledNow) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) }
+                setOnClickListener {
+                    store.smartStudyExamBoost = true
+                    if (store.smartStudyAutoEnabled) {
+                        com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, ar)
+                    }
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (ar) "🔥 تم مضاعفة وقت المذاكرة الليلي (2×) لفترة المراجعات والامتحانات!" else "🔥 Doubled study time (2×) for exam revision!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    renderTab(3)
+                }
+            })
+            smartCard.addView(modeRow)
+
+            // Auto-sync toggle switch
+            val swAutoSmart = Switch(this).apply {
+                text = if (ar) "⚡ تحديث المذاكرة تلقائياً فور إضافة أي درس جديد" else "⚡ Auto-update study tasks when adding lessons"
+                isChecked = store.smartStudyAutoEnabled
+                setTextColor(textPrimary()); textSize = 12f
+                setOnCheckedChangeListener { _, checked ->
+                    store.smartStudyAutoEnabled = checked
+                    if (checked) {
+                        com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, ar)
+                        renderTab(3)
+                    }
+                }
+            }
+            smartCard.addView(swAutoSmart)
+
+            smartCard.addView(makeBtn(
+                if (ar) "✨ توليد / تحديث جدول المذاكرة الذكي للأسبوع كله" else "✨ Generate / Refresh Weekly Smart Study Plan",
+                "#06382B", "#0C5944"
+            ) {
+                val count = com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, ar)
+                Toast.makeText(
+                    this,
+                    if (count > 0) {
+                        if (ar) "✅ تم تنظيم $count حصة مذاكرة ليلية ذكية للأسبوع كله دون تعارض مع الصلاة أو الدروس!"
+                        else "✅ Scheduled $count smart night-before study sessions!"
+                    } else {
+                        if (ar) "⚠️ أضف دروسك في الجدول أولاً ليتم توليد مواعيد المذاكرة لها"
+                        else "⚠️ Add your lessons first to generate study sessions"
+                    },
+                    Toast.LENGTH_LONG
+                ).show()
+                renderTab(3)
+            })
+
+            if (smartCountAll > 0) {
+                smartCard.addView(makeBtn(
+                    if (ar) "🗑️ مسح مهام المذاكرة التلقائية فقط ($smartCountAll)" else "🗑️ Clear Auto Study Tasks ($smartCountAll)",
+                    "#7F1D1D", "#B91C1C"
+                ) {
+                    com.muslimtimekeeper.app.core.SmartStudyScheduler.clearSmartStudyTasks(store)
+                    Toast.makeText(this, if (ar) "✅ تم مسح مهام المذاكرة التلقائية مع إبقاء دروسك كما هي" else "✅ Cleared auto study tasks", Toast.LENGTH_SHORT).show()
+                    renderTab(3)
+                })
+            }
+
+            col.addView(smartCard)
+        }
 
         // 1A. Live Task Progress Bar (0%..100%) + 7-Day Completion Vertical Column Chart!
         val dayItemsForPct = store.getScheduleItems().filter { it.days.isEmpty() || selectedScheduleDay in it.days }
