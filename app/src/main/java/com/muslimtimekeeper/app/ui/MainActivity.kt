@@ -262,7 +262,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (!parentUnlocked) {
-            requireParentPin { openParentRemoteDashboard() }
+            requireParentPin(forcePin = true) { openParentRemoteDashboard() }
             return
         }
         ParentCommandCenterDialog.show(this, store, onRelockVault = {
@@ -1730,11 +1730,15 @@ class MainActivity : AppCompatActivity() {
     ).apply { cornerRadius = dp(radius).toFloat() }
 
     private fun requireParentPin(onSuccess: () -> Unit) {
-        requireParentPinWithCancel(onCancel = null, onSuccess = onSuccess)
+        requireParentPinWithCancel(onCancel = null, forcePin = false, onSuccess = onSuccess)
     }
 
-    private fun requireParentPinWithCancel(onCancel: (() -> Unit)?, onSuccess: () -> Unit) {
-        if (parentUnlocked) { onSuccess(); return }
+    private fun requireParentPin(forcePin: Boolean, onSuccess: () -> Unit) {
+        requireParentPinWithCancel(onCancel = null, forcePin = forcePin, onSuccess = onSuccess)
+    }
+
+    private fun requireParentPinWithCancel(onCancel: (() -> Unit)?, forcePin: Boolean = false, onSuccess: () -> Unit) {
+        if (parentUnlocked || (!forcePin && store.isParentRole)) { onSuccess(); return }
         ParentVaultDialog.show(
             context = this,
             store = store,
@@ -1751,15 +1755,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindProtectedSwitch(sw: Switch, getVal: () -> Boolean, applyVal: (Boolean) -> Unit) {
+        var ignoreChange = false
         sw.isChecked = getVal()
-        sw.setOnClickListener {
-            val want = sw.isChecked
-            sw.isChecked = getVal()
+        sw.setOnCheckedChangeListener { _, want ->
+            if (ignoreChange) return@setOnCheckedChangeListener
+            val current = getVal()
+            if (want == current) return@setOnCheckedChangeListener
+            if (parentUnlocked || store.isParentRole) {
+                applyVal(want)
+                val saved = getVal()
+                if (sw.isChecked != saved) {
+                    ignoreChange = true
+                    sw.isChecked = saved
+                    ignoreChange = false
+                }
+                return@setOnCheckedChangeListener
+            }
+            ignoreChange = true
+            sw.isChecked = current
+            ignoreChange = false
             requireParentPinWithCancel(
-                onCancel = { sw.isChecked = getVal() },
+                onCancel = {
+                    ignoreChange = true
+                    sw.isChecked = getVal()
+                    ignoreChange = false
+                },
                 onSuccess = {
                     applyVal(want)
+                    ignoreChange = true
                     sw.isChecked = getVal()
+                    ignoreChange = false
                 }
             )
         }
@@ -2464,7 +2489,7 @@ class MainActivity : AppCompatActivity() {
 
         lockStatusChip = TextView(this).apply {
             textSize = 11.5f; setTypeface(null, Typeface.BOLD); setPadding(dp(10), dp(6), dp(10), dp(6))
-            setOnClickListener { if (parentUnlocked) { parentUnlocked = false; updateLockChip() } else requireParentPin { } }
+            setOnClickListener { if (parentUnlocked) { parentUnlocked = false; updateLockChip() } else requireParentPin(forcePin = true) { } }
         }
         updateLockChip()
         topBar.addView(logo); topBar.addView(titleBox); topBar.addView(themeBtn); topBar.addView(langBtn); topBar.addView(lockStatusChip)
@@ -4119,30 +4144,40 @@ class MainActivity : AppCompatActivity() {
         col.addView(stripCard)
 
         val ctrlCard = makeCard(s("prayer_title"), "#10B981")
+        var ignorePrayerLockSwitch = false
         val swLock = Switch(this).apply {
             text = s("prayer_lock_sw")
             isChecked = store.prayerLockEnabled
             setTextColor(textPrimary())
-            setOnClickListener {
-                val wantOn = isChecked
+            setOnCheckedChangeListener { _, wantOn ->
+                if (ignorePrayerLockSwitch) return@setOnCheckedChangeListener
+                if (wantOn == store.prayerLockEnabled) return@setOnCheckedChangeListener
                 if (wantOn) {
+                    ignorePrayerLockSwitch = true
                     isChecked = false
+                    ignorePrayerLockSwitch = false
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle(if (store.isArabic) "⚠️ تنبيه مهم قبل تفعيل قفل الصلاة" else "⚠️ Important Warning Before Enabling")
                         .setMessage(if (store.isArabic) "عند تفعيل هذا الخيار، سيتم قفل الهاتف وقت الصلاة ولن تستطيع فتح الموبايل إلا برمز الوالدين (أو بعد انتهاء مدة الصلاة). المكالمات الطارئة فقط ستبقى متاحة.\n\nيرجى التأكد من قرارك قبل التفعيل." else "When enabled, your phone will lock automatically at prayer time and can only be unlocked with the Parent PIN (or when the prayer break ends). Emergency calls remain available.\n\nPlease confirm your decision.")
                         .setPositiveButton(if (store.isArabic) "تأكيد التفعيل" else "Confirm & Enable") { _, _ ->
                             requireParentPin {
                                 store.prayerLockEnabled = true
+                                ignorePrayerLockSwitch = true
                                 isChecked = true
+                                ignorePrayerLockSwitch = false
                             }
                         }
                         .setNegativeButton(s("cancel"), null)
                         .show()
                 } else {
+                    ignorePrayerLockSwitch = true
                     isChecked = true
+                    ignorePrayerLockSwitch = false
                     requireParentPin {
                         store.prayerLockEnabled = false
+                        ignorePrayerLockSwitch = true
                         isChecked = false
+                        ignorePrayerLockSwitch = false
                     }
                 }
             }
@@ -6526,22 +6561,46 @@ class MainActivity : AppCompatActivity() {
             }
             val orderedDays = allDays.filter { it in selectedDays }
             val items = store.getScheduleItems()
+            val wasSmartItem = existing != null && com.muslimtimekeeper.app.core.SmartStudyScheduler.isSmartStudyItem(existing)
             if (existing == null) {
-                items.add(ScheduleItem(System.currentTimeMillis().toString(), t, startH, startM, true, "", orderedDays, endH, endM, "", ""))
+                items.add(ScheduleItem("manual_${System.currentTimeMillis()}", t, startH, startM, true, "", orderedDays, endH, endM, "", ""))
             } else {
+                val editedId = if (wasSmartItem) {
+                    "manual_${System.currentTimeMillis()}"
+                } else {
+                    existing.id.ifBlank { "manual_${System.currentTimeMillis()}" }
+                }
+                val updatedItem = existing.copy(id = editedId, title = t, hour = startH, minute = startM, days = orderedDays, endHour = endH, endMinute = endM)
                 val idx = items.indexOfFirst { it.id == existing.id }
-                if (idx >= 0) items[idx] = existing.copy(title = t, hour = startH, minute = startM, days = orderedDays, endHour = endH, endMinute = endM)
+                if (idx >= 0) {
+                    items[idx] = updatedItem
+                } else {
+                    val fallbackIdx = items.indexOfFirst { it.title == existing.title && it.hour == existing.hour && it.minute == existing.minute }
+                    if (fallbackIdx >= 0) items[fallbackIdx] = updatedItem else items.add(updatedItem)
+                }
             }
             store.saveScheduleItems(items)
-            if (store.smartStudyAutoEnabled && (existing == null || !com.muslimtimekeeper.app.core.SmartStudyScheduler.isSmartStudyItem(existing))) {
+            if (store.smartStudyAutoEnabled && (existing == null || !wasSmartItem)) {
                 val created = com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, store.isArabic)
                 if (created > 0) {
                     Toast.makeText(
                         this,
-                        if (store.isArabic) "🧠 تم تحديث جدول المذاكرة الليلي لمواد الغد تلقائياً ($created حصة)!" else "🧠 Auto-updated night study plan ($created sessions)!",
+                        if (store.isArabic) "✅ تم الحفظ وتحديث جدول المذاكرة ($created حصة)!" else "✅ Saved & updated study plan ($created sessions)!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        this,
+                        if (store.isArabic) (if (existing == null) "✅ تم إضافة المهمة بنجاح" else "✅ تم حفظ تعديل المهمة") else "✅ Saved!",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
+            } else {
+                Toast.makeText(
+                    this,
+                    if (store.isArabic) (if (existing == null) "✅ تم إضافة المهمة بنجاح" else "✅ تم حفظ تعديل المهمة") else "✅ Saved!",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
             dlg.dismiss()
             renderTab(3)
@@ -6610,10 +6669,7 @@ class MainActivity : AppCompatActivity() {
         ) { openScheduleTaskDialog(null) })
         col.addView(hdrCard)
 
-        // Auto-sync smart study schedule strictly from real user lessons before rendering
-        if (store.smartStudyAutoEnabled) {
-            com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, ar)
-        }
+        // Note: Do NOT auto-rebuild smart study tasks during renderTab(); rebuild only on explicit user actions so edits & deletions persist.
 
         // 1.0 Smart Auto-Study Planner Card (جدول المذاكرة الذكي التلقائي — يقرأ دروسك الفعلية بدقة)
         run {
@@ -6785,6 +6841,7 @@ class MainActivity : AppCompatActivity() {
                     if (ar) "🗑️ مسح مهام المذاكرة التلقائية فقط ($smartCountAll)" else "🗑️ Clear Auto Study Tasks ($smartCountAll)",
                     "#7F1D1D", "#B91C1C"
                 ) {
+                    store.smartStudyAutoEnabled = false
                     com.muslimtimekeeper.app.core.SmartStudyScheduler.clearSmartStudyTasks(store)
                     Toast.makeText(this, if (ar) "✅ تم مسح مهام المذاكرة التلقائية مع إبقاء دروسك كما هي" else "✅ Cleared auto study tasks", Toast.LENGTH_SHORT).show()
                     renderTab(3)
@@ -7313,11 +7370,22 @@ class MainActivity : AppCompatActivity() {
                     background = gradientBg("#DC2626", "#EF4444", 10); setTextColor(Color.WHITE)
                     layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
                     setOnClickListener {
-                        val updated = store.getScheduleItems().filter { it.id != item.id }
-                        store.saveScheduleItems(updated)
+                        val currentList = store.getScheduleItems()
+                        var removed = false
+                        val updated = currentList.filter { cur ->
+                            if (!removed && cur.id == item.id) {
+                                removed = true
+                                false
+                            } else true
+                        }
+                        val finalUpdated = if (removed) updated else currentList.filterNot {
+                            it.title == item.title && it.hour == item.hour && it.minute == item.minute
+                        }
+                        store.saveScheduleItems(finalUpdated)
                         if (store.smartStudyAutoEnabled && !com.muslimtimekeeper.app.core.SmartStudyScheduler.isSmartStudyItem(item)) {
                             com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, store.isArabic)
                         }
+                        Toast.makeText(this@MainActivity, if (store.isArabic) "🗑️ تم حذف المهمة" else "🗑️ Task deleted", Toast.LENGTH_SHORT).show()
                         renderTab(3)
                     }
                 })
@@ -8035,10 +8103,10 @@ class MainActivity : AppCompatActivity() {
         val newPinIn = EditText(this).apply { hint = s("new_pin_hint"); setTextColor(textPrimary()); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         pinCard.addView(newPinIn)
         pinCard.addView(makeBtn(s("update_pin"), "#D97706", "#F59E0B") {
-            requireParentPin { val np = newPinIn.text.toString().trim(); if (np.length >= 4) { store.updatePin(np); newPinIn.text.clear(); Toast.makeText(this, "OK!", Toast.LENGTH_SHORT).show() } }
+            requireParentPin(forcePin = true) { val np = newPinIn.text.toString().trim(); if (np.length >= 4) { store.updatePin(np); newPinIn.text.clear(); Toast.makeText(this, "OK!", Toast.LENGTH_SHORT).show() } }
         })
         pinCard.addView(makeBtn(s("allow_uninstall"), "#DC2626", "#EF4444") {
-            requireParentPin {
+            requireParentPin(forcePin = true) {
                 val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
                 val comp = ComponentName(this, DeviceAdminProtectionReceiver::class.java)
                 if (dpm.isAdminActive(comp)) dpm.removeActiveAdmin(comp)

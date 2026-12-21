@@ -371,7 +371,7 @@ class PrefsStore(context: Context) {
                 put("sstate", it.statusState)
             })
         }
-        prefs.edit().putString("daily_schedule_json", arr.toString()).apply()
+        prefs.edit().putString("daily_schedule_json", arr.toString()).commit()
     }
 
     var bedtimeStartHour: Int
