@@ -981,6 +981,11 @@ class PrefsStore(context: Context) {
         get() = prefs.getBoolean("smart_study_exam_boost", false)
         set(v) = prefs.edit().putBoolean("smart_study_exam_boost", v).apply()
 
+    // "NIGHT_BEFORE" (مذاكرة مواد الغد ليلاً) or "SAME_DAY" (مراجعة دروس اليوم ليلاً)
+    var smartStudyTimingMode: String
+        get() = prefs.getString("smart_study_timing_mode", "NIGHT_BEFORE") ?: "NIGHT_BEFORE"
+        set(v) = prefs.edit().putString("smart_study_timing_mode", if (v == "SAME_DAY") "SAME_DAY" else "NIGHT_BEFORE").apply()
+
     var examStartMs: Long
         get() = prefs.getLong("exam_start_ms", 0L)
         set(v) = prefs.edit().putLong("exam_start_ms", v).apply()

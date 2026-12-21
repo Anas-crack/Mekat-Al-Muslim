@@ -4,13 +4,15 @@ import java.util.Calendar
 
 data class SmartDayPlanSummary(
     val dayDow: Int,
-    val nextDayDow: Int,
+    val targetDayDow: Int,
     val lessonMinutesToday: Int,
     val prayerMinutesToday: Int,
     val eveningFreeMinutes: Int,
-    val tomorrowSubjects: List<String>,
+    val todayLessons: List<String>,
+    val targetStudySubjects: List<String>,
     val plannedStudyMinutes: Int,
     val isExamDoubled: Boolean,
+    val isSameDayMode: Boolean,
     val generatedCount: Int
 )
 
@@ -26,6 +28,12 @@ object SmartStudyScheduler {
         Calendar.WEDNESDAY,
         Calendar.THURSDAY,
         Calendar.FRIDAY
+    )
+
+    private val NON_STUDY_KEYWORDS = listOf(
+        "نوم", "استيقاظ", "فطار", "غداء", "عشاء", "أكل", "طعام",
+        "ركوب", "مواصلات", "ذهاب", "رجوع", "جيم", "نادي", "لعب", "راحة", "استراحة",
+        "sleep", "wake", "breakfast", "lunch", "dinner", "gym", "rest", "break"
     )
 
     fun nextDayOfWeek(dow: Int): Int {
@@ -57,6 +65,12 @@ object SmartStudyScheduler {
     }
 
     fun isSmartStudyItem(item: ScheduleItem): Boolean = item.id.startsWith(SMART_PREFIX)
+
+    private fun isLikelyNonStudyRoutine(title: String): Boolean {
+        val low = title.trim().lowercase()
+        if (low.isBlank()) return true
+        return NON_STUDY_KEYWORDS.any { kw -> low == kw || low.startsWith("$kw ") }
+    }
 
     private fun extractCleanSubjectName(rawTitle: String): String {
         var s = rawTitle.trim()
@@ -90,7 +104,7 @@ object SmartStudyScheduler {
         val prayers = PrayerCalculator.calculateToday(store.latitude, store.longitude, store.timezoneOffset)
         val pDur = store.prayerDurationMinutes.coerceIn(15, 45)
         val intervals = mutableListOf<Pair<Int, Int>>()
-        var ishaEndMin = 20 * 60 + 15 // safe fallback 8:15 PM
+        var ishaEndMin = 20 * 60 + 15
         for ((key, cal) in prayers) {
             val sMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
             val eMin = (sMin + pDur).coerceAtMost(23 * 60 + 55)
@@ -138,8 +152,8 @@ object SmartStudyScheduler {
     }
 
     /**
-     * Analyzes a single day's lessons, prayers, free evening time, and tomorrow's subjects,
-     * returning both the summary and the smartly-scheduled evening study items.
+     * Strictly reads ONLY the user's actual saved lessons in `manualItems` for the exact day.
+     * Never injects hardcoded subjects and never leaks empty-day items into other days.
      */
     fun planDay(
         store: PrefsStore,
@@ -147,11 +161,22 @@ object SmartStudyScheduler {
         manualItems: List<ScheduleItem>,
         isAr: Boolean
     ): Pair<SmartDayPlanSummary, List<ScheduleItem>> {
-        val nextDow = nextDayOfWeek(dayDow)
-        val todayManual = manualItems.filter { it.enabled && (it.days.isEmpty() || dayDow in it.days) }
-        val tomorrowManual = manualItems.filter { it.enabled && (it.days.isEmpty() || nextDow in it.days) }
+        val isSameDayMode = (store.smartStudyTimingMode == "SAME_DAY")
+        val targetDow = if (isSameDayMode) dayDow else nextDayOfWeek(dayDow)
 
-        val tomorrowSubjects = tomorrowManual
+        // Strictly match items explicitly assigned to dayDow / targetDow
+        val todayManual = manualItems.filter { it.enabled && it.days.isNotEmpty() && dayDow in it.days }
+        val targetManual = manualItems.filter {
+            it.enabled && it.days.isNotEmpty() && targetDow in it.days && !isLikelyNonStudyRoutine(it.title)
+        }
+
+        val todayLessonNames = todayManual
+            .filter { !isLikelyNonStudyRoutine(it.title) }
+            .map { extractCleanSubjectName(it.title) }
+            .filter { it.isNotBlank() }
+            .distinct()
+
+        val targetSubjects = targetManual
             .map { extractCleanSubjectName(it.title) }
             .filter { it.isNotBlank() }
             .distinct()
@@ -169,8 +194,6 @@ object SmartStudyScheduler {
 
         val isExamDoubled = store.smartStudyExamBoost || store.isExamModeCurrentlyActive() || store.examModeActive
 
-        // Primary study window: Night after Isha (ishaEnd + 5m .. 23:30)
-        // Secondary/overflow window (especially for Exam 2x or heavy days): Afternoon/Evening (16:00 .. ishaEnd)
         val nightStart = (ishaEndMin + 5).coerceAtMost(22 * 60)
         val nightEnd = 23 * 60 + 30
         val nightGaps = computeFreeGaps(nightStart, nightEnd, allBusy)
@@ -179,31 +202,28 @@ object SmartStudyScheduler {
         val eveningFreeTotal = nightGaps.sumOf { it.second - it.first } +
             eveningGaps.sumOf { it.second - it.first }
 
-        if (tomorrowSubjects.isEmpty()) {
+        if (targetSubjects.isEmpty()) {
             return Pair(
                 SmartDayPlanSummary(
                     dayDow = dayDow,
-                    nextDayDow = nextDow,
+                    targetDayDow = targetDow,
                     lessonMinutesToday = lessonMinutesTotal,
                     prayerMinutesToday = prayerMinutesTotal,
                     eveningFreeMinutes = eveningFreeTotal,
-                    tomorrowSubjects = emptyList(),
+                    todayLessons = todayLessonNames,
+                    targetStudySubjects = emptyList(),
                     plannedStudyMinutes = 0,
                     isExamDoubled = isExamDoubled,
+                    isSameDayMode = isSameDayMode,
                     generatedCount = 0
                 ),
                 emptyList()
             )
         }
 
-        // Target study duration per subject:
-        // Normal day: 45 min/subject (scales to 30-45 min if many subjects)
-        // Exam/Revision day: DOUBLE (2x) -> 90 min/subject (scales cleanly to fit available free gaps)
         val basePerSubject = if (isExamDoubled) 85 else 45
         val breakMin = 10
 
-        // Order gaps: in Normal mode prioritize after-Isha night gaps first, then pre-Isha evening gaps;
-        // in Exam 2x mode use pre-Isha evening gaps + after-Isha night gaps chronologically so all double revision fits!
         val candidateGaps = if (isExamDoubled) {
             (eveningGaps + nightGaps).filter { (it.second - it.first) >= 25 }.toMutableList()
         } else {
@@ -211,16 +231,16 @@ object SmartStudyScheduler {
         }
 
         val totalAvailableMin = candidateGaps.sumOf { it.second - it.first }
-        val usableBudget = (totalAvailableMin - (tomorrowSubjects.size * breakMin)).coerceAtLeast(tomorrowSubjects.size * 20)
-        val perSubjectMin = minOf(basePerSubject, usableBudget / tomorrowSubjects.size).coerceIn(20, if (isExamDoubled) 95 else 50)
+        val usableBudget = (totalAvailableMin - (targetSubjects.size * breakMin)).coerceAtLeast(targetSubjects.size * 20)
+        val perSubjectMin = minOf(basePerSubject, usableBudget / targetSubjects.size).coerceIn(20, if (isExamDoubled) 95 else 50)
 
         val generated = mutableListOf<ScheduleItem>()
-        val nextDayLbl = if (isAr) arabicDayName(nextDow) else englishDayName(nextDow)
+        val targetDayLbl = if (isAr) arabicDayName(targetDow) else englishDayName(targetDow)
 
         var gapIdx = 0
         var gapCursor = if (candidateGaps.isNotEmpty()) candidateGaps[0].first else nightStart
 
-        for ((subIdx, subject) in tomorrowSubjects.withIndex()) {
+        for ((subIdx, subject) in targetSubjects.withIndex()) {
             var placedStart = -1
             var placedEnd = -1
 
@@ -241,17 +261,26 @@ object SmartStudyScheduler {
             }
 
             if (placedStart < 0) {
-                // Fallback slot after Isha if day was 100% packed
                 placedStart = (nightStart + subIdx * 35).coerceAtMost(23 * 60)
                 placedEnd = (placedStart + 30).coerceAtMost(23 * 60 + 45)
             }
 
             val title = if (isAr) {
-                if (isExamDoubled) "🔥 مراجعة مضاعفة (2×): $subject (لغدٍ $nextDayLbl)"
-                else "🧠 مذاكرة: $subject (استعداداً ليوم $nextDayLbl)"
+                if (isSameDayMode) {
+                    if (isExamDoubled) "🔥 مراجعة مضاعفة (2×): $subject (دروس اليوم $targetDayLbl)"
+                    else "🧠 مذاكرة: $subject (مراجعة دروس اليوم)"
+                } else {
+                    if (isExamDoubled) "🔥 مراجعة مضاعفة (2×): $subject (استعداداً لغدٍ $targetDayLbl)"
+                    else "🧠 مذاكرة: $subject (استعداداً ليوم $targetDayLbl)"
+                }
             } else {
-                if (isExamDoubled) "🔥 Intensive Study (2×): $subject (for $nextDayLbl)"
-                else "🧠 Study: $subject (for $nextDayLbl)"
+                if (isSameDayMode) {
+                    if (isExamDoubled) "🔥 Intensive Review (2×): $subject (Today)"
+                    else "🧠 Review: $subject (Today's lesson)"
+                } else {
+                    if (isExamDoubled) "🔥 Intensive Study (2×): $subject (for $targetDayLbl)"
+                    else "🧠 Study: $subject (for $targetDayLbl)"
+                }
             }
 
             generated.add(
@@ -272,13 +301,15 @@ object SmartStudyScheduler {
         return Pair(
             SmartDayPlanSummary(
                 dayDow = dayDow,
-                nextDayDow = nextDow,
+                targetDayDow = targetDow,
                 lessonMinutesToday = lessonMinutesTotal,
                 prayerMinutesToday = prayerMinutesTotal,
                 eveningFreeMinutes = eveningFreeTotal,
-                tomorrowSubjects = tomorrowSubjects,
+                todayLessons = todayLessonNames,
+                targetStudySubjects = targetSubjects,
                 plannedStudyMinutes = totalPlanned,
                 isExamDoubled = isExamDoubled,
+                isSameDayMode = isSameDayMode,
                 generatedCount = generated.size
             ),
             generated
@@ -286,8 +317,7 @@ object SmartStudyScheduler {
     }
 
     /**
-     * Rebuilds all auto-generated night-before study tasks across all 7 days of the week,
-     * preserving 100% of the user's manual lessons and preserving today's done/missed status where titles match.
+     * Rebuilds all auto-generated study tasks across all 7 days strictly from the user's real manual lessons.
      */
     fun rebuildSmartStudySchedule(store: PrefsStore, isAr: Boolean): Int {
         val existingAll = store.getScheduleItems()

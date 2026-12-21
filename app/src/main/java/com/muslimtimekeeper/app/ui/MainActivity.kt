@@ -6605,14 +6605,16 @@ class MainActivity : AppCompatActivity() {
         ) { openScheduleTaskDialog(null) })
         col.addView(hdrCard)
 
-        // 1.0 Smart Auto-Study Planner Card (جدول المذاكرة الذكي التلقائي لمواد الغد مع مراعاة الصلاة والامتحانات)
+        // 1.0 Smart Auto-Study Planner Card (جدول المذاكرة الذكي التلقائي — يقرأ دروسك الفعلية بدقة)
         run {
             val allSched = store.getScheduleItems()
             val manualOnly = allSched.filterNot { com.muslimtimekeeper.app.core.SmartStudyScheduler.isSmartStudyItem(it) }
             val smartCountAll = allSched.count { com.muslimtimekeeper.app.core.SmartStudyScheduler.isSmartStudyItem(it) }
             val (daySummary, _) = com.muslimtimekeeper.app.core.SmartStudyScheduler.planDay(store, selectedScheduleDay, manualOnly, ar)
-            val nextDayName = if (ar) com.muslimtimekeeper.app.core.SmartStudyScheduler.arabicDayName(daySummary.nextDayDow)
-                else com.muslimtimekeeper.app.core.SmartStudyScheduler.englishDayName(daySummary.nextDayDow)
+            val targetDayName = if (ar) com.muslimtimekeeper.app.core.SmartStudyScheduler.arabicDayName(daySummary.targetDayDow)
+                else com.muslimtimekeeper.app.core.SmartStudyScheduler.englishDayName(daySummary.targetDayDow)
+            val curDayName = if (ar) com.muslimtimekeeper.app.core.SmartStudyScheduler.arabicDayName(selectedScheduleDay)
+                else com.muslimtimekeeper.app.core.SmartStudyScheduler.englishDayName(selectedScheduleDay)
 
             fun fmtMin(m: Int): String {
                 val h = m / 60; val rm = m % 60
@@ -6632,18 +6634,57 @@ class MainActivity : AppCompatActivity() {
             }
 
             val smartCard = makeCard(
-                if (ar) "🧠 المخطط الذكي التلقائي للمذاكرة (مواد الغد ليلاً)"
-                else "🧠 Smart Auto-Study Planner (Night-Before)",
+                if (ar) "🧠 المخطط الذكي التلقائي للمذاكرة"
+                else "🧠 Smart Auto-Study Planner",
                 "#D4AF37"
             )
 
-            // Live daily time analysis banner (Lessons + Prayers + Free Evening)
+            // Timing mode toggle: Night-Before (Tomorrow's lessons) vs Same-Day (Today's lessons)
+            val timingRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            val isSameDay = (store.smartStudyTimingMode == "SAME_DAY")
+            timingRow.addView(Button(this).apply {
+                text = if (ar) "🌙 مذاكرة مواد الغد ليلاً" else "🌙 Study Tomorrow's"
+                isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+                background = if (!isSameDay) gradientBg("#06382B", "#0C5944", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (!isSameDay) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) }
+                setOnClickListener {
+                    store.smartStudyTimingMode = "NIGHT_BEFORE"
+                    com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, ar)
+                    renderTab(3)
+                }
+            })
+            timingRow.addView(Button(this).apply {
+                text = if (ar) "📘 مذاكرة دروس اليوم ليلاً" else "📘 Review Today's"
+                isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+                background = if (isSameDay) gradientBg("#06382B", "#0C5944", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (isSameDay) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) }
+                setOnClickListener {
+                    store.smartStudyTimingMode = "SAME_DAY"
+                    com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, ar)
+                    renderTab(3)
+                }
+            })
+            smartCard.addView(timingRow)
+
+            // Live daily time analysis banner (reads ONLY actual user schedule)
+            val todayLessonsStr = if (daySummary.todayLessons.isEmpty()) {
+                if (ar) "لا توجد دروس مسجلة" else "No lessons"
+            } else daySummary.todayLessons.joinToString("، ")
+
             val statsLine = if (ar) {
-                "📚 دروس اليوم: ${fmtMin(daySummary.lessonMinutesToday)}   •   🕌 الصلاة: ${fmtMin(daySummary.prayerMinutesToday)}\n" +
-                "🌙 الفراغ المسائي المتاح: ${fmtMin(daySummary.eveningFreeMinutes)}"
+                "📚 دروس يوم $curDayName الفعلية: $todayLessonsStr (${fmtMin(daySummary.lessonMinutesToday)})\n" +
+                "🕌 وقت الصلاة: ${fmtMin(daySummary.prayerMinutesToday)}   •   🌙 الفراغ المسائي: ${fmtMin(daySummary.eveningFreeMinutes)}"
             } else {
-                "📚 Lessons Today: ${fmtMin(daySummary.lessonMinutesToday)}   •   🕌 Prayers: ${fmtMin(daySummary.prayerMinutesToday)}\n" +
-                "🌙 Available Evening Free Time: ${fmtMin(daySummary.eveningFreeMinutes)}"
+                "📚 Actual $curDayName Lessons: $todayLessonsStr (${fmtMin(daySummary.lessonMinutesToday)})\n" +
+                "🕌 Prayers: ${fmtMin(daySummary.prayerMinutesToday)}   •   🌙 Free Evening: ${fmtMin(daySummary.eveningFreeMinutes)}"
             }
             smartCard.addView(TextView(this).apply {
                 text = statsLine
@@ -6651,25 +6692,32 @@ class MainActivity : AppCompatActivity() {
                 setPadding(0, 0, 0, dp(6))
             })
 
-            val tomorrowInfo = if (daySummary.tomorrowSubjects.isEmpty()) {
-                if (ar) "📌 لا توجد دروس مسجلة لغدٍ ($nextDayName) بعد — أضف دروسك في أيامها وسيقوم الجدول بتجهيز مذاكرة كل مادة في الليلة التي تسبقها بعد العشاء تلقائياً."
-                else "📌 No lessons scheduled for tomorrow ($nextDayName) yet — add your lessons and night-before study blocks will be created automatically."
+            val targetInfo = if (daySummary.targetStudySubjects.isEmpty()) {
+                if (ar) "📌 لا توجد دروس مسجلة ليوم $targetDayName في جدولك بعد — أضف دروسك من الزر أعلاه وسيتم توليد مذاكرتها تلقائياً من بيانات جدولك فقط."
+                else "📌 No lessons scheduled for $targetDayName yet — add your lessons above to auto-schedule study sessions."
             } else {
                 val modeTag = if (daySummary.isExamDoubled) {
-                    if (ar) "🔥 وضع الامتحانات والمراجعة (ضعف الوقت 2×)" else "🔥 Exam Revision Mode (2× Time)"
+                    if (ar) "🔥 وضع الامتحانات (ضعف الوقت 2×)" else "🔥 Exam Mode (2×)"
                 } else {
-                    if (ar) "📘 وضع الأيام العادية (1×)" else "📘 Normal Days Mode (1×)"
+                    if (ar) "📘 أيام عادية (1×)" else "📘 Normal (1×)"
+                }
+                val targetHeader = if (isSameDay) {
+                    if (ar) "📌 مواد مذاكرة الليلة (من دروس يوم $curDayName — ${daySummary.targetStudySubjects.size} مواد):"
+                    else "📌 Tonight's Review (from $curDayName — ${daySummary.targetStudySubjects.size}):"
+                } else {
+                    if (ar) "📌 مواد مذاكرة الليلة (استعداداً لدروس غدٍ $targetDayName — ${daySummary.targetStudySubjects.size} مواد):"
+                    else "📌 Tonight's Study (for tomorrow $targetDayName — ${daySummary.targetStudySubjects.size}):"
                 }
                 if (ar) {
-                    "📌 مواد غدٍ ($nextDayName — ${daySummary.tomorrowSubjects.size} مواد): ${daySummary.tomorrowSubjects.joinToString("، ")}\n" +
-                    "⏱️ المذاكرة المخصصة الليلة (بعد العشاء دون تعارض مع الصلاة): ${fmtMin(daySummary.plannedStudyMinutes)}  •  $modeTag"
+                    "$targetHeader ${daySummary.targetStudySubjects.joinToString("، ")}\n" +
+                    "⏱️ وقت المذاكرة المخصص الليلة (بعد العشاء دون تعارض مع الصلاة): ${fmtMin(daySummary.plannedStudyMinutes)}  •  $modeTag"
                 } else {
-                    "📌 Tomorrow ($nextDayName — ${daySummary.tomorrowSubjects.size} subjects): ${daySummary.tomorrowSubjects.joinToString(", ")}\n" +
-                    "⏱️ Planned Tonight (after Isha, prayer-safe): ${fmtMin(daySummary.plannedStudyMinutes)}  •  $modeTag"
+                    "$targetHeader ${daySummary.targetStudySubjects.joinToString(", ")}\n" +
+                    "⏱️ Planned Tonight (prayer-safe): ${fmtMin(daySummary.plannedStudyMinutes)}  •  $modeTag"
                 }
             }
             smartCard.addView(TextView(this).apply {
-                text = tomorrowInfo
+                text = targetInfo
                 textSize = 12f; setTextColor(textPrimary())
                 background = solidBg(if (store.isDarkMode) "#0E2A22" else "#F7F3EB", 12, "#D4AF37")
                 setPadding(dp(10), dp(8), dp(10), dp(8))
@@ -6725,7 +6773,7 @@ class MainActivity : AppCompatActivity() {
 
             // Auto-sync toggle switch
             val swAutoSmart = Switch(this).apply {
-                text = if (ar) "⚡ تحديث المذاكرة تلقائياً فور إضافة أي درس جديد" else "⚡ Auto-update study tasks when adding lessons"
+                text = if (ar) "⚡ تحديث المذاكرة تلقائياً فور إضافة أو حذف أي درس" else "⚡ Auto-update study tasks when adding/deleting lessons"
                 isChecked = store.smartStudyAutoEnabled
                 setTextColor(textPrimary()); textSize = 12f
                 setOnCheckedChangeListener { _, checked ->
@@ -6739,15 +6787,15 @@ class MainActivity : AppCompatActivity() {
             smartCard.addView(swAutoSmart)
 
             smartCard.addView(makeBtn(
-                if (ar) "✨ توليد / تحديث جدول المذاكرة الذكي للأسبوع كله" else "✨ Generate / Refresh Weekly Smart Study Plan",
+                if (ar) "✨ قراءة دروس الجدول وتحديث المذاكرة الآن" else "✨ Sync Study Plan From My Lessons",
                 "#06382B", "#0C5944"
             ) {
                 val count = com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, ar)
                 Toast.makeText(
                     this,
                     if (count > 0) {
-                        if (ar) "✅ تم تنظيم $count حصة مذاكرة ليلية ذكية للأسبوع كله دون تعارض مع الصلاة أو الدروس!"
-                        else "✅ Scheduled $count smart night-before study sessions!"
+                        if (ar) "✅ تم قراءة دروسك وتنظيم $count حصة مذاكرة ليلية دون تعارض مع الصلاة!"
+                        else "✅ Scheduled $count smart study sessions from your lessons!"
                     } else {
                         if (ar) "⚠️ أضف دروسك في الجدول أولاً ليتم توليد مواعيد المذاكرة لها"
                         else "⚠️ Add your lessons first to generate study sessions"
@@ -7291,7 +7339,11 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
                     setOnClickListener {
                         val updated = store.getScheduleItems().filter { it.id != item.id }
-                        store.saveScheduleItems(updated); renderTab(3)
+                        store.saveScheduleItems(updated)
+                        if (store.smartStudyAutoEnabled && !com.muslimtimekeeper.app.core.SmartStudyScheduler.isSmartStudyItem(item)) {
+                            com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, store.isArabic)
+                        }
+                        renderTab(3)
                     }
                 })
                 itemCard.addView(rowBtns)
