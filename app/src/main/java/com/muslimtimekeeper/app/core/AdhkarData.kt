@@ -265,4 +265,185 @@ object AdhkarData {
             100
         )
     )
+
+    // Organized Chapters of Hisn Al-Muslim (أقسام حصن المسلم المنظمة)
+    data class HisnChapterDef(
+        val id: Int,
+        val emoji: String,
+        val titleAr: String,
+        val titleEn: String,
+        val subtitleAr: String,
+        val subtitleEn: String,
+        val items: List<TasbeehItem>
+    )
+
+    val hisnChapters: List<HisnChapterDef> = listOf(
+        HisnChapterDef(
+            id = 101,
+            emoji = "🚗",
+            titleAr = "أذكار ركوب الدابة والسفر",
+            titleEn = "Riding & Travel",
+            subtitleAr = "دعاء ركوب السيارة والدابة ودعاء السفر والرجوع",
+            subtitleEn = "Mounting a vehicle & traveling",
+            items = listOf(
+                hisnSimpleAdhkar[8], // ركوب السيارة أو السفر
+                TasbeehItem(
+                    "دعاء السفر الكامل",
+                    "Complete Travel Dua",
+                    "اللَّهُ أَكْبَرُ، اللَّهُ أَكْبَرُ، اللَّهُ أَكْبَرُ، سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ، اللَّهُمَّ إِنَّا نَسْأَلُكَ فِي سَفَرِنَا هَذَا الْبِرَّ وَالتَّقْوَى، وَمِنَ الْعَمَلِ مَا تَرْضَى، اللَّهُمَّ هَوِّنْ عَلَيْنَا سَفَرَنَا هَذَا وَاطْوِ عَنَّا بُعْدَهُ",
+                    "Allah is the Greatest (3x)... O Allah, we ask You for righteousness and piety in this journey.",
+                    "الدليل: عن عبد الله بن عمر رضي الله عنهما أن رسول الله ﷺ كان يقوله إذا استوى على بعيره خارجاً إلى سفر (رواه مسلم).",
+                    "Narrated by Ibn Umar (RA) (Sahih Muslim).",
+                    1
+                ),
+                TasbeehItem(
+                    "دعاء الرجوع من السفر",
+                    "Returning from Travel",
+                    "آيِبُونَ تَائِبُونَ عَابِدُونَ لِرَبِّنَا حَامِدُونَ",
+                    "Returning, repenting, worshipping, and praising our Lord.",
+                    "الدليل: عن ابن عمر رضي الله عنهما أن النبي ﷺ كان إذا قفل من غزو أو حج أو عمرة قال: «آيبون تائبون عابدون لربنا حامدون» (متفق عليه: البخاري ومسلم).",
+                    "Narrated by Ibn Umar (RA) (Sahih al-Bukhari & Muslim).",
+                    1
+                )
+            )
+        ),
+        HisnChapterDef(
+            id = 102,
+            emoji = "🌧️",
+            titleAr = "أذكار المطر والرياح والرعد",
+            titleEn = "Rain, Wind & Thunder",
+            subtitleAr = "دعاء نزول المطر وبعده وهبوب الريح وسماع الرعد",
+            subtitleEn = "Duas for rain, wind, and thunder",
+            items = listOf(
+                hisnSimpleAdhkar[10], // عند نزول المطر
+                TasbeehItem(
+                    "الذكر بعد نزول المطر",
+                    "After Rain",
+                    "مُطِرْنَا بِفَضْلِ اللَّهِ وَرَحْمَتِهِ",
+                    "We have been given rain by the grace and mercy of Allah.",
+                    "الدليل: عن زيد بن خالد الجهني رضي الله عنه قال النبي ﷺ: «فأما من قال: مطرنا بفضل الله ورحمته فذلك مؤمن بي كافر بالكوكب» (متفق عليه: البخاري ومسلم).",
+                    "Narrated by Zayd ibn Khalid (RA) (Bukhari & Muslim).",
+                    1
+                ),
+                TasbeehItem(
+                    "دعاء هبوب الريح",
+                    "When Wind Blows",
+                    "اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَهَا، وَخَيْرَ مَا فِيهَا، وَخَيْرَ مَا أُرْسِلَتْ بِهِ، وَأَعُوذُ بِكَ مِنْ شَرِّهَا، وَشَرِّ مَا فِيهَا، وَشَرِّ مَا أُرْسِلَتْ بِهِ",
+                    "O Allah, I ask You for its good and seek refuge in You from its evil.",
+                    "الدليل: عن عائشة رضي الله عنها قالت: كان النبي ﷺ إذا عصفت الريح قال هذا الدعاء (رواه مسلم).",
+                    "Narrated by Aisha (RA) (Sahih Muslim).",
+                    1
+                ),
+                TasbeehItem(
+                    "دعاء سماع الرعد",
+                    "When Hearing Thunder",
+                    "سُبْحَانَ الَّذِي يُسَبِّحُ الرَّعْدُ بِحَمْدِهِ وَالْمَلَائِكَةُ مِنْ خِيفَتِهِ",
+                    "Glory be to Him Whom the thunder glorifies with His praise.",
+                    "الدليل: عن عبد الله بن الزبير رضي الله عنهما أنه كان إذا سمع الرعد ترك الحديث وقالها (رواه مالك في الموطأ وصححه الألباني).",
+                    "Narrated by Abdullah ibn al-Zubayr (RA) (Muwatta Malik).",
+                    1
+                )
+            )
+        ),
+        HisnChapterDef(
+            id = 103,
+            emoji = "🕌",
+            titleAr = "أذكار المسجد والأذان والوضوء",
+            titleEn = "Mosque, Adhan & Wudu",
+            subtitleAr = "دخول وخروج المسجد، بعد الأذان، والذكر بعد الوضوء",
+            subtitleEn = "Entering/leaving mosque, Adhan & Wudu",
+            items = listOf(
+                hisnSimpleAdhkar[6],  // دخول المسجد
+                hisnSimpleAdhkar[7],  // الخروج من المسجد
+                hisnSimpleAdhkar[14], // بعد سماع الأذان
+                TasbeehItem(
+                    "الذكر بعد الفراغ من الوضوء",
+                    "After Completing Wudu",
+                    "أَشْهَدُ أَنْ لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ، اللَّهُمَّ اجْعَلْنِي مِنَ التَّوَّابِينَ وَاجْعَلْنِي مِنَ الْمُتَطَهِّرِينَ",
+                    "I bear witness there is no deity worthy of worship except Allah... O Allah make me among the repentant and purified.",
+                    "الدليل: عن عمر بن الخطاب رضي الله عنه قال النبي ﷺ: «ما منكم من أحد يتوضأ فيسبغ الوضوء ثم يقول: أشهد أن لا إله إلا الله... إلا فُتحت له أبواب الجنة الثمانية يدخل من أيها شاء» (رواه مسلم والترمذي).",
+                    "Narrated by Umar ibn al-Khattab (RA) (Sahih Muslim & Tirmidhi).",
+                    1
+                )
+            )
+        ),
+        HisnChapterDef(
+            id = 104,
+            emoji = "🍽️",
+            titleAr = "أذكار الطعام واللباس والمنزل",
+            titleEn = "Food, Clothes & Home",
+            subtitleAr = "قبل وبعد الطعام، دخول وخروج المنزل، ولبس الثوب",
+            subtitleEn = "Eating, dressing, and entering/leaving home",
+            items = listOf(
+                hisnSimpleAdhkar[0],  // قبل الطعام
+                hisnSimpleAdhkar[1],  // بعد الطعام
+                hisnSimpleAdhkar[4],  // دخول المنزل
+                hisnSimpleAdhkar[5],  // الخروج من المنزل
+                hisnSimpleAdhkar[13]  // عند لبس الثوب
+            )
+        ),
+        HisnChapterDef(
+            id = 105,
+            emoji = "🚪",
+            titleAr = "أذكار دخول الخلاء والخروج منه",
+            titleEn = "Entering & Leaving Restroom",
+            subtitleAr = "التحصّن قبل الدخول والاستغفار عند الخروج",
+            subtitleEn = "Duas before entering and after leaving",
+            items = listOf(
+                hisnSimpleAdhkar[2], // دخول الخلاء
+                hisnSimpleAdhkar[3]  // الخروج من الخلاء
+            )
+        ),
+        HisnChapterDef(
+            id = 106,
+            emoji = "🤲",
+            titleAr = "أدعية الهم والكرب والغضب والصعاب",
+            titleEn = "Distress, Anger & Difficulty",
+            subtitleAr = "تسهيل الصعب والمذاكرة، تفريج الكرب، وعند الغضب",
+            subtitleEn = "Ease in difficulty, relief from distress & anger",
+            items = listOf(
+                hisnSimpleAdhkar[12], // تسهيل المذاكرة والصعب
+                hisnSimpleAdhkar[11], // عند الغضب
+                TasbeehItem(
+                    "دعاء تفريج الكرب",
+                    "Dua for Relief from Distress",
+                    "لَا إِلَهَ إِلَّا اللَّهُ الْعَظِيمُ الْحَلِيمُ، لَا إِلَهَ إِلَّا اللَّهُ رَبُّ الْعَرْشِ الْعَظِيمِ، لَا إِلَهَ إِلَّا اللَّهُ رَبُّ السَّمَاوَاتِ وَرَبُّ الْأَرْضِ وَرَبُّ الْعَرْشِ الْكَرِيمِ",
+                    "None has the right to be worshipped but Allah the Incomparably Great, the Most Forbearing.",
+                    "الدليل: عن ابن عباس رضي الله عنهما أن رسول الله ﷺ كان يقول عند الكرب هذا الدعاء (متفق عليه: البخاري ومسلم).",
+                    "Narrated by Ibn Abbas (RA) (Sahih al-Bukhari & Muslim).",
+                    1
+                ),
+                TasbeehItem(
+                    "دعاء يونس عليه السلام للهم والغم",
+                    "Dua of Prophet Yunus (AS)",
+                    "لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ",
+                    "There is no deity except You; exalted are You. Indeed, I have been of the wrongdoers.",
+                    "الدليل: عن سعد بن أبي وقاص رضي الله عنه قال النبي ﷺ: «دعوة ذي النون إذ دعا وهو في بطن الحوت: لا إله إلا أنت سبحانك إني كنت من الظالمين، فإنه لم يدعُ بها رجل مسلم في شيء قط إلا استجاب الله له» (رواه الترمذي وصححه الألباني).",
+                    "Narrated by Sa'd ibn Abi Waqqas (RA) (Tirmidhi).",
+                    1
+                )
+            )
+        ),
+        HisnChapterDef(
+            id = 107,
+            emoji = "🤍",
+            titleAr = "أذكار العطاس والوالدين وعيادة المريض",
+            titleEn = "Sneezing, Parents & Visiting the Sick",
+            subtitleAr = "تشميت العاطس، الدعاء للوالدين، والدعاء للمريض",
+            subtitleEn = "Sneezing etiquette, parents & healing dua",
+            items = listOf(
+                hisnSimpleAdhkar[9],  // عند العطاس
+                hisnSimpleAdhkar[15], // دعاء الوالدين
+                TasbeehItem(
+                    "الدعاء للمريض عند عيادته",
+                    "Visiting the Sick",
+                    "لَا بَأْسَ طَهُورٌ إِنْ شَاءَ اللَّهُ",
+                    "No harm, it is a purification (from sins), if Allah wills.",
+                    "الدليل: عن ابن عباس رضي الله عنهما أن النبي ﷺ دخل على أعرابي يعوده فقال: «لا بأس طهور إن شاء الله» (رواه البخاري).",
+                    "Narrated by Ibn Abbas (RA) (Sahih al-Bukhari).",
+                    1
+                )
+            )
+        )
+    )
 }

@@ -2446,6 +2446,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 val switchingToLight = store.isDarkMode
                 ParticleThemeShowcaseDialog.playTransition(this@MainActivity, switchingToLight) {
+                    com.muslimtimekeeper.app.ui.compose.screens.AdhkarLiveSessionCache.preserveOnNextCompose = true
                     store.isDarkMode = !switchingToLight
                     buildShell()
                     renderTab(currentTab)
@@ -2970,6 +2971,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        // Auto-exit any open Adhkar section when leaving/closing the app so next launch starts fresh
+        com.muslimtimekeeper.app.ui.compose.screens.AdhkarLiveSessionCache.clearAllOnAppExit()
+        store.activeAdhkarSectionId = -2
+        adhkarMenuOpen = true
         if (store.isDeveloperMode) {
             store.isDeveloperMode = false
             devPreviewLevel = 0
@@ -6605,6 +6610,11 @@ class MainActivity : AppCompatActivity() {
         ) { openScheduleTaskDialog(null) })
         col.addView(hdrCard)
 
+        // Auto-sync smart study schedule strictly from real user lessons before rendering
+        if (store.smartStudyAutoEnabled) {
+            com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, ar)
+        }
+
         // 1.0 Smart Auto-Study Planner Card (جدول المذاكرة الذكي التلقائي — يقرأ دروسك الفعلية بدقة)
         run {
             val allSched = store.getScheduleItems()
@@ -6690,41 +6700,6 @@ class MainActivity : AppCompatActivity() {
                 text = statsLine
                 textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
                 setPadding(0, 0, 0, dp(6))
-            })
-
-            val targetInfo = if (daySummary.targetStudySubjects.isEmpty()) {
-                if (ar) "📌 لا توجد دروس مسجلة ليوم $targetDayName في جدولك بعد — أضف دروسك من الزر أعلاه وسيتم توليد مذاكرتها تلقائياً من بيانات جدولك فقط."
-                else "📌 No lessons scheduled for $targetDayName yet — add your lessons above to auto-schedule study sessions."
-            } else {
-                val modeTag = if (daySummary.isExamDoubled) {
-                    if (ar) "🔥 وضع الامتحانات (ضعف الوقت 2×)" else "🔥 Exam Mode (2×)"
-                } else {
-                    if (ar) "📘 أيام عادية (1×)" else "📘 Normal (1×)"
-                }
-                val targetHeader = if (isSameDay) {
-                    if (ar) "📌 مواد مذاكرة الليلة (من دروس يوم $curDayName — ${daySummary.targetStudySubjects.size} مواد):"
-                    else "📌 Tonight's Review (from $curDayName — ${daySummary.targetStudySubjects.size}):"
-                } else {
-                    if (ar) "📌 مواد مذاكرة الليلة (استعداداً لدروس غدٍ $targetDayName — ${daySummary.targetStudySubjects.size} مواد):"
-                    else "📌 Tonight's Study (for tomorrow $targetDayName — ${daySummary.targetStudySubjects.size}):"
-                }
-                if (ar) {
-                    "$targetHeader ${daySummary.targetStudySubjects.joinToString("، ")}\n" +
-                    "⏱️ وقت المذاكرة المخصص الليلة (بعد العشاء دون تعارض مع الصلاة): ${fmtMin(daySummary.plannedStudyMinutes)}  •  $modeTag"
-                } else {
-                    "$targetHeader ${daySummary.targetStudySubjects.joinToString(", ")}\n" +
-                    "⏱️ Planned Tonight (prayer-safe): ${fmtMin(daySummary.plannedStudyMinutes)}  •  $modeTag"
-                }
-            }
-            smartCard.addView(TextView(this).apply {
-                text = targetInfo
-                textSize = 12f; setTextColor(textPrimary())
-                background = solidBg(if (store.isDarkMode) "#0E2A22" else "#F7F3EB", 12, "#D4AF37")
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(8) }
             })
 
             // Intensity Toggle: Normal Days (1x) vs Exam Days (2x Double Study)

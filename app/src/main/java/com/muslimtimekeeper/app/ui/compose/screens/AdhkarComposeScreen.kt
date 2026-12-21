@@ -51,6 +51,33 @@ import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+
+/**
+ * In-memory session cache used ONLY to preserve the current Adhkar position across a live
+ * Dark <-> Light theme toggle. Cleared automatically on app exit (onStop) and fresh launch,
+ * and reset fresh every time repeatable Adhkar (Post-Prayer, Salawat, Hisn chapters) are entered.
+ */
+object AdhkarLiveSessionCache {
+    var activeSectionId: Int? = null
+    var activeHisnChapterId: Int? = null
+    var preserveOnNextCompose: Boolean = false
+    val sessionIndex = mutableMapOf<Int, Int>()
+    val sessionCounts = mutableMapOf<Int, MutableList<Int>>()
+
+    fun clearSection(sectionId: Int) {
+        sessionIndex.remove(sectionId)
+        sessionCounts.remove(sectionId)
+    }
+
+    fun clearAllOnAppExit() {
+        activeSectionId = null
+        activeHisnChapterId = null
+        preserveOnNextCompose = false
+        sessionIndex.clear()
+        sessionCounts.clear()
+    }
+}
+
 data class AdhkarSectionDef(
     val id: Int,
     val emoji: String,
@@ -88,14 +115,29 @@ fun AdhkarComposeScreen(
         )
     }
 
-    val restoredSection: Int? = initialSectionId ?: when (val saved = store.activeAdhkarSectionId) {
-        -2 -> null
-        else -> saved
+    val isRestoringTheme = remember { AdhkarLiveSessionCache.preserveOnNextCompose }
+    val restoredSection: Int? = when {
+        isRestoringTheme -> AdhkarLiveSessionCache.activeSectionId
+        initialSectionId != null -> initialSectionId
+        else -> null
     }
+    val restoredHisnChapter: Int? = if (isRestoringTheme) AdhkarLiveSessionCache.activeHisnChapterId else null
+    LaunchedEffect(Unit) {
+        AdhkarLiveSessionCache.preserveOnNextCompose = false
+    }
+
     var activeSectionId by remember(initialSectionId) { mutableStateOf(restoredSection) }
+    var activeHisnChapterId by remember(initialSectionId) { mutableStateOf(restoredHisnChapter) }
 
     fun updateActiveSection(sec: Int?) {
+        // Repeatable sections (Post-Prayer=2, Waking=4, Hisn=5, Salawat=6) ALWAYS start fresh from 0 when opened from Hub
+        if (sec != null && sec in listOf(2, 4, 5, 6)) {
+            AdhkarLiveSessionCache.clearSection(sec)
+        }
         activeSectionId = sec
+        activeHisnChapterId = null
+        AdhkarLiveSessionCache.activeSectionId = sec
+        AdhkarLiveSessionCache.activeHisnChapterId = null
         store.activeAdhkarSectionId = sec ?: -2
     }
 
@@ -115,6 +157,43 @@ fun AdhkarComposeScreen(
                 isAr = isAr,
                 onBack = { updateActiveSection(null) }
             )
+        }
+        5 -> {
+            // Organized Hisn Al-Muslim Chapters (حصن المسلم مقسّم لأقسام واضحة)
+            val chosenCh = AdhkarData.hisnChapters.firstOrNull { it.id == activeHisnChapterId }
+            if (chosenCh == null) {
+                HisnAlMuslimChaptersView(
+                    isAr = isAr,
+                    chapters = AdhkarData.hisnChapters,
+                    onBack = { updateActiveSection(null) },
+                    onSelectChapter = { chId ->
+                        AdhkarLiveSessionCache.clearSection(chId)
+                        activeHisnChapterId = chId
+                        AdhkarLiveSessionCache.activeHisnChapterId = chId
+                    }
+                )
+            } else {
+                val chapterSection = AdhkarSectionDef(
+                    id = chosenCh.id,
+                    emoji = chosenCh.emoji,
+                    titleAr = chosenCh.titleAr,
+                    titleEn = chosenCh.titleEn,
+                    subtitleAr = chosenCh.subtitleAr,
+                    subtitleEn = chosenCh.subtitleEn,
+                    items = chosenCh.items
+                )
+                FocusedDhikrReaderView(
+                    store = store,
+                    isAr = isAr,
+                    section = chapterSection,
+                    backLabelAr = "أقسام الحصن",
+                    backLabelEn = "Chapters",
+                    onBack = {
+                        activeHisnChapterId = null
+                        AdhkarLiveSessionCache.activeHisnChapterId = null
+                    }
+                )
+            }
         }
         else -> {
             val section = sections.firstOrNull { it.id == secId } ?: sections.first()
@@ -380,6 +459,8 @@ private fun FocusedDhikrReaderView(
     store: PrefsStore,
     isAr: Boolean,
     section: AdhkarSectionDef,
+    backLabelAr: String = "الأذكار",
+    backLabelEn: String = "Back",
     onBack: () -> Unit
 ) {
     val extra = LocalMiqatColors.current
@@ -391,15 +472,22 @@ private fun FocusedDhikrReaderView(
         return
     }
 
-    var currentIndex by remember(section.id) {
-        mutableIntStateOf(store.getAdhkarSectionIndex(section.id).coerceIn(0, items.lastIndex))
+    val cachedCounts = AdhkarLiveSessionCache.sessionCounts[section.id]
+    val wasAlreadyCompleted = cachedCounts != null && cachedCounts.size == items.size &&
+        items.indices.all { cachedCounts[it] >= items[it].target.coerceAtLeast(1) }
+    val initCountsList = if (cachedCounts != null && cachedCounts.size == items.size && !wasAlreadyCompleted) {
+        cachedCounts.toList()
+    } else {
+        List(items.size) { 0 }
     }
+    val initIndex = if (cachedCounts != null && cachedCounts.size == items.size && !wasAlreadyCompleted) {
+        (AdhkarLiveSessionCache.sessionIndex[section.id] ?: 0).coerceIn(0, items.lastIndex)
+    } else {
+        0
+    }
+    var currentIndex by remember(section.id) { mutableIntStateOf(initIndex) }
     val counts = remember(section.id) {
-        mutableStateListOf<Int>().apply {
-            for (i in items.indices) {
-                add(store.getAdhkarItemCount(section.id, i))
-            }
-        }
+        mutableStateListOf<Int>().apply { addAll(initCountsList) }
     }
 
     val safeIndex = currentIndex.coerceIn(0, items.lastIndex)
@@ -439,7 +527,7 @@ private fun FocusedDhikrReaderView(
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = if (isAr) "الأذكار" else "Back",
+                        text = if (isAr) backLabelAr else backLabelEn,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -587,7 +675,7 @@ private fun FocusedDhikrReaderView(
                     .clickable(enabled = safeIndex > 0) {
                         if (safeIndex > 0) {
                             currentIndex = safeIndex - 1
-                            store.setAdhkarSectionIndex(section.id, currentIndex)
+                            AdhkarLiveSessionCache.sessionIndex[section.id] = currentIndex
                         }
                     }
             ) {
@@ -620,17 +708,9 @@ private fun FocusedDhikrReaderView(
                     if (curCount < target) {
                         val nextVal = curCount + 1
                         counts[safeIndex] = nextVal
-                        store.setAdhkarItemCount(section.id, safeIndex, nextVal)
+                        AdhkarLiveSessionCache.sessionCounts[section.id] = counts.toMutableList()
+                        AdhkarLiveSessionCache.sessionIndex[section.id] = safeIndex
                         store.totalTasbeehCount = store.totalTasbeehCount + 1
-                        val todayCnt = store.incrementTodayTasbeehCount()
-                        if (todayCnt >= 100 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
-                            Toast.makeText(
-                                context,
-                                if (isAr) "📿 ما شاء الله! أتممت 100 تسبيحة اليوم (+5 نقاط في طاعتك)"
-                                else "📿 100 daily tasbeehs completed! (+5 pts in Ta'atak)",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
                         if (nextVal == target) {
                             store.addObediencePoints(2)
                             val allCompletedNow = items.indices.all { idx ->
@@ -653,14 +733,14 @@ private fun FocusedDhikrReaderView(
                                     delay(360L)
                                     if (currentIndex == safeIndex) {
                                         currentIndex = safeIndex + 1
-                                        store.setAdhkarSectionIndex(section.id, currentIndex)
+                                        AdhkarLiveSessionCache.sessionIndex[section.id] = currentIndex
                                     }
                                 }
                             }
                         }
                     } else if (safeIndex < items.lastIndex) {
                         currentIndex = safeIndex + 1
-                        store.setAdhkarSectionIndex(section.id, currentIndex)
+                        AdhkarLiveSessionCache.sessionIndex[section.id] = currentIndex
                     }
                 }
             )
@@ -675,7 +755,7 @@ private fun FocusedDhikrReaderView(
                     .clickable(enabled = safeIndex < items.lastIndex) {
                         if (safeIndex < items.lastIndex) {
                             currentIndex = safeIndex + 1
-                            store.setAdhkarSectionIndex(section.id, currentIndex)
+                            AdhkarLiveSessionCache.sessionIndex[section.id] = currentIndex
                         }
                     }
             ) {
@@ -1035,5 +1115,154 @@ private fun SmoothEmeraldTasbeehCircle(
                 color = Color.White.copy(alpha = 0.80f)
             )
         }
+    }
+}
+
+
+@Composable
+private fun HisnAlMuslimChaptersView(
+    isAr: Boolean,
+    chapters: List<AdhkarData.HisnChapterDef>,
+    onBack: () -> Unit,
+    onSelectChapter: (Int) -> Unit
+) {
+    val extra = LocalMiqatColors.current
+    val scrollState = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(scrollState)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        // Top Back Bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, extra.cardBorder),
+                modifier = Modifier.clickable { onBack() }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (isAr) "الأذكار" else "Back",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            Text(
+                text = if (isAr) "🛡️ أقسام حصن المسلم" else "🛡️ Hisn Al-Muslim Chapters",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            Spacer(modifier = Modifier.width(64.dp))
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Header Banner
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.horizontalGradient(listOf(extra.headerDark, extra.headerMid)))
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Column {
+                Text(
+                    text = if (isAr) "اختر القسم المناسب من حصن المسلم" else "Select a Hisn Al-Muslim Chapter",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = if (isAr) "أذكار اليوم والليلة مقسّمة لأبواب واضحة بالأدلة الصحيحة من السنة"
+                    else "Daily Prophetic supplications organized by clear chapters with authentic Hadith proofs",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFF3E5AB)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Chapters List
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (ch in chapters) {
+                MiqatSurfaceCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    borderColor = extra.gold.copy(alpha = 0.42f),
+                    borderWidth = 1.dp,
+                    onClick = { onSelectChapter(ch.id) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = ch.emoji, fontSize = 22.sp)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isAr) ch.titleAr else ch.titleEn,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (isAr) ch.subtitleAr else ch.subtitleEn,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extra.subtleText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = extra.gold.copy(alpha = 0.16f),
+                            border = BorderStroke(0.8.dp, extra.gold.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = if (isAr) "${ch.items.size} أذكار" else "${ch.items.size}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
     }
 }

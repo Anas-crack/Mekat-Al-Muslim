@@ -64,7 +64,13 @@ object SmartStudyScheduler {
         else -> "Tomorrow"
     }
 
-    fun isSmartStudyItem(item: ScheduleItem): Boolean = item.id.startsWith(SMART_PREFIX)
+    fun isSmartStudyItem(item: ScheduleItem): Boolean =
+        item.id.startsWith(SMART_PREFIX) ||
+        item.title.startsWith("🧠 مذاكرة:") ||
+        item.title.startsWith("🔥 مراجعة مضاعفة") ||
+        item.title.startsWith("🧠 Study:") ||
+        item.title.startsWith("🧠 Review:") ||
+        item.title.startsWith("🔥 Intensive")
 
     private fun isLikelyNonStudyRoutine(title: String): Boolean {
         val low = title.trim().lowercase()
