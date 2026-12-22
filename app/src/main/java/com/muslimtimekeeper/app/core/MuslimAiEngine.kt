@@ -773,7 +773,7 @@ object MuslimAiEngine {
             .replace("&raquo;", "»")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
-            .replace(Regex("&#(\d+);")) { m ->
+            .replace(Regex("&#(\\d+);")) { m ->
                 m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: ""
             }
     }
@@ -860,7 +860,7 @@ object MuslimAiEngine {
             val enc = URLEncoder.encode(query.trim(), "UTF-8")
             val html = httpGet("https://islamqa.info/$lang/search?q=$enc", timeoutMs = 8000) ?: return null
             // Extract answer links & titles
-            val linkRegex = Regex("href=\"https?://islamqa\.info/$lang/answers/(\d+)/[^\"]*\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+            val linkRegex = Regex("href=\"https?://islamqa\\.info/$lang/answers/(\\d+)/[^\"]*\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
             val matches = linkRegex.findAll(html).mapNotNull { m ->
                 val id = m.groupValues[1]
                 val title = decodeHtmlEntities(stripHtml(m.groupValues[2])).trim()
@@ -910,7 +910,7 @@ object MuslimAiEngine {
         return try {
             val enc = URLEncoder.encode(query.trim(), "UTF-8")
             val html = httpGet("https://binbaz.org.sa/search?q=$enc", timeoutMs = 7500) ?: return null
-            val itemRegex = Regex("href=\"(https?://binbaz\.org\.sa/fatwas/\d+/[^\"]*)\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+            val itemRegex = Regex("href=\"(https?://binbaz\\.org\\.sa/fatwas/\\d+/[^\"]*)\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
             val found = itemRegex.findAll(html).mapNotNull { m ->
                 val url = m.groupValues[1]
                 val title = decodeHtmlEntities(stripHtml(m.groupValues[2])).trim()
@@ -948,7 +948,7 @@ object MuslimAiEngine {
     private fun searchDorarHadith(query: String): String? {
         return try {
             val stop = Regex("(ما حكم|هل اللعب|هل يجوز|هل حرام|ما صحة|هل صح|تحقق من|دليل|حديث|صحة حديث|في الاسلام|حرام|حلال)")
-            val cleanQ = query.replace(stop, " ").replace(Regex("\s+"), " ").trim().ifBlank { query }
+            val cleanQ = query.replace(stop, " ").replace(Regex("\\s+"), " ").trim().ifBlank { query }
             val focusedWords = extractContentKeywords(cleanQ).take(6)
             val searchKey = if (focusedWords.isNotEmpty()) focusedWords.joinToString(" ") else cleanQ
             val encoded = URLEncoder.encode(searchKey, "UTF-8")
