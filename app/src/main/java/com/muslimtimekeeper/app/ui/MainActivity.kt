@@ -181,10 +181,66 @@ class MainActivity : AppCompatActivity() {
                     store.userName = email.substringBefore("@")
                 }
                 Toast.makeText(this, if (store.isArabic) "✅ تم تسجيل الدخول بحساب جوجل: $email" else "✅ Signed in: $email", Toast.LENGTH_LONG).show()
+                fetchGoogleProfilePhotoAsync(email)
                 buildShell()
                 renderTab(currentTab)
             }
         }
+    }
+
+    private fun fetchGoogleProfilePhotoAsync(email: String) {
+        val cleanEmail = email.trim().lowercase(Locale.US)
+        if (cleanEmail.isBlank()) return
+        Thread {
+            try {
+                // Compute MD5 hash for Gravatar / Google public avatar lookup
+                val md = java.security.MessageDigest.getInstance("MD5")
+                val hash = md.digest(cleanEmail.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+                val enc = java.net.URLEncoder.encode(cleanEmail, "UTF-8")
+                val urls = listOf(
+                    "https://unavatar.io/google/$enc?fallback=false",
+                    "https://www.gravatar.com/avatar/$hash?s=256&d=404"
+                )
+                var downloadedBytes: ByteArray? = null
+                for (u in urls) {
+                    var conn: java.net.HttpURLConnection? = null
+                    try {
+                        conn = (java.net.URL(u).openConnection() as java.net.HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            instanceFollowRedirects = true
+                            connectTimeout = 7000
+                            readTimeout = 7000
+                            setRequestProperty("User-Agent", "MiqatAlMuslim/5.3")
+                        }
+                        val ct = conn.contentType.orEmpty().lowercase(Locale.US)
+                        if (conn.responseCode in 200..299 && ct.startsWith("image/")) {
+                            val bytes = conn.inputStream.readBytes()
+                            if (bytes.size >= 1500) {
+                                downloadedBytes = bytes
+                                break
+                            }
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        try { conn?.disconnect() } catch (_: Exception) { }
+                    }
+                }
+                if (downloadedBytes != null) {
+                    val bmp = android.graphics.BitmapFactory.decodeByteArray(downloadedBytes, 0, downloadedBytes.size)
+                    if (bmp != null) {
+                        val outFile = java.io.File(filesDir, "user_avatar_google.jpg")
+                        java.io.FileOutputStream(outFile).use { fos ->
+                            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, fos)
+                        }
+                        store.userAvatarPath = outFile.absolutePath
+                        uiHandler.post {
+                            buildShell()
+                            renderTab(currentTab)
+                        }
+                    }
+                }
+            } catch (_: Exception) { }
+        }.start()
     }
 
     private val qrScannerLauncher = registerForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { result ->
@@ -1975,6 +2031,125 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var autoLocationListener: android.location.LocationListener? = null
+
+    private fun resolveOfflineNearestPlace(lat: Double, lon: Double, isAr: Boolean): String {
+        val places = listOf(
+            Triple(30.5228, 31.3484, if (isAr) "منيا القمح، الشرقية" else "Minya Al-Qamh, Egypt"),
+            Triple(30.5877, 31.5020, if (isAr) "الزقازيق، الشرقية" else "Zagazig, Egypt"),
+            Triple(30.4204, 31.5622, if (isAr) "بلبيس، الشرقية" else "Bilbeis, Egypt"),
+            Triple(30.4660, 31.1848, if (isAr) "بنها، القليوبية" else "Benha, Egypt"),
+            Triple(30.0444, 31.2357, if (isAr) "القاهرة، مصر" else "Cairo, Egypt"),
+            Triple(30.0131, 31.2089, if (isAr) "الجيزة، مصر" else "Giza, Egypt"),
+            Triple(31.2001, 29.9187, if (isAr) "الإسكندرية، مصر" else "Alexandria, Egypt"),
+            Triple(31.0409, 31.3785, if (isAr) "المنصورة، الدقهلية" else "Mansoura, Egypt"),
+            Triple(30.7865, 31.0004, if (isAr) "طنطا، الغربية" else "Tanta, Egypt"),
+            Triple(30.5503, 31.0106, if (isAr) "شبين الكوم، المنوفية" else "Shibin El Kom, Egypt"),
+            Triple(30.5965, 32.2715, if (isAr) "الإسماعيلية، مصر" else "Ismailia, Egypt"),
+            Triple(29.9668, 32.5498, if (isAr) "السويس، مصر" else "Suez, Egypt"),
+            Triple(31.2653, 32.3019, if (isAr) "بورسعيد، مصر" else "Port Said, Egypt"),
+            Triple(27.1809, 31.1837, if (isAr) "أسيوط، مصر" else "Assiut, Egypt"),
+            Triple(26.5569, 31.6948, if (isAr) "سوهاج، مصر" else "Sohag, Egypt"),
+            Triple(25.6872, 32.6396, if (isAr) "الأقصر، مصر" else "Luxor, Egypt"),
+            Triple(24.0889, 32.8998, if (isAr) "أسوان، مصر" else "Aswan, Egypt"),
+            Triple(21.4225, 39.8262, if (isAr) "مكة المكرمة" else "Makkah"),
+            Triple(24.4672, 39.6112, if (isAr) "المدينة المنورة" else "Madinah"),
+            Triple(24.7136, 46.6753, if (isAr) "الرياض، السعودية" else "Riyadh, KSA"),
+            Triple(21.4858, 39.1925, if (isAr) "جدة، السعودية" else "Jeddah, KSA"),
+            Triple(25.2048, 55.2708, if (isAr) "دبي، الإمارات" else "Dubai, UAE")
+        )
+        var bestName = ""
+        var bestDist = Double.MAX_VALUE
+        val res = FloatArray(1)
+        for ((plat, plon, pname) in places) {
+            android.location.Location.distanceBetween(lat, lon, plat, plon, res)
+            if (res[0] < bestDist) {
+                bestDist = res[0].toDouble()
+                bestName = pname
+            }
+        }
+        return if (bestDist <= 65_000.0 && bestName.isNotBlank()) bestName
+        else String.format(Locale.US, "GPS %.2f, %.2f", lat, lon)
+    }
+
+    private fun applyResolvedCoordinatesAsync(lat: Double, lon: Double, silent: Boolean) {
+        val prevLat = store.latitude
+        val prevLon = store.longitude
+        val distArr = FloatArray(1)
+        android.location.Location.distanceBetween(prevLat, prevLon, lat, lon, distArr)
+        val movedSignificantly = distArr[0] >= 800f || !silent
+
+        store.latitude = lat
+        store.longitude = lon
+        store.timezoneOffset = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 3_600_000.0
+
+        Thread {
+            var resolvedName = ""
+            try {
+                val geo = Geocoder(this, Locale(store.appLanguage))
+                @Suppress("DEPRECATION")
+                val list = geo.getFromLocation(lat, lon, 1)
+                if (!list.isNullOrEmpty()) {
+                    val addr = list[0]
+                    val villageOrTown = addr.subLocality?.takeIf { it.isNotBlank() }
+                        ?: addr.locality?.takeIf { it.isNotBlank() }
+                        ?: addr.subAdminArea?.takeIf { it.isNotBlank() }
+                        ?: addr.adminArea.orEmpty()
+                    val gov = addr.adminArea?.takeIf { it.isNotBlank() && it != villageOrTown }.orEmpty()
+                    resolvedName = listOf(villageOrTown, gov).filter { it.isNotBlank() }.joinToString("، ")
+                }
+            } catch (_: Exception) { }
+
+            if (resolvedName.isBlank()) {
+                resolvedName = resolveOfflineNearestPlace(lat, lon, store.isArabic)
+            }
+            if (resolvedName.isNotBlank()) {
+                store.cityName = resolvedName
+            }
+            uiHandler.post {
+                if (!silent) {
+                    Toast.makeText(
+                        this,
+                        if (store.isArabic) "📍 تم تحديد موقعك وتوقيت الصلاة (GPS): ${store.cityName}" else "📍 GPS Location updated: ${store.cityName}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                if (movedSignificantly && (currentTab == 0 || currentTab == 4)) {
+                    renderTab(currentTab)
+                }
+            }
+        }.start()
+    }
+
+    private fun startAutoLocationMonitor() {
+        if (!store.autoLocationEnabled) return
+        val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return
+        if (autoLocationListener != null) return
+        try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val listener = object : android.location.LocationListener {
+                override fun onLocationChanged(loc: android.location.Location) {
+                    val d = FloatArray(1)
+                    android.location.Location.distanceBetween(store.latitude, store.longitude, loc.latitude, loc.longitude, d)
+                    if (d[0] >= 1200f) {
+                        applyResolvedCoordinatesAsync(loc.latitude, loc.longitude, silent = true)
+                    }
+                }
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+            }
+            autoLocationListener = listener
+            if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5L * 60_000L, 1200f, listener, android.os.Looper.getMainLooper())
+            }
+            if (lm.isProviderEnabled(LocationManager.PASSIVE_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 5L * 60_000L, 1200f, listener, android.os.Looper.getMainLooper())
+            }
+        } catch (_: Exception) { }
+    }
+
     private fun detectLocationAndCityAsync(silent: Boolean) {
         val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -1988,42 +2163,53 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
-        Thread {
-            val gotGps = tryUpdateLocationFromGps()
-            if (gotGps) {
-                store.timezoneOffset = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 3_600_000.0
-                try {
-                    val geo = Geocoder(this, Locale(store.appLanguage))
-                    @Suppress("DEPRECATION")
-                    val list = geo.getFromLocation(store.latitude, store.longitude, 1)
-                    if (!list.isNullOrEmpty()) {
-                        val addr = list[0]
-                        val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: ""
-                        val country = addr.countryName ?: ""
-                        val combined = listOf(city, country).filter { it.isNotBlank() }.joinToString("، ")
-                        if (combined.isNotBlank()) store.cityName = combined
-                    }
-                } catch (_: Exception) { }
-                uiHandler.post {
+        startAutoLocationMonitor()
+        val gotGps = tryUpdateLocationFromGps()
+        if (gotGps) {
+            applyResolvedCoordinatesAsync(store.latitude, store.longitude, silent)
+        } else {
+            // Request an offline single GPS fix directly from satellite hardware!
+            try {
+                val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                     if (!silent) {
                         Toast.makeText(
                             this,
-                            if (store.isArabic) "📍 تم تحديث موقعك وتوقيت الصلاة: ${store.cityName}" else "📍 Location updated: ${store.cityName}",
-                            Toast.LENGTH_LONG
+                            if (store.isArabic) "🛰️ جاري التقاط موقعك عبر GPS بدون إنترنت..." else "🛰️ Acquiring offline GPS fix...",
+                            Toast.LENGTH_SHORT
                         ).show()
                     }
-                    if (currentTab == 4) renderTab(4)
-                }
-            } else if (!silent) {
-                uiHandler.post {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        lm.getCurrentLocation(LocationManager.GPS_PROVIDER, null, mainExecutor) { loc ->
+                            if (loc != null) {
+                                applyResolvedCoordinatesAsync(loc.latitude, loc.longitude, silent)
+                            } else if (!silent) {
+                                Toast.makeText(
+                                    this,
+                                    if (store.isArabic) "تأكد من تفعيل الـ GPS في مكان مفتوح أو اختر مدينتك من القائمة" else "Enable GPS outdoors or pick your city below",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    } else {
+                        @Suppress("DEPRECATION")
+                        lm.requestSingleUpdate(LocationManager.GPS_PROVIDER, object : android.location.LocationListener {
+                            override fun onLocationChanged(loc: android.location.Location) {
+                                applyResolvedCoordinatesAsync(loc.latitude, loc.longitude, silent)
+                            }
+                            override fun onProviderEnabled(provider: String) {}
+                            override fun onProviderDisabled(provider: String) {}
+                        }, android.os.Looper.getMainLooper())
+                    }
+                } else if (!silent) {
                     Toast.makeText(
                         this,
-                        if (store.isArabic) "تأكد من تشغيل GPS ثم حاول مجدداً أو اختر مدينتك من القائمة" else "Enable GPS and retry, or select your city below",
+                        if (store.isArabic) "فعّل GPS على هاتفك لتحديد موقعك تلقائياً بدون إنترنت" else "Enable GPS for offline location detection",
                         Toast.LENGTH_LONG
                     ).show()
                 }
-            }
-        }.start()
+            } catch (_: Exception) { }
+        }
     }
 
     private fun skyPhaseForKey(k: String): String = when (k) {
@@ -2257,7 +2443,7 @@ class MainActivity : AppCompatActivity() {
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0B2420"))
+                setColor(Color.parseColor(if (store.isDarkMode) "#0B2420" else "#F2FBF7"))
                 setStroke(dp(1), Color.parseColor(accentHex))
                 cornerRadius = dp(18).toFloat()
             }
@@ -2307,7 +2493,7 @@ class MainActivity : AppCompatActivity() {
         // Sleek animated filling progress bar (شكل تعبئة متدرج متحرك)
         val fillTrack = FrameLayout(this).apply {
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#163530"))
+                setColor(Color.parseColor(if (store.isDarkMode) "#163530" else "#D0E8DE"))
                 cornerRadius = dp(6).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8))
@@ -2531,8 +2717,8 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#081C18"))
-                setStroke(dp(1), Color.parseColor("#1E3A34"))
+                setColor(Color.parseColor(if (store.isDarkMode) "#081C18" else "#E6F4EE"))
+                setStroke(dp(1), Color.parseColor(if (store.isDarkMode) "#1E3A34" else "#B8DDD0"))
                 cornerRadius = dp(16).toFloat()
             }
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -2544,7 +2730,7 @@ class MainActivity : AppCompatActivity() {
         val fastTabBtn = TextView(this).apply {
             text = if (ar) "⚡ النموذج السريع" else "⚡ Fast Model"
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
-            setTextColor(if (!isDeep) Color.WHITE else Color.parseColor("#94A3B8"))
+            setTextColor(if (!isDeep) Color.WHITE else Color.parseColor(if (store.isDarkMode) "#94A3B8" else "#335C50"))
             background = if (!isDeep) gradientBg("#059669", "#10B981", 13) else null
             setPadding(dp(10), dp(8), dp(10), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -2558,7 +2744,7 @@ class MainActivity : AppCompatActivity() {
         val deepTabBtn = TextView(this).apply {
             text = if (ar) "🔬 البحث العميق بالأدلة" else "🔬 Deep Research"
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
-            setTextColor(if (isDeep) Color.parseColor("#04140F") else Color.parseColor("#94A3B8"))
+            setTextColor(if (isDeep) Color.parseColor("#04140F") else Color.parseColor(if (store.isDarkMode) "#94A3B8" else "#335C50"))
             background = if (isDeep) gradientBg("#D4AF37", "#F5D77A", 13) else null
             setPadding(dp(10), dp(8), dp(10), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -2815,7 +3001,8 @@ class MainActivity : AppCompatActivity() {
         }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.app_logo)
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) }
         }
         val titleBox = LinearLayout(this).apply {
             setOnClickListener { promptUserName() }
@@ -3023,11 +3210,12 @@ class MainActivity : AppCompatActivity() {
                 id = "sec_quran", icon = "📖", labelAr = "المصحف", labelEn = s("tab_quran"), accentHex = "#F5D061",
                 children = buildList {
                     add(RadialActionItem("tab_quran", "📖", "المصحف", s("tab_quran"), "#F5D061"))
+                    add(RadialActionItem("quran_memorize", "🧠", "التحفيظ", "Memorize", "#10B981"))
+                    add(RadialActionItem("quran_hadith", "📜", "الأحاديث", "Hadith", "#38BDF8"))
                     if (store.khatmahSystemEnabled) {
-                        add(RadialActionItem("quran_khatmah", "📅", "الختمة", "Khatmah", "#10B981"))
+                        add(RadialActionItem("quran_khatmah", "📅", "الختمة", "Khatmah", "#F59E0B"))
                     }
-                    add(RadialActionItem("adhkar_8", "🎯", "المهام", "Missions", "#F59E0B"))
-                    add(RadialActionItem("adhkar_10", "🤲", "الدعاء", "Dua", "#38BDF8"))
+                    add(RadialActionItem("adhkar_7", "🛡️", "حصن المسلم", "Hisn", "#A855F7"))
                 }
             ),
             RadialActionItem("tab_prayer", "🕌", "الصلاة", s("tab_prayer"), "#F59E0B"),
@@ -3061,6 +3249,8 @@ class MainActivity : AppCompatActivity() {
             }
             id == "tab_quran" -> { quranSubTab = 0; renderTab(1) }
             id == "quran_khatmah" -> { quranSubTab = 1; quranMenuOpen = false; renderTab(1) }
+            id == "quran_memorize" -> { quranSubTab = 2; quranMenuOpen = false; renderTab(1) }
+            id == "quran_hadith" -> { quranSubTab = 3; quranMenuOpen = false; renderTab(1) }
             id == "tab_schedule" -> renderTab(3)
             id == "tab_prayer" -> renderTab(4)
             id == "tab_ai" -> renderTab(6)
@@ -3426,7 +3616,7 @@ class MainActivity : AppCompatActivity() {
         liquidNavBar?.visibility = View.VISIBLE
         composeBottomNavView?.visibility = View.VISIBLE
         radialHubView?.collapseMenu()
-        radialHubView?.visibility = if (index == 6) View.GONE else View.VISIBLE
+        radialHubView?.visibility = if (index == 0) View.VISIBLE else View.GONE
         liquidNavBar?.selectTab(index, animate = true)
         val pageView = when (index) {
             0 -> buildComposeHomeTab()
@@ -9181,6 +9371,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        autoLocationListener?.let { try { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(it) } catch (_: Exception) {} }
+        autoLocationListener = null
         uiHandler.removeCallbacks(liveClockRunnable); testPlayer?.release(); try { tasbeehTts?.stop(); tasbeehTts?.shutdown() } catch (_: Exception) { }; super.onDestroy()
     }
 }

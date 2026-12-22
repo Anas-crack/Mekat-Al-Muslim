@@ -163,12 +163,26 @@ fun PrayerSkyComposeHeaderAndSelector(
         PrayerCalculator.calculateToday(store.latitude, store.longitude, store.timezoneOffset)
     }
 
-    val defaultNextKey = remember(prayerTimesMap, nowMs / 60_000L) {
-        SkyPrayerPhase.values().firstOrNull { ph ->
+    val liveActivePhase = remember(prayerTimesMap, nowMs / 30_000L) {
+        val phases = SkyPrayerPhase.values()
+        val nextIdx = phases.indexOfFirst { ph ->
             (prayerTimesMap[ph.key]?.timeInMillis ?: 0L) > nowMs
-        }?.key ?: "Fajr"
+        }
+        if (nextIdx == -1) {
+            SkyPrayerPhase.ISHA
+        } else {
+            val nextPh = phases[nextIdx]
+            val nextMs = prayerTimesMap[nextPh.key]?.timeInMillis ?: 0L
+            val approachWindowMs = 15L * 60_000L
+            if (nextMs - nowMs <= approachWindowMs) {
+                nextPh
+            } else {
+                if (nextIdx == 0) SkyPrayerPhase.ISHA else phases[nextIdx - 1]
+            }
+        }
     }
-    var selectedPhase by remember { mutableStateOf(SkyPrayerPhase.fromKey(defaultNextKey)) }
+    var manualSelectedPhase by remember { mutableStateOf<SkyPrayerPhase?>(null) }
+    val selectedPhase = manualSelectedPhase ?: liveActivePhase
 
     val selectedPrayerMs = prayerTimesMap[selectedPhase.key]?.timeInMillis
     val diffMs = (selectedPrayerMs ?: nowMs) - nowMs
@@ -280,7 +294,7 @@ fun PrayerSkyComposeHeaderAndSelector(
                 val isPassed = pMs != null && pMs <= nowMs
 
                 Surface(
-                    onClick = { selectedPhase = phase },
+                    onClick = { manualSelectedPhase = phase },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(16.dp),
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,

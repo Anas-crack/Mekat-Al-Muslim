@@ -374,7 +374,7 @@ object NeonGlassStyle {
     ): GradientDrawable {
         val d = context.resources.displayMetrics.density
         val c1 = Color.parseColor(if (isDark) "#0E2A22" else "#FFFFFF")
-        val c2 = Color.parseColor(if (isDark) "#091F19" else "#FDFBF5")
+        val c2 = Color.parseColor(if (isDark) "#091F19" else "#F7FBF9")
         val unifiedHex = when (neonHex.uppercase()) {
             "#38BDF8", "#0284C7", "#0EA5E9", "#60A5FA" -> "#D4AF37"
             "#10B981", "#059669" -> if (isDark) "#22A07B" else "#0C5944"

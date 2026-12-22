@@ -1062,4 +1062,8 @@ class PrefsStore(context: Context) {
         get() = prefs.getBoolean("muslim_ai_deep_mode", false)
         set(v) { prefs.edit().putBoolean("muslim_ai_deep_mode", v).commit() }
 
+    var tasbeehBeadColorIdx: Int
+        get() = prefs.getInt("tasbeeh_bead_color_idx", 0)
+        set(v) { prefs.edit().putInt("tasbeeh_bead_color_idx", v).commit() }
+
 }
