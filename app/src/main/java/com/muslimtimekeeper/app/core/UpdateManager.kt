@@ -230,7 +230,11 @@ object UpdateManager {
         }
     }
 
-    fun downloadAndInstallApk(context: Context, apkUrl: String): Pair<Boolean, String?> {
+    fun downloadAndInstallApk(
+        context: Context,
+        apkUrl: String,
+        onProgress: ((downloadedBytes: Long, totalBytes: Long, speedBytesPerSec: Long) -> Unit)? = null
+    ): Pair<Boolean, String?> {
         return try {
             val outFile = File(context.cacheDir, "mtk_update_latest.apk")
             if (outFile.exists()) outFile.delete()
@@ -240,12 +244,37 @@ object UpdateManager {
                 conn.disconnect()
                 return Pair(false, "HTTP $c")
             }
+            val totalBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                conn.contentLengthLong
+            } else {
+                conn.contentLength.toLong()
+            }
+            onProgress?.invoke(0L, totalBytes, 0L)
+            val startMs = System.currentTimeMillis()
+            var lastEmitMs = startMs
+            var downloaded = 0L
+            val buf = ByteArray(16 * 1024)
             conn.inputStream.use { input ->
                 FileOutputStream(outFile).use { output ->
-                    input.copyTo(output)
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read == -1) break
+                        output.write(buf, 0, read)
+                        downloaded += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitMs >= 140L) {
+                            val elapsedSec = ((now - startMs).coerceAtLeast(250L)) / 1000.0
+                            val speed = (downloaded / elapsedSec).toLong().coerceAtLeast(1L)
+                            onProgress?.invoke(downloaded, totalBytes, speed)
+                            lastEmitMs = now
+                        }
+                    }
                     output.flush()
                 }
             }
+            val finalTotal = if (totalBytes > 0L) totalBytes else downloaded
+            val totalSec = ((System.currentTimeMillis() - startMs).coerceAtLeast(250L)) / 1000.0
+            onProgress?.invoke(downloaded, finalTotal, (downloaded / totalSec).toLong().coerceAtLeast(1L))
             conn.disconnect()
             val isValidApk = outFile.exists() && outFile.length() >= 200_000L && run {
                 try {

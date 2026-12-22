@@ -1058,4 +1058,8 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("muslim_ai_api_key", "") ?: ""
         set(v) { prefs.edit().putString("muslim_ai_api_key", v.trim()).commit() }
 
+    var muslimAiDeepMode: Boolean
+        get() = prefs.getBoolean("muslim_ai_deep_mode", false)
+        set(v) { prefs.edit().putBoolean("muslim_ai_deep_mode", v).commit() }
+
 }

@@ -31,7 +31,7 @@ enum class ChatTopic {
     GENERAL
 }
 
-/
+/**
  * مسلم AI (Muslim AI) v4 — Dynamic Conversational Islamic Assistant.
  * 1. Multi-turn topic memory & Egyptian/Modern Arabic conversational understanding ("ياخد ويدي").
  * 2. Instant offline authentic Fiqh, Halal/Haram, Worship, Aqeedah, Seerah & Hadith Knowledge Base.
@@ -218,7 +218,7 @@ object MuslimAiEngine {
         return ChatTopic.GENERAL
     }
 
-    /
+    /**
      * Dynamic multi-turn conversational handler ("ياخد ويدي في الإجابات")
      * Understands Egyptian colloquial phrasing, follow-up excuses, personal situations, and clarifications.
      */
@@ -840,26 +840,47 @@ object MuslimAiEngine {
             }
     }
 
-    private fun buildSystemPrompt(isAr: Boolean): String {
+    private fun buildSystemPrompt(isAr: Boolean, deepMode: Boolean): String {
         return if (isAr) {
-            "أنت «مسلم AI»، مساعد إسلامي وشرعي ذكي داخل تطبيق «ميقات المسلم»، تتحدث بأسلوب واضح وواثق وسلس وطبيعي مثل جيميناي وتشات جي بي تي. " +
-                "اعتمد في المسائل الشرعية على القرآن الكريم والسنة النبوية الصحيحة والمذاهب الفقهية الأربعة المعتبرة ومجامع الفقه ودار الإفتاء المصرية والأزهر الشريف وكبار العلماء. " +
-                "أعطِ الحكم الشرعي مباشرة بوضوح وثقة، مع ذكر الدليل بإيجاز وتلخيص الخلاف المعتبر إن وجد. " +
-                "لا تعتمد على موقع إسلام سؤال وجواب ولا تذكر قوائم مصادر أو روابط متكررة في آخر كل إجابة إلا إذا طلب المستخدم ذلك. " +
-                "لا تستخدم رموز ماركداون مثل ** أو ### في النص، واكتب بعربية واضحة ومنسقة بنقاط مرتبة عند الحاجة. " +
-                "تفاعل بدفء وطبيعية مع السلام والمدح والنقد والفضفضة والأسئلة اليومية."
+            if (deepMode) {
+                "أنت «مسلم AI» في وضع البحث العميق داخل تطبيق «ميقات المسلم». " +
+                    "قدّم إجابة شرعية علمية شاملة وموثقة وواثقة بأسلوب جيميناي وتشات جي بي تي، مرتبة بالعناوين التالية بوضوح:\n" +
+                    "1) الحكم الشرعي والخلاصة المباشرة.\n" +
+                    "2) الأدلة من القرآن الكريم (بذكر الآية الكريمة واسم السورة).\n" +
+                    "3) الأدلة من السنة النبوية الصحيحة (بذكر نص الحديث وراويه وتخريجه).\n" +
+                    "4) الأدلة الفقهية وأقوال المذاهب الأربعة (الحنفية والمالكية والشافعية والحنابلة) وكبار العلماء والمجامع الفقهية والأزهر ودار الإفتاء.\n" +
+                    "5) الخلاصة العملية والتطبيق.\n" +
+                    "لا تعتمد على موقع إسلام سؤال وجواب ولا تضع روابط أو قوائم مواقع مكررة، ولا تستخدم رموز ** أو ###."
+            } else {
+                "أنت «مسلم AI» في الوضع السريع داخل تطبيق «ميقات المسلم»، تتحدث بأسلوب واضح وواثق ومباشر وسلس مثل جيميناي وتشات جي بي تي. " +
+                    "اعتمد في المسائل الشرعية على القرآن الكريم والسنة النبوية الصحيحة والمذاهب الأربعة والأزهر ودار الإفتاء وكبار العلماء. " +
+                    "أعطِ الخلاصة والحكم مباشرة بوضوح وإيجاز مع الدليل الأساسي بدون إطالة. " +
+                    "لا تعتمد على موقع إسلام سؤال وجواب ولا تذكر قوائم مصادر متكررة في آخر الإجابة، ولا تستخدم رموز ** أو ###. " +
+                    "تفاعل بدفء وطبيعية في السلام والمدح والنقد والفضفضة والأسئلة اليومية."
+            }
         } else {
-            "You are Muslim AI inside the Miqat Al-Muslim app. Answer clearly, confidently, and naturally like Gemini or ChatGPT. " +
-                "Base Islamic rulings on the Quran, authentic Sunnah, the four Sunni Madhhabs, and recognized scholarly councils (such as Al-Azhar and Dar al-Ifta). " +
-                "Give a clear, direct, well-structured answer without raw markdown symbols (** or ###) and without repetitive source lists unless asked."
+            if (deepMode) {
+                "You are Muslim AI in Deep Research Mode inside Miqat Al-Muslim. Give a thorough, authoritative, well-structured Islamic answer covering: " +
+                    "1) Clear Shariah ruling summary, 2) Quranic verses with Surah names, 3) Authentic Sunnah Hadiths with narrators, 4) Fiqh evidences and views of the four Sunni Madhhabs and major scholarly councils (Al-Azhar, Dar al-Ifta), 5) Practical takeaway. " +
+                    "Write cleanly without raw markdown (** or ###) and without repetitive source lists."
+            } else {
+                "You are Muslim AI in Fast Mode inside Miqat Al-Muslim. Answer clearly, confidently, and concisely like Gemini or ChatGPT, grounded in the Quran, authentic Sunnah, and mainstream Sunni Fiqh. " +
+                    "No raw markdown (** or ###) and no repetitive source lists."
+            }
         }
     }
 
-    private fun callGeminiApi(apiKey: String, question: String, history: List<Pair<Boolean, String>>, isAr: Boolean): String? {
+    private fun callGeminiApi(
+        apiKey: String,
+        question: String,
+        history: List<Pair<Boolean, String>>,
+        isAr: Boolean,
+        deepMode: Boolean
+    ): String? {
         val models = listOf("gemini-2.5-flash", "gemini-2.0-flash")
         val sysObj = JSONObject().put(
             "parts",
-            JSONArray().put(JSONObject().put("text", buildSystemPrompt(isAr)))
+            JSONArray().put(JSONObject().put("text", buildSystemPrompt(isAr, deepMode)))
         )
         val contents = JSONArray()
         for ((isUser, txt) in history.takeLast(8)) {
@@ -876,15 +897,17 @@ object MuslimAiEngine {
                 .put("role", "user")
                 .put("parts", JSONArray().put(JSONObject().put("text", question)))
         )
+        val maxTok = if (deepMode) 2048 else 650
         val body = JSONObject()
             .put("systemInstruction", sysObj)
             .put("contents", contents)
-            .put("generationConfig", JSONObject().put("temperature", 0.5).put("maxOutputTokens", 900))
+            .put("generationConfig", JSONObject().put("temperature", if (deepMode) 0.35 else 0.5).put("maxOutputTokens", maxTok))
             .toString()
 
+        val timeout = if (deepMode) 28000 else 18000
         for (model in models) {
             val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${URLEncoder.encode(apiKey, "UTF-8")}"
-            val raw = httpPostJson(url, body, timeoutMs = 20000) ?: continue
+            val raw = httpPostJson(url, body, timeoutMs = timeout) ?: continue
             val text = try {
                 val root = JSONObject(raw)
                 val cands = root.optJSONArray("candidates") ?: continue
@@ -911,10 +934,11 @@ object MuslimAiEngine {
         question: String,
         history: List<Pair<Boolean, String>>,
         isAr: Boolean,
+        deepMode: Boolean,
         timeoutMs: Int = 18000
     ): String? {
         val messages = JSONArray()
-        messages.put(JSONObject().put("role", "system").put("content", buildSystemPrompt(isAr)))
+        messages.put(JSONObject().put("role", "system").put("content", buildSystemPrompt(isAr, deepMode)))
         for ((isUser, txt) in history.takeLast(6)) {
             if (txt.isBlank()) continue
             messages.put(
@@ -928,7 +952,7 @@ object MuslimAiEngine {
         val payload = JSONObject()
             .put("model", model)
             .put("messages", messages)
-            .put("temperature", 0.5)
+            .put("temperature", if (deepMode) 0.35 else 0.5)
             .toString()
 
         val headers = mutableMapOf<String, String>()
@@ -953,33 +977,39 @@ object MuslimAiEngine {
         }
     }
 
-    private fun callRealAiModel(question: String, history: List<Pair<Boolean, String>>, isAr: Boolean): String? {
+    private fun callRealAiModel(
+        question: String,
+        history: List<Pair<Boolean, String>>,
+        isAr: Boolean,
+        deepMode: Boolean
+    ): String? {
         val key = customApiKey
+        val timeout = if (deepMode) 26000 else 16000
         if (key.isNotBlank()) {
             return when {
-                key.startsWith("AIza") -> callGeminiApi(key, question, history, isAr)
+                key.startsWith("AIza") -> callGeminiApi(key, question, history, isAr, deepMode)
                 key.startsWith("gsk_") -> callOpenAiCompatible(
                     "https://api.groq.com/openai/v1/chat/completions",
                     "llama-3.3-70b-versatile",
-                    key, question, history, isAr
+                    key, question, history, isAr, deepMode, timeout
                 )
                 key.startsWith("sk-or-") -> callOpenAiCompatible(
                     "https://openrouter.ai/api/v1/chat/completions",
                     "google/gemini-2.0-flash-exp:free",
-                    key, question, history, isAr
+                    key, question, history, isAr, deepMode, timeout
                 )
                 else -> callOpenAiCompatible(
                     "https://api.openai.com/v1/chat/completions",
                     "gpt-4o-mini",
-                    key, question, history, isAr
+                    key, question, history, isAr, deepMode, timeout
                 )
             }
         }
         return callOpenAiCompatible(
             "https://text.pollinations.ai/openai",
             "openai",
-            null, question, history, isAr,
-            timeoutMs = 7500
+            null, question, history, isAr, deepMode,
+            timeoutMs = if (deepMode) 11000 else 7000
         )
     }
 
@@ -990,9 +1020,9 @@ object MuslimAiEngine {
         )
         if (greetings.any { norm == it || (norm.length <= 28 && norm.startsWith(it)) }) {
             return if (isAr) {
-                "وعليكم السلام ورحمة الله وبركاته! أهلاً بك يا صديقي في مسلم AI 🌙\nاسألني في أي مسألة فقهية أو شرعية أو حديث أو حتى دردشة عامة، وسأجيبك بوضوح واختصار بإذن الله."
+                "وعليكم السلام ورحمة الله وبركاته! أهلاً بك يا صديقي في مسلم AI 🌙\nاسألني في أي مسألة فقهية أو شرعية أو حديث أو دردشة عامة — ويمكنك التبديل بالأعلى بين «⚡ السريع» و«🔬 البحث العميق» حسب حاجتك."
             } else {
-                "Wa Alaikum Assalam! Welcome to Muslim AI 🌙 Ask me any Fiqh, Hadith, or everyday question and I'll give you a clear, direct answer."
+                "Wa Alaikum Assalam! Welcome to Muslim AI 🌙 Ask me any Fiqh, Hadith, or everyday question — switch between Fast and Deep Research modes at the top anytime."
             }
         }
 
@@ -1003,9 +1033,9 @@ object MuslimAiEngine {
         )
         if (norm.length <= 55 && praiseWords.any { norm.contains(it) }) {
             return if (isAr) {
-                "جزاك الله خيراً وبارك فيك! 🤍 كلامك يسعدني جداً، وتحت أمرك في أي سؤال أو موضوع تحب نتكلم فيه."
+                "جزاك الله خيراً وبارك فيك! 🤍 كلامك يسعدني جداً، وتحت أمرك دائماً في أي سؤال."
             } else {
-                "JazakAllahu Khayran! 🤍 Thank you for the kind words — I'm always here whenever you need help."
+                "JazakAllahu Khayran! 🤍 Thank you for the kind words — I'm always here to help."
             }
         }
 
@@ -1016,9 +1046,9 @@ object MuslimAiEngine {
         )
         if (norm.length <= 75 && criticismWords.any { norm.contains(it) }) {
             return if (isAr) {
-                "حقك عليّ! أعتذر لو إجابتي لم تكن واضحة بالقدر الكافي 🙏\nاكتب سؤالك من جديد وسأعطيك إجابة مباشرة ومرتبة بدون أي حشو. ولو تحب إجابات بمستوى Gemini أو ChatGPT الكامل، يمكنك إضافة مفتاح Gemini المجاني من زر 🔑 بالأعلى."
+                "حقك عليّ! أعتذر لو إجابتي لم تكن واضحة بالقدر الكافي 🙏\nاكتب سؤالك من جديد أو فعّل وضع «🔬 البحث العميق» بالأعلى وسأعطيك إجابة مفصّلة وواضحة بالأدلة بإذن الله."
             } else {
-                "I apologize if my answer wasn't clear enough! 🙏 Please ask again and I'll give you a clean, direct answer — or tap 🔑 at the top to connect a free Gemini API key for full AI power."
+                "I apologize if my answer wasn't clear enough! 🙏 Please ask again or switch to Deep Research mode at the top for a thorough answer with full evidences."
             }
         }
 
@@ -1042,9 +1072,9 @@ object MuslimAiEngine {
         val metaWords = listOf("انت مين", "اسمك ايه", "مين عملك", "بتعرف تعمل ايه", "who are you", "what is your name", "what can you do")
         if (metaWords.any { norm.contains(it) }) {
             return if (isAr) {
-                "أنا مسلم AI 🌙، مساعدك الذكي داخل تطبيق ميقات المسلم.\nأجيبك بوضوح وثقة في الأحكام الفقهية، والتحقق من الأحاديث النبوية، وأدردش معك في أي سؤال يومي. كما يمكنك ربطي بمفتاح Gemini مجاني من زر 🔑 بالأعلى لإجابات ذكاء اصطناعي كاملة."
+                "أنا مسلم AI 🌙، مساعدك الذكي داخل تطبيق ميقات المسلم.\nأجيبك بوضوح وثقة في الأحكام الفقهية والتحقق من الأحاديث النبوية، بوضعين: «⚡ السريع» للإجابات الفورية، و«🔬 البحث العميق» لتفصيل الأدلة من القرآن والسنة وأقوال الفقهاء."
             } else {
-                "I'm Muslim AI 🌙 inside Miqat Al-Muslim. I give clear Fiqh answers, verify Hadiths, and chat naturally. You can also tap 🔑 at the top to connect a free Gemini API key."
+                "I'm Muslim AI 🌙 inside Miqat Al-Muslim. I provide clear Fiqh rulings and Hadith verification in both Fast Mode and Deep Research Mode."
             }
         }
 
@@ -1055,8 +1085,8 @@ object MuslimAiEngine {
         if (norm.contains("مسجد") && (norm.contains("هدم") || norm.contains("نقل") || norm.contains("تجديد") || norm.contains("مغصوب"))) {
             return if (isAr) {
                 "⚖️ حكم هدم المسجد في الشريعة الإسلامية:\n\n" +
-                    "الأصل في المسجد أنه وقفٌ لله تعالى، فلا يجوز هدمه أو الاعتداء عليه أو تحويله لغير غرضه بغير مصلحة شرعية راجحة.\n\n" +
-                    "أما الحالات التي يجوز فيها هدم المسجد فهي:\n" +
+                    "الأصل في المسجد أنه وقفٌ لله تعالى، فلا يجوز هدمه أو الاعتداء عليه أو تحويله لغير غرضه بغير مصلحة شرعية راجحة؛ لقوله تعالى: ﴿وَمَنْ أَظْلَمُ مِمَّن مَّنَعَ مَسَاجِدَ اللَّهِ أَن يُذْكَرَ فِيهَا اسْمُهُ وَسَعَىٰ فِي خَرَابِهَا﴾ [البقرة: 114].\n\n" +
+                    "أما الحالات التي يجوز فيها هدم المسجد عند الفقهاء فهي:\n" +
                     "• التجديد والتوسعة: يجوز هدم المسجد القديم لإعادة بنائه بشكل أوسع أو أمتن أو لإصلاحه إذا تضرر وتهالك، تحقيقاً لمصلحة المصلين.\n" +
                     "• المسجد المبني على أرض مغصوبة: لا يجوز أصلاً بناء مسجد على أرض مملوكة للغير بغير إذنه؛ فإن بُني عليها فلصاحب الأرض حق استرداد أرضه وإزالة البناء، أو أخذ قيمتها بالتراضي.\n" +
                     "• المصلحة العامة الضرورية: إذا تطلّبت ضرورة عامة معتبرة (مثل توسعة طريق رئيسي لا بديل له) إزالة مسجد، فيجوز ذلك بشرط بناء مسجد بديل مناسب في أقرب مكان يخدم أهل الحي."
@@ -1068,7 +1098,7 @@ object MuslimAiEngine {
         return null
     }
 
-    private fun searchBinBazClean(query: String): String? {
+    private fun searchBinBazClean(query: String, deepMode: Boolean = false): String? {
         return try {
             val enc = URLEncoder.encode(query.trim(), "UTF-8")
             val html = httpGet("https://binbaz.org.sa/search?q=$enc", timeoutMs = 7500) ?: return null
@@ -1086,14 +1116,15 @@ object MuslimAiEngine {
                 .replace(Regex("^الجواب\\s*:?\\s*"), "")
                 .trim()
             if (clean.length < 45) return null
-            val summary = if (clean.length > 720) clean.take(720).substringBeforeLast(".") + "." else clean
+            val maxLen = if (deepMode) 1400 else 650
+            val summary = if (clean.length > maxLen) clean.take(maxLen).substringBeforeLast(".") + "." else clean
             "⚖️ ${first.second}\n\n$summary"
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun searchDarAlIftaClean(query: String): String? {
+    private fun searchDarAlIftaClean(query: String, deepMode: Boolean = false): String? {
         return try {
             val enc = URLEncoder.encode(query.trim(), "UTF-8")
             val html = httpGet("https://www.dar-alifta.org/ar/fatawa?q=$enc", timeoutMs = 7500) ?: return null
@@ -1109,14 +1140,15 @@ object MuslimAiEngine {
                 .find(detailHtml) ?: return null
             val clean = cleanAiOutput(decodeHtmlEntities(stripHtml(bodyMatch.groupValues[1]))).trim()
             if (clean.length < 45) return null
-            val summary = if (clean.length > 720) clean.take(720).substringBeforeLast(".") + "." else clean
+            val maxLen = if (deepMode) 1400 else 650
+            val summary = if (clean.length > maxLen) clean.take(maxLen).substringBeforeLast(".") + "." else clean
             "⚖️ ${first.second}\n\n$summary"
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun searchDorarHadith(query: String): String? {
+    private fun searchDorarHadith(query: String, maxItems: Int = 2): String? {
         return try {
             val stop = Regex("(ما حكم|هل اللعب|هل يجوز|هل حرام|ما صحة|هل صح|تحقق من|دليل|حديث|صحة حديث|في الاسلام|حرام|حلال)")
             val cleanQ = query.replace(stop, " ").replace(Regex("\\s+"), " ").trim().ifBlank { query }
@@ -1139,10 +1171,10 @@ object MuslimAiEngine {
                     val nt = normalize(txt)
                     kws.isEmpty() || kws.any { kw -> nt.contains(kw) || (kw.length >= 4 && nt.contains(kw.take(kw.length - 1))) }
                 }
-                .take(2)
+                .take(maxItems)
             if (relevantPairs.isEmpty()) return null
 
-            val sb = StringBuilder("📜 التحقق من الحديث النبوي:\n\n")
+            val sb = StringBuilder("📜 من الأدلة الحديثية الموثّقة:\n\n")
             for ((txt, info) in relevantPairs) {
                 sb.append("«$txt»\n")
                 if (info.isNotBlank()) sb.append("• $info\n")
@@ -1180,11 +1212,16 @@ object MuslimAiEngine {
         }
     }
 
-    fun answer(question: String, isAr: Boolean): String = answerWithHistory(question, emptyList(), isAr)
+    fun answer(question: String, isAr: Boolean): String = answerWithHistory(question, emptyList(), isAr, false)
 
     fun answerOnline(question: String, isAr: Boolean): String = answer(question, isAr)
 
-    fun answerWithHistory(question: String, history: List<Pair<Boolean, String>>, isAr: Boolean): String {
+    fun answerWithHistory(
+        question: String,
+        history: List<Pair<Boolean, String>>,
+        isAr: Boolean,
+        deepMode: Boolean = false
+    ): String {
         val q = question.trim()
         if (q.isEmpty()) {
             return if (isAr) "السلام عليكم! اسألني أي سؤال شرعي أو فقهي أو عام وسأجيبك بوضوح وثقة 🕌"
@@ -1193,41 +1230,60 @@ object MuslimAiEngine {
 
         val norm = normalize(q)
 
+        // 1. Real AI Model (Gemini / ChatGPT / Groq / OpenRouter) if configured by Developer
         if (hasCustomApiKey()) {
-            callRealAiModel(q, history, isAr)?.let { return cleanAiOutput(it) }
+            callRealAiModel(q, history, isAr, deepMode)?.let { return cleanAiOutput(it) }
         }
 
+        // 2. Warm conversational layer (instant)
         handleSocialAndConversational(norm, isAr)?.let { return cleanAiOutput(it) }
 
-        callRealAiModel(q, history, isAr)?.let { return cleanAiOutput(it) }
+        // 3. Free public AI model attempt
+        callRealAiModel(q, history, isAr, deepMode)?.let { return cleanAiOutput(it) }
 
+        // 4. Deep Research multi-source aggregation when deepMode is active
+        if (deepMode && isAr) {
+            val parts = mutableListOf<String>()
+            resolveDynamicConversation(q, history, true)?.let { parts.add(it) }
+            matchExtendedFiqhTopics(norm, true)?.let { parts.add(it) }
+            matchLocalKnowledge(q, true)?.let { parts.add(it) }
+            searchDarAlIftaClean(q, deepMode = true)?.let { parts.add(it) }
+            if (parts.size < 2) searchBinBazClean(q, deepMode = true)?.let { parts.add(it) }
+            searchDorarHadith(q, maxItems = 3)?.let { parts.add(it) }
+            if (parts.isNotEmpty()) {
+                return cleanAiOutput("🔬 نتائج البحث العميق والأدلة الشرعية:\n\n" + parts.distinct().joinToString("\n\n"))
+            }
+        }
+
+        // 5. Fast verified local & multi-turn Fiqh knowledge
         resolveDynamicConversation(q, history, isAr)?.let { return cleanAiOutput(it) }
         matchExtendedFiqhTopics(norm, isAr)?.let { return cleanAiOutput(it) }
         matchLocalKnowledge(q, isAr)?.let { return cleanAiOutput(it) }
 
+        // 6. Explicit Hadith verification via Dorar.net
         val isHadithQ = norm.contains("حديث") || norm.contains("صحه") || norm.contains("راوي") || norm.contains("hadith")
         if (isHadithQ) {
-            searchDorarHadith(q)?.let { return cleanAiOutput(it) }
+            searchDorarHadith(q, maxItems = if (deepMode) 3 else 2)?.let { return cleanAiOutput(it) }
         }
 
+        // 7. Clean authoritative Fatwa extraction (Dar al-Ifta -> BinBaz -> Dorar)
         val activeTopic = inferConversationTopic(norm, history)
         val isRel = isReligiousRulingQuery(norm) || activeTopic != ChatTopic.GENERAL
         if (isRel && isAr) {
-            searchDarAlIftaClean(q)?.let { return cleanAiOutput(it) }
-            searchBinBazClean(q)?.let { return cleanAiOutput(it) }
-            searchDorarHadith(q)?.let { return cleanAiOutput(it) }
+            searchDarAlIftaClean(q, deepMode)?.let { return cleanAiOutput(it) }
+            searchBinBazClean(q, deepMode)?.let { return cleanAiOutput(it) }
+            searchDorarHadith(q, maxItems = 2)?.let { return cleanAiOutput(it) }
         }
 
+        // 8. General knowledge clean summary (non-fatwa)
         if (!isRel) {
             searchWikipediaGeneral(q, isAr)?.let { return cleanAiOutput(it) }
         }
 
         return if (isAr) {
-            "لإجابة دقيقة ومفصّلة مثل جيميناي وتشات جي بي تي على كل الأسئلة الفقهية والعامة:\n" +
-                "• تأكد من اتصال الإنترنت أو أعد صياغة السؤال في جملة واضحة.\n" +
-                "• أو اضغط على زر 🔑 في أعلى الشاشة وأضف مفتاح Gemini المجاني (من aistudio.google.com) لتفعيل الذكاء الاصطناعي الكامل فوراً."
+            "تعذّر الوصول لنتيجة فورية الآن. تأكد من اتصال الإنترنت أو أعد صياغة السؤال في جملة واضحة (مثل: «ما حكم كذا...» أو «ما صحة حديث كذا...») وسأجيبك فوراً بإذن الله 🤍"
         } else {
-            "For full Gemini/ChatGPT-grade answers on any Fiqh or general question, check your internet connection or tap 🔑 at the top to add a free Google Gemini API key."
+            "Couldn't reach live results right now. Please check your internet connection or rephrase your question clearly 🤍"
         }
     }
 

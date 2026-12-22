@@ -1193,6 +1193,24 @@ class MainActivity : AppCompatActivity() {
         return dlg
     }
 
+    private fun formatUpdateEta(seconds: Long, isAr: Boolean): String {
+        if (seconds <= 0L) return if (isAr) "لحظات..." else "Almost done..."
+        val mins = seconds / 60L
+        val secs = seconds % 60L
+        return if (isAr) {
+            when {
+                mins >= 1L && secs > 0L -> "~$mins دقيقة و $secs ثانية"
+                mins >= 1L -> "~$mins دقيقة"
+                else -> "~$secs ثانية"
+            }
+        } else {
+            when {
+                mins >= 1L -> "~${mins}m ${secs}s"
+                else -> "~${secs}s"
+            }
+        }
+    }
+
     private fun launchApkUpdate(apkUrl: String) {
         if (updateInProgress) return
         val ar = store.isArabic
@@ -1206,14 +1224,154 @@ class MainActivity : AppCompatActivity() {
             return
         }
         updateInProgress = true
-        val spinner = showLoadingSpinnerDialog(
-            Strings.tr(store.appLanguage, "جاري تحميل التحديث الآن، يرجى الانتظار...", "Downloading update, please wait...")
-        )
+
+        // Build Premium Circular Percentage + MB Size + Live ETA Update Dialog
+        var progressPct = 0f
+        val ringView = object : View(this) {
+            private val trackPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = dp(10).toFloat()
+                color = Color.parseColor("#1E3A34")
+            }
+            private val arcPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = dp(10).toFloat()
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                color = Color.parseColor("#10B981")
+            }
+            private val pctPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#F5D77A")
+                textAlign = android.graphics.Paint.Align.CENTER
+                textSize = dp(24).toFloat()
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            private val subPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#94A3B8")
+                textAlign = android.graphics.Paint.Align.CENTER
+                textSize = dp(10).toFloat()
+            }
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                val pad = dp(12).toFloat()
+                val rect = android.graphics.RectF(pad, pad, width - pad, height - pad)
+                canvas.drawArc(rect, 0f, 360f, false, trackPaint)
+                val sweep = (progressPct.coerceIn(0f, 100f) / 100f) * 360f
+                canvas.drawArc(rect, -90f, sweep, false, arcPaint)
+                val cx = width / 2f
+                val cy = height / 2f
+                canvas.drawText("${progressPct.toInt()}%", cx, cy + dp(4), pctPaint)
+                canvas.drawText(if (ar) "مكتمل" else "Done", cx, cy + dp(20), subPaint)
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(dp(124), dp(124)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(14)
+            }
+        }
+
+        val titleTv = TextView(this).apply {
+            text = if (ar) "🚀 جاري تنزيل التحديث الجديد" else "🚀 Downloading New Update"
+            textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(10))
+        }
+        val fillBarTrack = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#142C26"))
+                cornerRadius = dp(8).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10)).apply {
+                bottomMargin = dp(12)
+            }
+        }
+        val fillBarView = View(this).apply {
+            background = gradientBg("#10B981", "#D4AF37", 8)
+            layoutParams = FrameLayout.LayoutParams(dp(8), FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        fillBarTrack.addView(fillBarView)
+
+        val sizeTv = TextView(this).apply {
+            text = if (ar) "📦 الحجم: جاري حساب حجم التحديث..." else "📦 Size: Calculating..."
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(4))
+        }
+        val etaTv = TextView(this).apply {
+            text = if (ar) "⏱️ الوقت المتبقي: جاري التقدير..." else "⏱️ Time left: Estimating..."
+            textSize = 12.5f; setTextColor(Color.parseColor("#E2E8F0"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(4))
+        }
+        val speedTv = TextView(this).apply {
+            text = if (ar) "⚡ جاري الاتصال بسيرفر التحديث..." else "⚡ Connecting to update server..."
+            textSize = 11.5f; setTextColor(Color.parseColor("#94A3B8"))
+            gravity = Gravity.CENTER
+        }
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, true, "#10B981", 24)
+            setPadding(dp(22), dp(20), dp(22), dp(20))
+            addView(titleTv)
+            addView(ringView)
+            addView(fillBarTrack)
+            addView(sizeTv)
+            addView(etaTv)
+            addView(speedTv)
+        }
+        val dlg = AlertDialog.Builder(this).setView(box).setCancelable(false).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dlg.show()
+
         Thread {
-            val (ok, err) = UpdateManager.downloadAndInstallApk(this, apkUrl)
+            val (ok, err) = UpdateManager.downloadAndInstallApk(this, apkUrl) { downloaded, total, speed ->
+                uiHandler.post {
+                    val dlMb = downloaded / (1024.0 * 1024.0)
+                    val totMb = if (total > 0L) total / (1024.0 * 1024.0) else -1.0
+                    val pct = if (total > 0L) ((downloaded * 100.0) / total).toFloat().coerceIn(0f, 100f)
+                              else ((downloaded / (15.0 * 1024.0 * 1024.0)) * 95.0).toFloat().coerceIn(2f, 95f)
+                    progressPct = pct
+                    ringView.invalidate()
+
+                    val trackW = fillBarTrack.width
+                    if (trackW > 0) {
+                        val lp = fillBarView.layoutParams
+                        lp.width = ((trackW * (pct / 100f)).toInt()).coerceAtLeast(dp(8))
+                        fillBarView.layoutParams = lp
+                    }
+
+                    sizeTv.text = if (totMb > 0.0) {
+                        if (ar) String.format(java.util.Locale.US, "📦 الحجم: %.1f / %.1f ميجابايت", dlMb, totMb)
+                        else String.format(java.util.Locale.US, "📦 Size: %.1f / %.1f MB", dlMb, totMb)
+                    } else {
+                        if (ar) String.format(java.util.Locale.US, "📦 تم تنزيل: %.1f ميجابايت", dlMb)
+                        else String.format(java.util.Locale.US, "📦 Downloaded: %.1f MB", dlMb)
+                    }
+
+                    if (total > 0L && speed > 0L) {
+                        val remBytes = (total - downloaded).coerceAtLeast(0L)
+                        val etaSec = remBytes / speed
+                        etaTv.text = if (pct >= 99.5f) {
+                            if (ar) "✅ اكتمل التنزيل! جاري فتح التثبيت..." else "✅ Download complete! Opening installer..."
+                        } else {
+                            if (ar) "⏱️ الوقت المتبقي: ${formatUpdateEta(etaSec, true)}" else "⏱️ Time left: ${formatUpdateEta(etaSec, false)}"
+                        }
+                    }
+
+                    if (speed > 0L) {
+                        val speedStr = if (speed >= 1024L * 1024L) {
+                            String.format(java.util.Locale.US, "%.2f MB/s", speed / (1024.0 * 1024.0))
+                        } else {
+                            String.format(java.util.Locale.US, "%.0f KB/s", speed / 1024.0)
+                        }
+                        speedTv.text = if (ar) "⚡ سرعة التحميل: $speedStr" else "⚡ Speed: $speedStr"
+                    }
+                }
+            }
             uiHandler.post {
                 updateInProgress = false
-                try { spinner.dismiss() } catch (_: Exception) { }
+                try { dlg.dismiss() } catch (_: Exception) { }
                 if (!ok) {
                     Toast.makeText(
                         this,
@@ -1973,84 +2131,249 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun buildAiChatBubbleView(msg: MuslimAiMessage): View {
+    private fun buildAiChatBubbleView(msg: MuslimAiMessage, animate: Boolean = false): View {
+        val ar = store.isArabic
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (msg.isUser) Gravity.END or Gravity.TOP else Gravity.START or Gravity.TOP
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(10)
+                bottomMargin = dp(12)
             }
         }
-        val avatar = makeSenderAvatarView(msg.isUser, 36).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
-                marginStart = dp(6); marginEnd = dp(6); topMargin = dp(2)
+        val avatar = makeSenderAvatarView(msg.isUser, 34).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                marginStart = dp(6); marginEnd = dp(6); topMargin = dp(4)
+            }
+        }
+        val bubbleBg = GradientDrawable().apply {
+            if (msg.isUser) {
+                orientation = GradientDrawable.Orientation.TL_BR
+                colors = intArrayOf(Color.parseColor("#065F46"), Color.parseColor("#047857"))
+                setStroke(dp(1), Color.parseColor("#34D399"))
+            } else {
+                orientation = GradientDrawable.Orientation.TL_BR
+                colors = if (store.isDarkMode) {
+                    intArrayOf(Color.parseColor("#0A2220"), Color.parseColor("#0D2D2A"))
+                } else {
+                    intArrayOf(Color.parseColor("#F8FAFC"), Color.parseColor("#F0FDF4"))
+                }
+                setStroke(dp(1), Color.parseColor(if (store.muslimAiDeepMode) "#D4AF37" else "#38BDF8"))
+            }
+            val rBig = dp(20).toFloat()
+            val rTail = dp(6).toFloat()
+            cornerRadii = if (msg.isUser) {
+                floatArrayOf(rBig, rBig, rTail, rTail, rBig, rBig, rBig, rBig)
+            } else {
+                floatArrayOf(rTail, rTail, rBig, rBig, rBig, rBig, rBig, rBig)
             }
         }
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = NeonGlassStyle.curvedNeonCard(
-                this@MainActivity, store.isDarkMode,
-                if (msg.isUser) "#10B981" else "#38BDF8",
-                20
-            )
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = bubbleBg
+            elevation = dp(4).toFloat()
+            setPadding(dp(15), dp(11), dp(15), dp(11))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        bubble.addView(TextView(this).apply {
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(5))
+        }
+        headerRow.addView(TextView(this).apply {
             text = if (msg.isUser) store.userName.ifBlank { Strings.tr(store.appLanguage, "أنت", "You") }
-            else Strings.tr(store.appLanguage, "مسلم AI", "Muslim AI")
-            textSize = 11f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor(if (msg.isUser) "#34D399" else "#38BDF8"))
-            setPadding(0, 0, 0, dp(3))
+            else Strings.tr(store.appLanguage, "✨ مسلم AI", "✨ Muslim AI")
+            textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (msg.isUser) "#A7F3D0" else "#38BDF8"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
+        if (!msg.isUser) {
+            headerRow.addView(TextView(this).apply {
+                text = if (ar) "📋 نسخ" else "📋 Copy"
+                textSize = 10.5f; setTextColor(Color.parseColor("#94A3B8"))
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#1A38BDF8"))
+                    cornerRadius = dp(10).toFloat()
+                }
+                setOnClickListener {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Muslim AI", msg.text))
+                    Toast.makeText(this@MainActivity, if (ar) "✅ تم نسخ الإجابة" else "✅ Copied", Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+        bubble.addView(headerRow)
         bubble.addView(TextView(this).apply {
             text = msg.text
-            textSize = 13.5f; setTextColor(textPrimary())
-            setLineSpacing(dp(3).toFloat(), 1.0f)
+            textSize = 14f
+            setTextColor(if (msg.isUser) Color.WHITE else textPrimary())
+            setLineSpacing(dp(4).toFloat(), 1.05f)
             setTextIsSelectable(true)
         })
         bubble.addView(TextView(this).apply {
             text = msg.timeDate
             textSize = 10f
-            setTextColor(textMuted())
+            setTextColor(if (msg.isUser) Color.parseColor("#A7F3D0") else textMuted())
             gravity = if (msg.isUser) Gravity.END else Gravity.START
-            setPadding(0, dp(6), 0, 0)
+            setPadding(0, dp(7), 0, 0)
         })
         if (msg.isUser) {
             row.addView(bubble); row.addView(avatar)
         } else {
             row.addView(avatar); row.addView(bubble)
         }
+        if (animate) {
+            row.alpha = 0f
+            row.translationY = dp(24).toFloat()
+            row.scaleX = 0.96f
+            row.scaleY = 0.96f
+            row.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(300L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .start()
+        }
         return row
     }
 
-    private fun buildAiTypingBubbleView(): View {
+    private fun buildAiTypingBubbleView(deepMode: Boolean = false): View {
+        val ar = store.isArabic
+        val accentHex = if (deepMode) "#D4AF37" else "#38BDF8"
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            gravity = Gravity.START or Gravity.TOP
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(10)
+                bottomMargin = dp(12)
             }
         }
-        val avatar = makeSenderAvatarView(false, 36).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
-                marginStart = dp(6); marginEnd = dp(6)
+        val avatar = makeSenderAvatarView(false, 34).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                marginStart = dp(6); marginEnd = dp(6); topMargin = dp(4)
             }
         }
         val bubble = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0B2420"))
+                setStroke(dp(1), Color.parseColor(accentHex))
+                cornerRadius = dp(18).toFloat()
+            }
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 18)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setPadding(0, 0, 0, dp(8))
         }
-        bubble.addView(TextView(this).apply {
-            text = Strings.tr(store.appLanguage, "⏳ مسلم AI يجهّز الإجابة بالأدلة...", "⏳ Muslim AI is preparing your answer...")
+        val statusTv = TextView(this).apply {
+            text = if (deepMode) {
+                if (ar) "🔬 جاري البحث العميق في القرآن والسنة والأدلة الفقهية..." else "🔬 Deep researching Quran, Sunnah & Fiqh..."
+            } else {
+                if (ar) "⚡ مسلم AI يصيغ لك الإجابة الآن..." else "⚡ Muslim AI is crafting your answer..."
+            }
             textSize = 12.5f
-            setTypeface(null, Typeface.ITALIC)
-            setTextColor(Color.parseColor("#38BDF8"))
-        })
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(accentHex))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        topRow.addView(statusTv)
+
+        // 3 Animated pulsing dots
+        val dotsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        for (dIdx in 0..2) {
+            val dot = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor(accentHex))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginStart = dp(4) }
+            }
+            val anim = android.animation.ObjectAnimator.ofFloat(dot, "alpha", 0.25f, 1f, 0.25f).apply {
+                duration = 900L
+                startDelay = (dIdx * 220).toLong()
+                repeatCount = android.animation.ValueAnimator.INFINITE
+            }
+            anim.start()
+            dotsRow.addView(dot)
+        }
+        topRow.addView(dotsRow)
+        bubble.addView(topRow)
+
+        // Sleek animated filling progress bar (شكل تعبئة متدرج متحرك)
+        val fillTrack = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#163530"))
+                cornerRadius = dp(6).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8))
+        }
+        val fillThumb = View(this).apply {
+            background = gradientBg(
+                if (deepMode) "#D4AF37" else "#0284C7",
+                if (deepMode) "#F5D77A" else "#34D399",
+                6
+            )
+            layoutParams = FrameLayout.LayoutParams(dp(18), FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        fillTrack.addView(fillThumb)
+        bubble.addView(fillTrack)
+
+        // Animate fill smoothly from 8% -> 92% while waiting, and rotate Deep Research phases
+        val phaseTexts = if (deepMode) {
+            if (ar) listOf(
+                "🔬 فحص الآيات القرآنية المتعلقة بالسؤال...",
+                "📜 مراجعة الأحاديث النبوية الصحيحة...",
+                "⚖️ جمع الأدلة الفقهية وأقوال المذاهب الأربعة...",
+                "✨ تنسيق الإجابة الشاملة بوضوح..."
+            ) else listOf(
+                "🔬 Checking Quranic verses...",
+                "📜 Reviewing authentic Hadiths...",
+                "⚖️ Gathering Fiqh & Madhhab evidences...",
+                "✨ Formatting comprehensive answer..."
+            )
+        } else {
+            if (ar) listOf(
+                "⚡ جاري تحليل سؤالك بدقة...",
+                "✨ جاري صياغة الإجابة الواضحة..."
+            ) else listOf(
+                "⚡ Analyzing your question...",
+                "✨ Crafting a clear answer..."
+            )
+        }
+
+        fillTrack.post {
+            val maxW = fillTrack.width.coerceAtLeast(dp(120))
+            val fillAnim = android.animation.ValueAnimator.ofInt((maxW * 0.12f).toInt(), (maxW * 0.92f).toInt()).apply {
+                duration = if (deepMode) 9000L else 3800L
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { va ->
+                    val lp = fillThumb.layoutParams
+                    lp.width = va.animatedValue as Int
+                    fillThumb.layoutParams = lp
+                }
+            }
+            fillAnim.start()
+        }
+        for (pIdx in 1 until phaseTexts.size) {
+            statusTv.postDelayed({
+                if (statusTv.isAttachedToWindow) {
+                    statusTv.animate().alpha(0.3f).setDuration(150L).withEndAction {
+                        statusTv.text = phaseTexts[pIdx]
+                        statusTv.animate().alpha(1f).setDuration(200L).start()
+                    }.start()
+                }
+            }, (pIdx * (if (deepMode) 2200L else 1800L)))
+        }
+
         row.addView(avatar); row.addView(bubble)
+        row.alpha = 0f
+        row.translationY = dp(18).toFloat()
+        row.animate().alpha(1f).translationY(0f).setDuration(260L).start()
         return row
     }
 
@@ -2082,9 +2405,9 @@ class MainActivity : AppCompatActivity() {
 
         val box = activeAiChatBox
         if (box != null && box.isAttachedToWindow) {
-            box.addView(buildAiChatBubbleView(userMsg))
+            box.addView(buildAiChatBubbleView(userMsg, animate = true))
             activeAiTypingRow?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
-            val typingRow = buildAiTypingBubbleView()
+            val typingRow = buildAiTypingBubbleView(store.muslimAiDeepMode)
             activeAiTypingRow = typingRow
             box.addView(typingRow)
             updateAiHistoryBadge()
@@ -2099,7 +2422,7 @@ class MainActivity : AppCompatActivity() {
         Thread {
             val reply = try {
                 MuslimAiEngine.setApiKey(store.muslimAiApiKey)
-                MuslimAiEngine.answerWithHistory(clean, histSnap, ar)
+                MuslimAiEngine.answerWithHistory(clean, histSnap, ar, store.muslimAiDeepMode)
             } catch (_: Exception) {
                 if (ar) "حدث خطأ مؤقت أثناء تجهيز الإجابة، حاول مرة أخرى." else "A temporary error occurred. Please try again."
             }
@@ -2117,7 +2440,7 @@ class MainActivity : AppCompatActivity() {
                 val liveBox = activeAiChatBox
                 if (currentTab == 6) {
                     if (liveBox != null && liveBox.isAttachedToWindow) {
-                        liveBox.addView(buildAiChatBubbleView(aiMsg))
+                        liveBox.addView(buildAiChatBubbleView(aiMsg, animate = true))
                         updateAiHistoryBadge()
                         activeAiSendBtn?.isEnabled = true
                         activeAiSendBtn?.alpha = 1f
@@ -2200,54 +2523,55 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { promptUserName() }
         }
         MuslimAiEngine.setApiKey(store.muslimAiApiKey)
-        val aiKeyBtn = TextView(this).apply {
-            text = if (store.muslimAiApiKey.isNotBlank()) "🔑✓" else "🔑"
-            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+        hdrCard.addView(logoView); hdrCard.addView(hdrText); hdrCard.addView(clearHistoryBtn); hdrCard.addView(avatarEditBtn)
+        root.addView(hdrCard)
+
+        // Mode Switcher Bar: ⚡ Fast Mode vs 🔬 Deep Research Mode
+        val modeBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = gradientBg(
-                if (store.muslimAiApiKey.isNotBlank()) "#059669" else "#0284C7",
-                if (store.muslimAiApiKey.isNotBlank()) "#10B981" else "#38BDF8",
-                12
-            )
-            setPadding(dp(9), dp(6), dp(9), dp(6))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(6)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#081C18"))
+                setStroke(dp(1), Color.parseColor("#1E3A34"))
+                cornerRadius = dp(16).toFloat()
             }
-            setOnClickListener {
-                val input = EditText(this@MainActivity).apply {
-                    hint = Strings.tr(store.appLanguage, "الصق مفتاح Gemini أو ChatGPT هنا...", "Paste Gemini or OpenAI API key...")
-                    setText(store.muslimAiApiKey)
-                    setSingleLine(true)
-                    setPadding(dp(14), dp(10), dp(14), dp(10))
-                }
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle(Strings.tr(store.appLanguage, "🔑 تفعيل نموذج الذكاء الاصطناعي", "🔑 Connect AI Model"))
-                    .setMessage(
-                        Strings.tr(
-                            store.appLanguage,
-                            "الحالة الحالية: ${MuslimAiEngine.activeProviderLabel(true)}\n\nيمكنك لصق مفتاح Google Gemini المجاني (من aistudio.google.com) أو مفتاح Groq / OpenAI للحصول على إجابات شرعية وعامة بمستوى جيميناي وتشات جي بي تي بالكامل:",
-                            "Status: ${MuslimAiEngine.activeProviderLabel(false)}\n\nPaste a free Google Gemini API key (aistudio.google.com) or OpenAI/Groq key:"
-                        )
-                    )
-                    .setView(input)
-                    .setPositiveButton(Strings.tr(store.appLanguage, "حفظ وتفعيل", "Save")) { _, _ ->
-                        val k = input.text?.toString()?.trim().orEmpty()
-                        store.muslimAiApiKey = k
-                        MuslimAiEngine.setApiKey(k)
-                        Toast.makeText(
-                            this@MainActivity,
-                            if (k.isNotBlank()) Strings.tr(store.appLanguage, "✅ تم تفعيل ${MuslimAiEngine.activeProviderLabel(true)}", "✅ AI Model Connected")
-                            else Strings.tr(store.appLanguage, "تم الرجوع للوضع المدمج", "Switched to built-in mode"),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        renderTab(6)
-                    }
-                    .setNegativeButton(Strings.tr(store.appLanguage, "إلغاء", "Cancel"), null)
-                    .show()
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
             }
         }
-        hdrCard.addView(logoView); hdrCard.addView(hdrText); hdrCard.addView(aiKeyBtn); hdrCard.addView(clearHistoryBtn); hdrCard.addView(avatarEditBtn)
-        root.addView(hdrCard)
+        val isDeep = store.muslimAiDeepMode
+        val fastTabBtn = TextView(this).apply {
+            text = if (ar) "⚡ النموذج السريع" else "⚡ Fast Model"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+            setTextColor(if (!isDeep) Color.WHITE else Color.parseColor("#94A3B8"))
+            background = if (!isDeep) gradientBg("#059669", "#10B981", 13) else null
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                if (store.muslimAiDeepMode) {
+                    store.muslimAiDeepMode = false
+                    renderTab(6)
+                }
+            }
+        }
+        val deepTabBtn = TextView(this).apply {
+            text = if (ar) "🔬 البحث العميق بالأدلة" else "🔬 Deep Research"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+            setTextColor(if (isDeep) Color.parseColor("#04140F") else Color.parseColor("#94A3B8"))
+            background = if (isDeep) gradientBg("#D4AF37", "#F5D77A", 13) else null
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                if (!store.muslimAiDeepMode) {
+                    store.muslimAiDeepMode = true
+                    renderTab(6)
+                }
+            }
+        }
+        modeBar.addView(fastTabBtn)
+        modeBar.addView(deepTabBtn)
+        root.addView(modeBar)
 
         // Quick question chips
         val chipScroll = HorizontalScrollView(this).apply {
@@ -8329,6 +8653,60 @@ class MainActivity : AppCompatActivity() {
         val curDevSlot = store.activeDeveloperSlot
         val curDevAcc = store.getDevAccount(curDevSlot)
         val curDevDisp = curDevAcc.nameAr.ifBlank { curDevAcc.nameEn }.ifBlank { "المطور #$curDevSlot" }
+
+        // Developer-Only AI Model API Key Configuration (Hidden from Regular Users)
+        MuslimAiEngine.setApiKey(store.muslimAiApiKey)
+        val aiDevCard = makeCard("🤖 مفتاح API لنماذج الذكاء الاصطناعي (للمطورين)", "#38BDF8")
+        val aiStatusTv = TextView(this).apply {
+            text = "الحالة الحالية: ${MuslimAiEngine.activeProviderLabel(true)}\n" +
+                "• يدعم مفاتيح: Google Gemini (AIza...) أو Groq (gsk_...) أو OpenRouter (sk-or-...) أو OpenAI (sk-...)."
+            textSize = 12f; setTextColor(textMuted()); setPadding(0, 0, 0, dp(8))
+        }
+        val aiKeyIn = EditText(this).apply {
+            hint = "الصق مفتاح الـ API هنا..."
+            setText(store.muslimAiApiKey)
+            setTextColor(textPrimary())
+            setHintTextColor(textMuted())
+            setSingleLine(true)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0B2420"))
+                setStroke(dp(1), Color.parseColor("#38BDF8"))
+                cornerRadius = dp(12).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        }
+        val aiBtnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        aiBtnRow.addView(makeBtn("💾 حفظ وتفعيل المفتاح", "#059669", "#10B981") {
+            val k = aiKeyIn.text?.toString()?.trim().orEmpty()
+            store.muslimAiApiKey = k
+            MuslimAiEngine.setApiKey(k)
+            aiStatusTv.text = "الحالة الحالية: ${MuslimAiEngine.activeProviderLabel(true)}\n" +
+                "• يدعم مفاتيح: Google Gemini (AIza...) أو Groq (gsk_...) أو OpenRouter (sk-or-...) أو OpenAI (sk-...)."
+            Toast.makeText(
+                this,
+                if (k.isNotBlank()) "✅ تم تفعيل ${MuslimAiEngine.activeProviderLabel(true)}" else "تم مسح المفتاح والرجوع للوضع المدمج",
+                Toast.LENGTH_SHORT
+            ).show()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        })
+        aiBtnRow.addView(makeBtn("🗑️ مسح", "#DC2626", "#EF4444") {
+            aiKeyIn.setText("")
+            store.muslimAiApiKey = ""
+            MuslimAiEngine.setApiKey("")
+            aiStatusTv.text = "الحالة الحالية: ${MuslimAiEngine.activeProviderLabel(true)}\n" +
+                "• يدعم مفاتيح: Google Gemini (AIza...) أو Groq (gsk_...) أو OpenRouter (sk-or-...) أو OpenAI (sk-...)."
+            Toast.makeText(this, "تم مسح مفتاح الـ API", Toast.LENGTH_SHORT).show()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        })
+        aiDevCard.addView(aiStatusTv)
+        aiDevCard.addView(aiKeyIn)
+        aiDevCard.addView(aiBtnRow)
+        pageCol.addView(aiDevCard)
 
         val secCard = makeCard("🔐 أمان الإسطرلاب وإدارة المطورين (3 مطورين)", "#D4AF37")
         val myGest = store.getDevAstrolabeGesture(curDevSlot)
