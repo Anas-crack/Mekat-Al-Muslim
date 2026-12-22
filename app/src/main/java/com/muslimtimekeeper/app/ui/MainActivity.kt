@@ -2098,6 +2098,7 @@ class MainActivity : AppCompatActivity() {
 
         Thread {
             val reply = try {
+                MuslimAiEngine.setApiKey(store.muslimAiApiKey)
                 MuslimAiEngine.answerWithHistory(clean, histSnap, ar)
             } catch (_: Exception) {
                 if (ar) "حدث خطأ مؤقت أثناء تجهيز الإجابة، حاول مرة أخرى." else "A temporary error occurred. Please try again."
@@ -2198,7 +2199,54 @@ class MainActivity : AppCompatActivity() {
         val avatarEditBtn = makeSenderAvatarView(true, 34).apply {
             setOnClickListener { promptUserName() }
         }
-        hdrCard.addView(logoView); hdrCard.addView(hdrText); hdrCard.addView(clearHistoryBtn); hdrCard.addView(avatarEditBtn)
+        MuslimAiEngine.setApiKey(store.muslimAiApiKey)
+        val aiKeyBtn = TextView(this).apply {
+            text = if (store.muslimAiApiKey.isNotBlank()) "🔑✓" else "🔑"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = gradientBg(
+                if (store.muslimAiApiKey.isNotBlank()) "#059669" else "#0284C7",
+                if (store.muslimAiApiKey.isNotBlank()) "#10B981" else "#38BDF8",
+                12
+            )
+            setPadding(dp(9), dp(6), dp(9), dp(6))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener {
+                val input = EditText(this@MainActivity).apply {
+                    hint = Strings.tr(store.appLanguage, "الصق مفتاح Gemini أو ChatGPT هنا...", "Paste Gemini or OpenAI API key...")
+                    setText(store.muslimAiApiKey)
+                    setSingleLine(true)
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(Strings.tr(store.appLanguage, "🔑 تفعيل نموذج الذكاء الاصطناعي", "🔑 Connect AI Model"))
+                    .setMessage(
+                        Strings.tr(
+                            store.appLanguage,
+                            "الحالة الحالية: ${MuslimAiEngine.activeProviderLabel(true)}\n\nيمكنك لصق مفتاح Google Gemini المجاني (من aistudio.google.com) أو مفتاح Groq / OpenAI للحصول على إجابات شرعية وعامة بمستوى جيميناي وتشات جي بي تي بالكامل:",
+                            "Status: ${MuslimAiEngine.activeProviderLabel(false)}\n\nPaste a free Google Gemini API key (aistudio.google.com) or OpenAI/Groq key:"
+                        )
+                    )
+                    .setView(input)
+                    .setPositiveButton(Strings.tr(store.appLanguage, "حفظ وتفعيل", "Save")) { _, _ ->
+                        val k = input.text?.toString()?.trim().orEmpty()
+                        store.muslimAiApiKey = k
+                        MuslimAiEngine.setApiKey(k)
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (k.isNotBlank()) Strings.tr(store.appLanguage, "✅ تم تفعيل ${MuslimAiEngine.activeProviderLabel(true)}", "✅ AI Model Connected")
+                            else Strings.tr(store.appLanguage, "تم الرجوع للوضع المدمج", "Switched to built-in mode"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        renderTab(6)
+                    }
+                    .setNegativeButton(Strings.tr(store.appLanguage, "إلغاء", "Cancel"), null)
+                    .show()
+            }
+        }
+        hdrCard.addView(logoView); hdrCard.addView(hdrText); hdrCard.addView(aiKeyBtn); hdrCard.addView(clearHistoryBtn); hdrCard.addView(avatarEditBtn)
         root.addView(hdrCard)
 
         // Quick question chips

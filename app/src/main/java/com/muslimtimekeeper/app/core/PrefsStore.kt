@@ -1054,4 +1054,8 @@ class PrefsStore(context: Context) {
         prefs.edit().remove("muslim_ai_chat_json").apply()
     }
 
+    var muslimAiApiKey: String
+        get() = prefs.getString("muslim_ai_api_key", "") ?: ""
+        set(v) { prefs.edit().putString("muslim_ai_api_key", v.trim()).commit() }
+
 }
