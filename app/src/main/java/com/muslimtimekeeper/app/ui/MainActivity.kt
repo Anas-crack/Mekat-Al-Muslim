@@ -122,7 +122,7 @@ class MainActivity : AppCompatActivity() {
         val allFiveDone = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha").all {
             store.getPrayerTaskStatus(scopeKey, it) == "done"
         }
-        if (allFiveDone && store.completeDailyMissionOnce("five_prayers", 5)) {
+        if (allFiveDone && store.completeDailyMissionOnce("five_prayers", 10)) {
             if (showToast) {
                 Toast.makeText(
                     this,
@@ -5452,10 +5452,8 @@ class MainActivity : AppCompatActivity() {
                         val mod100 = store.freeTasbeehCount % 100
                         currentCount = if (mod100 == 0) 100 else mod100
                         vibrateDhikr(mod100 == 0)
-                        if (mod100 == 0) {
-                            store.addObediencePoints(5)
-                            store.completeDailyMissionOnce("tasbeeh_100", 0)
-                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🎉 ما شاء الله! أتممت 100 تسبيحة (+5 نقاط)", "🎉 100 Tasbeeh complete! (+5 pts)"), Toast.LENGTH_SHORT).show()
+                        if (mod100 == 0 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
+                            Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🎉 ما شاء الله! أتممت 100 تسبيحة اليوم (+5 نقاط)", "🎉 100 Tasbeeh complete! (+5 pts)"), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -5943,10 +5941,8 @@ class MainActivity : AppCompatActivity() {
                 store.freeTasbeehCount = newFree
                 store.totalTasbeehCount = store.totalTasbeehCount + 1
                 vibrateDhikr(newFree % 100 == 0)
-                if (newFree % 100 == 0) {
-                    store.addObediencePoints(5)
-                    store.completeDailyMissionOnce("tasbeeh_100", 0)
-                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🎉 أتممت 100 تسبيحة! +5 نقاط طاعة", "🎉 100 Tasbeehs! +5 Obedience Points"), Toast.LENGTH_SHORT).show()
+                if (newFree % 100 == 0 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
+                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🎉 أتممت 100 تسبيحة اليوم! +5 نقاط طاعة", "🎉 100 Tasbeehs! +5 Obedience Points"), Toast.LENGTH_SHORT).show()
                 }
                 freeCountTv.text = Strings.tr(store.appLanguage, "عداد هذا الذكر: $newFree  •  التالي للـ +5 نقاط: ${100 - (newFree % 100)}", "Dhikr Count: $newFree  •  Next +5 pts in: ${100 - (newFree % 100)}")
             }
@@ -7019,7 +7015,6 @@ class MainActivity : AppCompatActivity() {
                         negativeText = Strings.tr(store.appLanguage, "❌ لم أصلِّ بعد", "❌ Not yet")
                     ) {
                         store.setPrayerTaskStatus(statusScopeKey, pKey, "done")
-                        store.addObediencePoints(5)
                         checkAndAwardFivePrayersMission(statusScopeKey, true)
                         vibrateDhikr(true)
                         renderTab(3)
@@ -7185,7 +7180,9 @@ class MainActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 store.setPrayerTaskStatus(statusScopeKey, "Salawat100", "done")
-                store.addObediencePoints(5)
+                if (store.completeDailyMissionOnce("salawat_wird", 5)) {
+                    Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "💚 ما شاء الله! أتممت ورد الصلاة على النبي ﷺ (+5 نقاط)", "💚 Salawat Wird complete! (+5 pts)"), Toast.LENGTH_SHORT).show()
+                }
                 vibrateDhikr(true)
                 renderTab(3)
             }
@@ -7276,6 +7273,12 @@ class MainActivity : AppCompatActivity() {
                             if (it.id == item.id) it.copy(doneDate = today, statusDate = today, statusState = "done") else it
                         }
                         store.saveScheduleItems(updated)
+                        val todaysTasks = updated.filter { it.enabled && (it.days.isEmpty() || todayDow in it.days) }
+                        if (todaysTasks.isNotEmpty() && todaysTasks.all { it.doneDate == today || (it.statusDate == today && (it.statusState == "done" || it.statusState == "excused")) }) {
+                            if (store.completeDailyMissionOnce("schedule_100", 10)) {
+                                Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "🎯 ما شاء الله! أتممت جدولك اليوم 100% (+10 نقاط طاعة)", "🎯 100% Schedule Complete! (+10 pts)"), Toast.LENGTH_LONG).show()
+                            }
+                        }
                         vibrateDhikr(true)
                         renderTab(3)
                     }

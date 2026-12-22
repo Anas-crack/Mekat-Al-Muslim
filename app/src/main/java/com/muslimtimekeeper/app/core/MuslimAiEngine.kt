@@ -762,11 +762,193 @@ object MuslimAiEngine {
         return markers.any { norm.contains(it) }
     }
 
+    private fun decodeHtmlEntities(s: String): String {
+        return s
+            .replace("&nbsp;", " ")
+            .replace("&quot;", "\"")
+            .replace("&amp;", "&")
+            .replace("&#39;", "'")
+            .replace("&#039;", "'")
+            .replace("&laquo;", "«")
+            .replace("&raquo;", "»")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace(Regex("&#(\d+);")) { m ->
+                m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: ""
+            }
+    }
+
+    private fun handleSocialAndConversational(norm: String, isAr: Boolean): String? {
+        // 1. Greetings
+        val greetings = listOf(
+            "السلام عليكم", "سلام عليكم", "اهلا", "مرحبا", "ازيك", "عامل ايه", "اخبارك", "اخبارك ايه",
+            "صباح الخير", "مساء الخير", "هاي", "هلو", "hi", "hello", "salam", "assalamu alaikum", "how are you"
+        )
+        if (greetings.any { norm == it || (norm.length <= 28 && norm.startsWith(it)) }) {
+            return if (isAr) {
+                "وعليكم السلام ورحمة الله وبركاته! أهلاً بك يا صديقي في مسلم AI 🌙\nأنا هنا للدردشة والبحث في الأحكام الفقهية والفتاوى الموثوقة بالمصدر، والتحقق من الأحاديث، ومساعدتك في أي سؤال يخطر ببالك. كيف أساعدك اليوم؟"
+            } else {
+                "Wa Alaikum Assalam! Welcome to Muslim AI 🌙 I can search trusted Islamic & web sources for Fiqh rulings with citations, verify Hadiths, or simply chat with you. How can I help today?"
+            }
+        }
+
+        // 2. Praise / Compliments (مدح)
+        val praiseWords = listOf(
+            "ممتاز", "رائع", "جامد", "عبقري", "شاطر", "برافو", "احسنت", "بحبك", "تسلم ايدك", "تسلم",
+            "عاش", "فخم", "جميل جدا", "حلو اوي", "مبدع", "اسطوره", "بطل", "ذكي", "كفو", "الله ينور",
+            "awesome", "amazing", "great job", "love you", "smart", "brilliant", "good bot", "well done"
+        )
+        if (norm.length <= 55 && praiseWords.any { norm.contains(it) }) {
+            return if (isAr) {
+                "جزاك الله خيراً وبارك فيك! 🤍 كلامك الجميل يسعدني جداً، والفضل كله لله أولاً ثم لدعائكم.\nلو عندك أي سؤال شرعي أو فقهي أو حتى حابب نتكلم في أي موضوع، أنا تحت أمرك دائماً!"
+            } else {
+                "JazakAllahu Khayran! 🤍 Thank you for the kind words — all praise belongs to Allah. Whenever you have a Fiqh question or want to chat, I'm right here!"
+            }
+        }
+
+        // 3. Criticism / Frustration (ذم أو اعتراض)
+        val criticismWords = listOf(
+            "وحش", "سيئ", "غبي", "مش فاهم", "مابتفهمش", "زفت", "غلط", "اجابتك غلط", "كلام فاضي",
+            "فاشل", "رخم", "بارد", "مش عاجبني", "مبتجاوبش", "حافظ", "مش ذكي", "ممل", "تعبان اوي",
+            "bad", "stupid", "wrong", "useless", "terrible", "dumb", "trash", "annoying"
+        )
+        if (norm.length <= 75 && criticismWords.any { norm.contains(it) }) {
+            return if (isAr) {
+                "أعتذر لك جداً لو إجابتي لم تعجبك أو لم تكن على قدر توقعك! 🙏\nأتقبل نقدك بكل صدر رحب لأن هدفي هو مساعدتك فعلاً. اكتب لي سؤالك بأي صيغة تحبها وسأبحث لك مباشرة على الإنترنت في المصادر الموثوقة وأعطيك الخلاصة بالمصدر بإذن الله."
+            } else {
+                "I sincerely apologize if my answer fell short! 🙏 I truly appreciate honest feedback. Please tell me what you're looking for in your own words and I'll search trusted online sources for you right away."
+            }
+        }
+
+        // 4. Emotional Support / Venting (فضفضة وضيق)
+        val emotionWords = listOf(
+            "مخنوق", "حزين", "مكتئب", "زهقان", "متضايق", "مهموم", "قلقان", "تعبان نفسيا", "حاسس بضيق",
+            "مضغوط", "مكسور", "مش قادر", "sad", "depressed", "anxious", "stressed", "lonely", "tired of life"
+        )
+        if (norm.length <= 80 && emotionWords.any { norm.contains(it) }) {
+            return if (isAr) {
+                "هوّن على نفسك يا صديقي، الله معك ولا يضيع عبده أبداً 🤍\n" +
+                    "قال الله تعالى: ﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾ [الرعد: 28]، وقال: ﴿فَإِنَّ مَعَ الْعُسْرِ يُسْرًا﴾.\n\n" +
+                    "🤲 جرّب أن تقول الآن بقلب حاضر:\n" +
+                    "«لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ»\n" +
+                    "«يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ أَصْلِحْ لِي شَأْنِي كُلَّهُ وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ»\n\n" +
+                    "💬 لو حابب تحكي لي إيه اللي مضايقك، أنا سامعك بكل اهتمام."
+            } else {
+                "Take a deep breath — Allah is closer to you than you think 🤍 «Verily, with hardship comes ease» (Quran 94:6). Try saying: «Ya Hayyu Ya Qayyum, bi-rahmatika astaghith». Feel free to share what's on your mind."
+            }
+        }
+
+        // 5. Identity / Meta questions
+        val metaWords = listOf("انت مين", "اسمك ايه", "مين عملك", "بتعرف تعمل ايه", "who are you", "what is your name", "what can you do")
+        if (metaWords.any { norm.contains(it) }) {
+            return if (isAr) {
+                "أنا **مسلم AI** 🌙، مساعدك الذكي داخل تطبيق **ميقات المسلم**.\n" +
+                    "• أبحث لك مباشرة على الإنترنت في المصادر الفقهية الموثوقة (إسلام سؤال وجواب، إسلام ويب، موقع الشيخ ابن باز، دار الإفتاء) وأعطيك الحكم بالمصدر.\n" +
+                    "• أتحقق من صحة الأحاديث عبر الموسوعة الحديثية (الدرر السنية).\n" +
+                    "• وأدردش معك بطبيعية في أي موضوع أو سؤال يومي. جرّب تسألني أي شيء الآن!"
+            } else {
+                "I'm **Muslim AI** 🌙 inside **Miqat Al-Muslim**. I search trusted Islamic sources online (IslamQA, IslamWeb, BinBaz, Dorar.net) to give you Fiqh rulings with sources, verify Hadiths, and chat naturally!"
+            }
+        }
+
+        return null
+    }
+
+    private fun searchIslamQaDirect(query: String, isAr: Boolean): String? {
+        return try {
+            val lang = if (isAr) "ar" else "en"
+            val enc = URLEncoder.encode(query.trim(), "UTF-8")
+            val html = httpGet("https://islamqa.info/$lang/search?q=$enc", timeoutMs = 8000) ?: return null
+            // Extract answer links & titles
+            val linkRegex = Regex("href=\"https?://islamqa\.info/$lang/answers/(\d+)/[^\"]*\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+            val matches = linkRegex.findAll(html).mapNotNull { m ->
+                val id = m.groupValues[1]
+                val title = decodeHtmlEntities(stripHtml(m.groupValues[2])).trim()
+                if (title.length >= 10) id to title else null
+            }.distinctBy { it.first }.take(3).toList()
+            if (matches.isEmpty()) return null
+
+            // Try fetching the top fatwa page to extract its actual summary / ruling!
+            val topId = matches[0].first
+            val topTitle = matches[0].second
+            val pageHtml = httpGet("https://islamqa.info/$lang/answers/$topId", timeoutMs = 7000)
+            var extractedSummary = ""
+            if (!pageHtml.isNullOrBlank()) {
+                val sumMatch = Regex("<section[^>]*class=\"[^\"]*content[^\"]*\"[^>]*>(.*?)</section>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                    .find(pageHtml)
+                    ?: Regex("<div[^>]*class=\"[^\"]*single_fatwa__answer[^\"]*\"[^>]*>(.*?)</div>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                        .find(pageHtml)
+                if (sumMatch != null) {
+                    val clean = decodeHtmlEntities(stripHtml(sumMatch.groupValues[1])).trim()
+                    if (clean.length > 40) {
+                        extractedSummary = if (clean.length > 680) clean.take(680).substringBeforeLast(" ") + "..." else clean
+                    }
+                }
+            }
+
+            val sb = StringBuilder()
+            sb.append(if (isAr) "⚖️ الحكم الشرعي والبحث الفقهي:\n\n" else "⚖️ Islamic Fiqh Ruling:\n\n")
+            sb.append("📌 **$topTitle**\n\n")
+            if (extractedSummary.isNotBlank()) {
+                sb.append("$extractedSummary\n\n")
+            }
+            if (matches.size > 1) {
+                sb.append(if (isAr) "🔎 فتاوى مرتبطة أخرى:\n" else "🔎 Related Fatwas:\n")
+                for ((id, t) in matches.drop(1)) {
+                    sb.append("• $t (فتوى #$id)\n")
+                }
+                sb.append("\n")
+            }
+            sb.append(if (isAr) "📚 المصدر: موقع إسلام سؤال وجواب (IslamQA.info — فتوى رقم $topId)" else "📚 Source: IslamQA.info (Fatwa #$topId)")
+            sb.toString().trim()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun searchBinBazDirect(query: String): String? {
+        return try {
+            val enc = URLEncoder.encode(query.trim(), "UTF-8")
+            val html = httpGet("https://binbaz.org.sa/search?q=$enc", timeoutMs = 7500) ?: return null
+            val itemRegex = Regex("href=\"(https?://binbaz\.org\.sa/fatwas/\d+/[^\"]*)\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+            val found = itemRegex.findAll(html).mapNotNull { m ->
+                val url = m.groupValues[1]
+                val title = decodeHtmlEntities(stripHtml(m.groupValues[2])).trim()
+                if (title.length >= 10) url to title else null
+            }.distinctBy { it.first }.take(3).toList()
+            if (found.isEmpty()) return null
+
+            var bodySnippet = ""
+            val detailHtml = httpGet(found[0].first, timeoutMs = 6500)
+            if (!detailHtml.isNullOrBlank()) {
+                val art = Regex("<div[^>]*class=\"[^\"]*article-content[^\"]*\"[^>]*>(.*?)</div>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                    .find(detailHtml)
+                if (art != null) {
+                    val clean = decodeHtmlEntities(stripHtml(art.groupValues[1])).trim()
+                    if (clean.length > 40) {
+                        bodySnippet = if (clean.length > 650) clean.take(650).substringBeforeLast(" ") + "..." else clean
+                    }
+                }
+            }
+            val sb = StringBuilder("⚖️ فتوى شرعية موثقة:\n\n")
+            sb.append("📌 **${found[0].second}**\n\n")
+            if (bodySnippet.isNotBlank()) sb.append("$bodySnippet\n\n")
+            if (found.size > 1) {
+                sb.append("🔎 فتاوى ذات صلة:\n")
+                for ((_, t) in found.drop(1)) sb.append("• $t\n")
+                sb.append("\n")
+            }
+            sb.append("📚 المصدر: الموقع الرسمي لسماحة الشيخ ابن باز (binbaz.org.sa)")
+            sb.toString().trim()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun searchDorarHadith(query: String): String? {
         return try {
             val stop = Regex("(ما حكم|هل اللعب|هل يجوز|هل حرام|ما صحة|هل صح|تحقق من|دليل|حديث|صحة حديث|في الاسلام|حرام|حلال)")
-            val cleanQ = query.replace(stop, " ").replace(Regex("\\s+"), " ").trim().ifBlank { query }
-            // Keep Dorar query focused (max 6 meaningful words so Dorar doesn't match random filler words)
+            val cleanQ = query.replace(stop, " ").replace(Regex("\s+"), " ").trim().ifBlank { query }
             val focusedWords = extractContentKeywords(cleanQ).take(6)
             val searchKey = if (focusedWords.isNotEmpty()) focusedWords.joinToString(" ") else cleanQ
             val encoded = URLEncoder.encode(searchKey, "UTF-8")
@@ -775,15 +957,18 @@ object MuslimAiEngine {
             if (html.isBlank()) return null
 
             val blocks = Regex("<div class=\"hadith\"[^>]*>(.*?)</div>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-                .findAll(html).map { stripHtml(it.groupValues[1]) }.filter { it.length > 15 }.toList()
+                .findAll(html).map { decodeHtmlEntities(stripHtml(it.groupValues[1])) }.filter { it.length > 15 }.toList()
             val infos = Regex("<div class=\"hadith-info\"[^>]*>(.*?)</div>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-                .findAll(html).map { stripHtml(it.groupValues[1]) }.toList()
+                .findAll(html).map { decodeHtmlEntities(stripHtml(it.groupValues[1])) }.toList()
 
             if (blocks.isEmpty()) return null
 
-            // STRICT RELEVANCE FILTER: never return off-topic hadiths!
+            val kws = extractContentKeywords(searchKey)
             val relevantPairs = blocks.mapIndexed { idx, txt -> txt to infos.getOrNull(idx).orEmpty() }
-                .filter { (txt, _) -> isRelevantResult(searchKey, txt) }
+                .filter { (txt, _) ->
+                    val nt = normalize(txt)
+                    kws.isEmpty() || kws.any { kw -> nt.contains(kw) || (kw.length >= 4 && nt.contains(kw.take(kw.length - 1))) }
+                }
                 .take(3)
 
             if (relevantPairs.isEmpty()) return null
@@ -792,45 +977,92 @@ object MuslimAiEngine {
             sb.append("📚 نتائج التحقق من الموسوعة الحديثية (الدرر السنية):\n\n")
             for ((txt, info) in relevantPairs) {
                 sb.append("• $txt\n")
-                if (info.isNotBlank()) {
-                    sb.append("  📌 $info\n")
-                }
+                if (info.isNotBlank()) sb.append("  📌 $info\n")
                 sb.append("\n")
             }
+            sb.append("📚 المصدر: الموسوعة الحديثية — الدرر السنية (dorar.net)")
             sb.toString().trim()
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun searchIslamicFatwaWeb(query: String): String? {
+    private fun searchDuckDuckGoLite(query: String, islamicOnly: Boolean, isAr: Boolean): String? {
         return try {
-            val focusedWords = extractContentKeywords(query).take(7)
-            val cleanQuery = if (focusedWords.isNotEmpty()) focusedWords.joinToString(" ") else query
-            val q = URLEncoder.encode("site:islamqa.info OR site:islamweb.net $cleanQuery", "UTF-8")
-            val html = httpGet("https://html.duckduckgo.com/html/?q=$q", timeoutMs = 7500) ?: return null
-            val titles = Regex("class=\"result__a\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-                .findAll(html).map { stripHtml(it.groupValues[1]) }.toList()
-            val snippets = Regex("class=\"result__snippet\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-                .findAll(html).map { stripHtml(it.groupValues[1]) }.toList()
+            val focusedWords = extractContentKeywords(query).take(8)
+            val baseQ = if (focusedWords.isNotEmpty()) focusedWords.joinToString(" ") else query.trim()
+            val finalQ = if (islamicOnly) {
+                "($baseQ) (site:islamqa.info OR site:islamweb.net OR site:binbaz.org.sa OR site:dar-alifta.org)"
+            } else baseQ
+            val enc = URLEncoder.encode(finalQ, "UTF-8")
+            val html = httpGet("https://lite.duckduckgo.com/lite/?q=$enc", timeoutMs = 8000)
+                ?: httpGet("https://html.duckduckgo.com/html/?q=$enc", timeoutMs = 8000)
+                ?: return null
+
+            val titles = Regex("class=['\"]result-(?:link|a)['\"][^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                .findAll(html).map { decodeHtmlEntities(stripHtml(it.groupValues[1])).trim() }.filter { it.length > 5 }.toList()
+            val snippets = Regex("class=['\"]result-(?:snippet|__snippet)['\"][^>]*>(.*?)</(?:td|a|div)>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                .findAll(html).map { decodeHtmlEntities(stripHtml(it.groupValues[1])).trim() }.filter { it.length > 20 }.toList()
+
             if (snippets.isEmpty()) return null
+            val pairs = snippets.take(3).mapIndexed { idx, snip -> titles.getOrNull(idx).orEmpty() to snip }
 
-            // STRICT RELEVANCE FILTER: reject off-topic fatwa snippets!
-            val relevant = snippets.mapIndexed { idx, snip ->
-                val title = titles.getOrNull(idx).orEmpty()
-                title to snip
-            }.filter { (title, snip) ->
-                isRelevantResult(cleanQuery, "$title $snip")
-            }.take(3)
-
-            if (relevant.isEmpty()) return null
-
-            val sb = StringBuilder("🕌 ملخص الفتاوى الشرعية الموثوقة (إسلام سؤال وجواب / إسلام ويب):\n\n")
-            for ((t, s) in relevant) {
-                if (t.isNotBlank()) sb.append("• $t\n")
+            val header = if (islamicOnly) {
+                if (isAr) "🕌 خلاصة الفتاوى والأحكام من المصادر الموثوقة:\n\n" else "🕌 Trusted Islamic Fatwa Summary:\n\n"
+            } else {
+                if (isAr) "🌐 نتائج البحث المباشر من الإنترنت:\n\n" else "🌐 Live Web Search Results:\n\n"
+            }
+            val sb = StringBuilder(header)
+            for ((t, s) in pairs) {
+                if (t.isNotBlank()) sb.append("• **$t**\n")
                 sb.append("  $s\n\n")
             }
+            sb.append(
+                if (islamicOnly) {
+                    if (isAr) "📚 المصادر: إسلام سؤال وجواب / إسلام ويب / موقع الشيخ ابن باز / دار الإفتاء"
+                    else "📚 Sources: IslamQA / IslamWeb / BinBaz / Dar al-Ifta"
+                } else {
+                    if (isAr) "📚 المصدر: بحث الويب المباشر" else "📚 Source: Live Web Search"
+                }
+            )
             sb.toString().trim()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun searchWikipediaGeneral(query: String, isAr: Boolean): String? {
+        return try {
+            val lang = if (isAr) "ar" else "en"
+            val enc = URLEncoder.encode(query.trim(), "UTF-8")
+            val raw = httpGet(
+                "https://$lang.wikipedia.org/w/api.php?action=query&list=search&srsearch=$enc&utf8=1&format=json&srlimit=2",
+                timeoutMs = 7000
+            ) ?: return null
+            val arr = JSONObject(raw).optJSONObject("query")?.optJSONArray("search") ?: return null
+            if (arr.length() == 0) return null
+            val first = arr.getJSONObject(0)
+            val title = first.optString("title", "").trim()
+            val snippet = decodeHtmlEntities(stripHtml(first.optString("snippet", ""))).trim()
+            if (title.isBlank()) return null
+
+            // Fetch clean intro extract for the matched page
+            val sumRaw = httpGet(
+                "https://$lang.wikipedia.org/api/rest_v1/page/summary/${URLEncoder.encode(title.replace(" ", "_"), "UTF-8")}",
+                timeoutMs = 6000
+            )
+            val extract = if (!sumRaw.isNullOrBlank()) {
+                JSONObject(sumRaw).optString("extract", "").trim()
+            } else ""
+
+            val body = extract.ifBlank { snippet }
+            if (body.length < 25) return null
+            val trimmedBody = if (body.length > 620) body.take(620).substringBeforeLast(" ") + "..." else body
+            if (isAr) {
+                "📖 **$title**\n\n$trimmedBody\n\n📚 المصدر: الموسوعة الحرة (ويكيبيديا)"
+            } else {
+                "📖 **$title**\n\n$trimmedBody\n\n📚 Source: Wikipedia"
+            }
         } catch (_: Exception) {
             null
         }
@@ -843,62 +1075,50 @@ object MuslimAiEngine {
     fun answerWithHistory(question: String, history: List<Pair<Boolean, String>>, isAr: Boolean): String {
         val q = question.trim()
         if (q.isEmpty()) {
-            return if (isAr) "السلام عليكم! اسألني أي سؤال شرعي أو حديثي وسأجيبك بالدليل من القرآن والسنة الصحيحة 🕌"
-            else "Assalamu Alaikum! Ask any Islamic question for an answer with Quran & Hadith evidence 🕌"
+            return if (isAr) "السلام عليكم! اسألني أي سؤال شرعي أو فقهي أو عام وسأبحث لك وأجيبك بالمصدر 🕌"
+            else "Assalamu Alaikum! Ask any Islamic or general question and I'll search and answer with sources 🕌"
         }
 
         val norm = normalize(q)
 
-        // 1. Greetings
-        if (norm in listOf("السلام عليكم", "سلام عليكم", "اهلا", "مرحبا", "ازيك", "عامل ايه", "صباح الخير", "مساء الخير", "hi", "hello", "salam")) {
-            return if (isAr) {
-                "وعليكم السلام ورحمة الله وبركاته! أهلاً بك في مسلم AI 🌙\nاسألني في الأحكام الفقهية، الحلال والحرام، صحة الأحاديث، العبادات، أو أي ظرف شخصي يواجهك وسآخذ وأعطي معك في الإجابة بالدليل."
-            } else {
-                "Wa Alaikum Assalam! Welcome to Muslim AI 🌙 Ask me about Islamic rulings, Hadith authenticity, worship, or any follow-up situation."
-            }
-        }
+        // 1. Warm Conversational Layer (greetings, praise/مدح, criticism/ذم, emotional support, identity)
+        handleSocialAndConversational(norm, isAr)?.let { return it }
 
-        // 2. Dynamic Multi-Turn Conversational & Real-Life Excuse Engine (checks active topic & follow-up intent FIRST!)
+        // 2. Dynamic Multi-Turn Conversational & Real-Life Excuse Engine
         resolveDynamicConversation(q, history, isAr)?.let { return it }
 
         // 3. Instant Verified Offline Fiqh, Seerah & Hadith Knowledge Base
         matchLocalKnowledge(q, isAr)?.let { return it }
 
-        // 4. Explicit Hadith verification -> Dorar.net with strict relevance filter
+        // 4. Explicit Hadith verification -> Dorar.net Live Encyclopedia
         val isHadithQ = norm.contains("حديث") || norm.contains("صحه") || norm.contains("راوي") || norm.contains("hadith")
         if (isHadithQ) {
             searchDorarHadith(q)?.let { return it }
         }
 
-        // 5. Religious ruling query -> relevance-gated IslamQA/IslamWeb + Dorar.net
+        // 5. Live Multi-Source Islamic Fiqh Search (IslamQA -> BinBaz -> DuckDuckGo Islamic -> Dorar)
         val activeTopic = inferConversationTopic(norm, history)
-        if (isReligiousRulingQuery(norm) || activeTopic != ChatTopic.GENERAL) {
-            val fatwa = searchIslamicFatwaWeb(q)
-            val dorar = if (isHadithQ) searchDorarHadith(q) else null
-            if (!fatwa.isNullOrBlank() && !dorar.isNullOrBlank()) {
-                return "$fatwa\n\n$dorar"
-            }
-            if (!fatwa.isNullOrBlank()) return fatwa
-            if (!dorar.isNullOrBlank()) return dorar
-
-            return if (isAr) {
-                "⚖️ فهمت سؤالك، وحتى أعطيك حكماً شرعياً دقيقاً بدون تخمين:\n\n" +
-                    "• هل يمكنك توضيح السؤال بجملة محددة (مثال: «ما حكم كذا في الصلاة/الصيام/المعاملات» أو «ما صحة حديث كذا»)؟\n" +
-                    "• وللحالات الشخصية الدقيقة والخاصة، يُنصح دائماً بالتواصل مع دار الإفتاء أو أحد العلماء الثقات."
-            } else {
-                "⚖️ To give you an accurate, evidence-based Islamic ruling without guessing, could you state your question in one clear phrase? For detailed personal cases, consulting a qualified scholar is always best."
-            }
+        val isRel = isReligiousRulingQuery(norm) || activeTopic != ChatTopic.GENERAL
+        if (isRel) {
+            searchIslamQaDirect(q, isAr)?.let { return it }
+            if (isAr) searchBinBazDirect(q)?.let { return it }
+            searchDuckDuckGoLite(q, islamicOnly = true, isAr = isAr)?.let { return it }
+            searchDorarHadith(q)?.let { return it }
         }
 
-        // 6. General fallback (strictly relevance-gated so unrelated junk is NEVER returned)
-        searchIslamicFatwaWeb(q)?.let { return it }
+        // 6. General Live Web Search (Islamic sources first if relevant, then open Web + Wikipedia for general questions)
+        searchIslamQaDirect(q, isAr)?.let { return it }
+        searchDuckDuckGoLite(q, islamicOnly = false, isAr = isAr)?.let { return it }
+        if (!isRel) {
+            searchWikipediaGeneral(q, isAr)?.let { return it }
+        }
         searchDorarHadith(q)?.let { return it }
 
         return if (isAr) {
-            "🌙 أنا مسلم AI — أساعدك في الأسئلة الشرعية، الأحكام الفقهية، العبادات، صحة الأحاديث، والمواقف اليومية.\n" +
-                "وضّح لي سؤالك أو الموقف الذي تقصده وسأجيبك بدقة وبالدليل إن شاء الله."
+            "🌐 لم أتمكن من الوصول لنتائج الإنترنت حالياً (تأكد من اتصال الإنترنت).\n" +
+                "جرّب إعادة صياغة السؤال في جملة واضحة (مثلاً: «ما حكم كذا...» أو «ما صحة حديث كذا...») وسأبحث لك فوراً بالمصدر الموثوق 🤍"
         } else {
-            "🌙 I'm Muslim AI — specialized in authentic Islamic rulings, worship, Hadith, and everyday guidance. Share your question clearly and I'll answer with evidence."
+            "🌐 I couldn't reach live online search right now (please check your internet connection). Try rephrasing your question clearly and I'll search trusted sources for you 🤍"
         }
     }
 
@@ -957,7 +1177,7 @@ object MuslimAiEngine {
         if (curated != null) {
             return if (isAr) "📜 حدث في مثل هذا اليوم ($h):\n\n$curated" else "📜 Islamic History ($h):\n\n$curated"
         }
-        val fatwa = searchIslamicFatwaWeb("حدث في مثل هذا اليوم الهجري $h")
+        val fatwa = searchDuckDuckGoLite("حدث في مثل هذا اليوم الهجري $h", islamicOnly = true, isAr = isAr)
         if (!fatwa.isNullOrBlank()) return fatwa
         return if (isAr) {
             "📅 التاريخ الهجري اليوم: $h\n\nتذكّر أن كل يوم في حياة المسلم فرصة للذكر وتلاوة القرآن وصلة الرحم والصدقة."

@@ -18,6 +18,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -44,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muslimtimekeeper.app.core.AdhkarData
+import com.muslimtimekeeper.app.core.FreeTasbeehData
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.core.TasbeehItem
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
@@ -497,6 +503,9 @@ private fun FocusedDhikrReaderView(
     val isDone = curCount >= target
     val completedTotal = items.indices.count { counts[it] >= items[it].target.coerceAtLeast(1) }
 
+    var showIndexDrawer by remember { mutableStateOf(false) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -550,21 +559,51 @@ private fun FocusedDhikrReaderView(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = extra.warmCardBg,
-                border = BorderStroke(1.dp, extra.gold.copy(alpha = 0.5f)),
-                modifier = Modifier.clickable {
-                    counts[safeIndex] = 0
-                    store.setAdhkarItemCount(section.id, safeIndex, 0)
-                }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (isAr) "تصفير" else "Reset",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = extra.gold,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary,
+                    border = BorderStroke(1.dp, extra.gold),
+                    modifier = Modifier.clickable { showIndexDrawer = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FormatListNumbered,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isAr) "الفهرس" else "Index",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = extra.warmCardBg,
+                    border = BorderStroke(1.dp, extra.gold.copy(alpha = 0.5f)),
+                    modifier = Modifier.clickable {
+                        counts[safeIndex] = 0
+                        AdhkarLiveSessionCache.sessionCounts[section.id] = counts.toMutableList()
+                        store.setAdhkarItemCount(section.id, safeIndex, 0)
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = if (isAr) "تصفير" else "Reset",
+                        tint = extra.gold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp).size(16.dp)
+                    )
+                }
             }
         }
 
@@ -712,16 +751,19 @@ private fun FocusedDhikrReaderView(
                         AdhkarLiveSessionCache.sessionIndex[section.id] = safeIndex
                         store.totalTasbeehCount = store.totalTasbeehCount + 1
                         if (nextVal == target) {
-                            store.addObediencePoints(2)
                             val allCompletedNow = items.indices.all { idx ->
                                 val c = if (idx == safeIndex) nextVal else counts[idx]
                                 c >= items[idx].target.coerceAtLeast(1)
                             }
                             if (allCompletedNow) {
-                                val (missionId, missionMsgAr, missionMsgEn) = when (section.id) {
-                                    0 -> Triple("morning_adhkar", "☀️ ما شاء الله! أتممت أذكار الصباح (+5 نقاط في طاعتك)", "☀️ Morning Adhkar complete! (+5 pts)")
-                                    1 -> Triple("evening_adhkar", "🌆 ما شاء الله! أتممت أذكار المساء (+5 نقاط في طاعتك)", "🌆 Evening Adhkar complete! (+5 pts)")
-                                    3 -> Triple("sleep_adhkar", "🌙 ما شاء الله! أتممت أذكار النوم (+5 نقاط في طاعتك)", "🌙 Sleep Adhkar complete! (+5 pts)")
+                                val (missionId, missionMsgAr, missionMsgEn) = when {
+                                    section.id == 0 -> Triple("morning_adhkar", "☀️ ما شاء الله! أتممت أذكار الصباح (+5 نقاط في طاعتك)", "☀️ Morning Adhkar complete! (+5 pts)")
+                                    section.id == 1 -> Triple("evening_adhkar", "🌆 ما شاء الله! أتممت أذكار المساء (+5 نقاط في طاعتك)", "🌆 Evening Adhkar complete! (+5 pts)")
+                                    section.id == 2 -> Triple("post_prayer_adhkar", "🕌 ما شاء الله! أتممت أذكار بعد الصلاة (+5 نقاط)", "🕌 Post-Prayer Adhkar complete! (+5 pts)")
+                                    section.id == 3 -> Triple("sleep_adhkar", "🌙 ما شاء الله! أتممت أذكار النوم (+5 نقاط في طاعتك)", "🌙 Sleep Adhkar complete! (+5 pts)")
+                                    section.id == 4 -> Triple("waking_adhkar", "🌅 ما شاء الله! أتممت أذكار الاستيقاظ (+5 نقاط)", "🌅 Waking Adhkar complete! (+5 pts)")
+                                    section.id == 6 -> Triple("salawat_wird", "💚 ما شاء الله! أتممت ورد الصلاة على النبي ﷺ (+5 نقاط)", "💚 Salawat Wird complete! (+5 pts)")
+                                    section.id >= 100 -> Triple("hisn_adhkar", "🛡️ ما شاء الله! أتممت باباً من حصن المسلم (+5 نقاط)", "🛡️ Hisn Al-Muslim chapter complete! (+5 pts)")
                                     else -> Triple("", "", "")
                                 }
                                 if (missionId.isNotEmpty() && store.completeDailyMissionOnce(missionId, 5)) {
@@ -785,6 +827,243 @@ private fun FocusedDhikrReaderView(
             }
         }
     }
+
+    // Stylish Sliding Dhikr Index Drawer (درج فهرس الأذكار للقفز لأي ذكر فوراً)
+    DhikrIndexDrawerOverlay(
+        visible = showIndexDrawer,
+        isAr = isAr,
+        title = if (isAr) "📋 فهرس ${section.titleAr} (${items.size})" else "📋 ${section.titleEn} Index (${items.size})",
+        items = items,
+        selectedIndex = safeIndex,
+        completedMask = items.indices.map { i -> counts.getOrElse(i) { 0 } >= items[i].target.coerceAtLeast(1) },
+        savedCounts = null,
+        onDismiss = { showIndexDrawer = false },
+        onSelect = { idx ->
+            currentIndex = idx
+            AdhkarLiveSessionCache.sessionIndex[section.id] = idx
+            showIndexDrawer = false
+        }
+    )
+    }
+}
+
+/**
+ * Reusable Stylish Bottom-Sheet Index Drawer for Adhkar & 150 Free Tasbeeh
+ */
+@Composable
+private fun DhikrIndexDrawerOverlay(
+    visible: Boolean,
+    isAr: Boolean,
+    title: String,
+    items: List<TasbeehItem>,
+    selectedIndex: Int,
+    completedMask: List<Boolean>?,
+    savedCounts: ((Int) -> Int)?,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit
+) {
+    val extra = LocalMiqatColors.current
+    var searchQuery by remember(visible) { mutableStateOf("") }
+
+    if (visible) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.52f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onDismiss() }
+        )
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(260)),
+        exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(220)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Surface(
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, extra.gold.copy(alpha = 0.55f)),
+                tonalElevation = 8.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.82f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { /* consume clicks inside sheet */ }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(44.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(extra.gold.copy(alpha = 0.5f))
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = extra.warmCardBg,
+                            modifier = Modifier.clickable { onDismiss() }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = extra.gold,
+                                modifier = Modifier.padding(6.dp).size(18.dp)
+                            )
+                        }
+                    }
+
+                    if (items.size > 6) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            placeholder = {
+                                Text(
+                                    text = if (isAr) "ابحث برقم الذكر أو كلماته..." else "Search by number or text...",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Search, contentDescription = null, tint = extra.gold, modifier = Modifier.size(18.dp))
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    val filtered = remember(items, searchQuery) {
+                        val q = searchQuery.trim().lowercase()
+                        items.mapIndexed { idx, item -> idx to item }.filter { (idx, item) ->
+                            q.isEmpty() ||
+                                "${idx + 1}".contains(q) ||
+                                item.titleAr.lowercase().contains(q) ||
+                                item.titleEn.lowercase().contains(q) ||
+                                item.textAr.lowercase().contains(q) ||
+                                item.textEn.lowercase().contains(q)
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 18.dp)
+                    ) {
+                        itemsIndexed(filtered, key = { _, pair -> pair.first }) { _, (origIdx, item) ->
+                            val isSelected = (origIdx == selectedIndex)
+                            val isItemDone = completedMask?.getOrNull(origIdx) == true
+                            val savedCnt = savedCounts?.invoke(origIdx) ?: 0
+                            val snippet = (if (isAr) item.textAr else item.textEn)
+                                .replace("\n", " ")
+                                .trim()
+                                .let { if (it.length > 68) it.take(68) + "…" else it }
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = when {
+                                    isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    isItemDone -> Color(0xFF10B981).copy(alpha = 0.08f)
+                                    else -> MaterialTheme.colorScheme.background
+                                },
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) extra.gold else extra.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelect(origIdx) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isItemDone) Color(0xFF059669)
+                                        else if (isSelected) MaterialTheme.colorScheme.primary
+                                        else extra.warmCardBg,
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = if (isItemDone) "✓" else "${origIdx + 1}",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isItemDone || isSelected) Color.White else extra.gold
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isAr) item.titleAr else item.titleEn,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = snippet,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = extra.subtleText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = extra.warmCardBg
+                                    ) {
+                                        Text(
+                                            text = if (savedCounts != null) {
+                                                if (savedCnt > 0) "$savedCnt" else "×${item.target}"
+                                            } else "×${item.target}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = extra.gold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -799,174 +1078,264 @@ private fun FreeTasbeehComposeView(
 ) {
     val extra = LocalMiqatColors.current
     val context = LocalContext.current
-    val phrases = remember(isAr) {
-        if (isAr) listOf("سبحان الله", "الحمد لله", "الله أكبر", "أستغفر الله", "لا إله إلا الله", "اللهم صل على محمد")
-        else listOf("SubhanAllah", "Alhamdulillah", "Allahu Akbar", "Astaghfirullah", "La ilaha illallah", "Salawat")
-    }
-    var selectedPhraseIdx by remember { mutableIntStateOf(store.freeTasbeehPhraseIdx.coerceIn(0, phrases.lastIndex)) }
-    var targetMode by remember { mutableIntStateOf(store.freeTasbeehTargetMode) } // 33, 99, 0 (open)
-    var count by remember { mutableIntStateOf(store.freeTasbeehSavedCount) }
+    val allDhikrs = remember { FreeTasbeehData.items150 }
+    var selectedPhraseIdx by remember { mutableIntStateOf(store.freeTasbeehPhraseIdx.coerceIn(0, allDhikrs.lastIndex)) }
+    var targetMode by remember { mutableIntStateOf(store.freeTasbeehTargetMode) }
+    var count by remember { mutableIntStateOf(store.getFreeTasbeehCount(selectedPhraseIdx)) }
+    var showDrawer by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        // Top Bar
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, extra.cardBorder),
-                    modifier = Modifier.clickable { onBack() }
+    val currentItem = allDhikrs[selectedPhraseIdx]
+    val quickIndices = remember { listOf(0, 1, 2, 3, 4, 20, 40, 9) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, extra.cardBorder),
+                        modifier = Modifier.clickable { onBack() }
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowForward,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (isAr) "الأذكار" else "Back",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (isAr) "📿 السبحة الحرة" else "📿 Free Tasbeeh",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary,
+                        border = BorderStroke(1.dp, extra.gold),
+                        modifier = Modifier.clickable { showDrawer = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MenuBook,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isAr) "150 ذكراً" else "150",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = extra.warmCardBg,
+                        border = BorderStroke(1.2.dp, extra.gold),
+                        modifier = Modifier.clickable { showDrawer = true }
+                    ) {
                         Text(
-                            text = if (isAr) "الأذكار" else "Back",
+                            text = if (isAr) "📋 فتح درج الأذكار (150) ▾" else "📋 Open 150 Dhikr Drawer ▾",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary
+                            color = extra.gold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                    quickIndices.forEach { idx ->
+                        val item = allDhikrs[idx]
+                        val sel = idx == selectedPhraseIdx
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, if (sel) extra.gold else extra.cardBorder),
+                            modifier = Modifier.clickable {
+                                selectedPhraseIdx = idx
+                                store.freeTasbeehPhraseIdx = idx
+                                count = store.getFreeTasbeehCount(idx)
+                            }
+                        ) {
+                            Text(
+                                text = if (isAr) item.titleAr.substringAfter(". ") else item.titleEn.substringAfter(". "),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, extra.gold.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showDrawer = true }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isAr) currentItem.textAr else currentItem.textEn,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 17.sp,
+                                lineHeight = 27.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (isAr) "ذكر ${selectedPhraseIdx + 1} من 150 • اضغط لتغيير الذكر من الدرج"
+                            else "Dhikr ${selectedPhraseIdx + 1} of 150 • Tap to choose from drawer",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = extra.gold
                         )
                     }
                 }
-                Text(
-                    text = if (isAr) "📿 السبحة الإلكترونية" else "📿 Digital Tasbeeh",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.width(64.dp))
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            SmoothEmeraldTasbeehCircle(
+                count = count,
+                target = if (targetMode > 0) targetMode else 100,
+                isOpenTarget = (targetMode == 0),
+                topLabel = if (isAr) currentItem.titleAr.substringAfter(". ") else currentItem.titleEn.substringAfter(". "),
+                bottomLabel = when (targetMode) {
+                    33 -> if (isAr) "الهدف 33" else "Target 33"
+                    99 -> if (isAr) "الهدف 99" else "Target 99"
+                    else -> if (isAr) "تسبيح مفتوح ∞" else "Open ∞"
+                },
+                circleSize = 200.dp,
+                onTap = {
+                    val next = count + 1
+                    count = if (targetMode > 0 && next > targetMode) 1 else next
+                    store.setFreeTasbeehCount(selectedPhraseIdx, count)
+                    store.freeTasbeehSavedCount = count
+                    store.totalTasbeehCount = store.totalTasbeehCount + 1
+                    val todayCnt = store.incrementTodayTasbeehCount()
+                    if (todayCnt >= 100 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
+                        Toast.makeText(
+                            context,
+                            if (isAr) "📿 ما شاء الله! أتممت 100 تسبيحة اليوم (+5 نقاط في طاعتك)"
+                            else "📿 100 daily tasbeehs completed! (+5 pts in Ta'atak)",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            )
 
-            // Phrase Selector Chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                phrases.forEachIndexed { idx, phrase ->
-                    val sel = idx == selectedPhraseIdx
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, if (sel) extra.gold else extra.cardBorder),
-                        modifier = Modifier.clickable {
-                            selectedPhraseIdx = idx
-                            store.freeTasbeehPhraseIdx = idx
-                            count = 0
-                            store.freeTasbeehSavedCount = 0
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val targets = listOf(
+                        33 to "33",
+                        99 to "99",
+                        0 to (if (isAr) "مفتوح" else "Open")
+                    )
+                    targets.forEach { (valTarget, lbl) ->
+                        val sel = targetMode == valTarget
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, if (sel) extra.gold else extra.cardBorder),
+                            modifier = Modifier.clickable { targetMode = valTarget; store.freeTasbeehTargetMode = valTarget }
+                        ) {
+                            Text(
+                                text = lbl,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
                         }
-                    ) {
-                        Text(
-                            text = phrase,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
-                        )
                     }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = extra.warmCardBg,
+                    border = BorderStroke(1.2.dp, extra.gold.copy(alpha = 0.70f)),
+                    modifier = Modifier.clickable {
+                        count = 0
+                        store.setFreeTasbeehCount(selectedPhraseIdx, 0)
+                        store.freeTasbeehSavedCount = 0
+                    }
+                ) {
+                    Text(
+                        text = if (isAr) "تصفير العداد" else "Reset",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = extra.gold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
                 }
             }
         }
 
-        // Giant Smooth Emerald & Gold Tasbeeh Circle
-        SmoothEmeraldTasbeehCircle(
-            count = count,
-            target = if (targetMode > 0) targetMode else 100,
-            isOpenTarget = (targetMode == 0),
-            topLabel = phrases[selectedPhraseIdx],
-            bottomLabel = when (targetMode) {
-                33 -> if (isAr) "الهدف 33" else "Target 33"
-                99 -> if (isAr) "الهدف 99" else "Target 99"
-                else -> if (isAr) "تسبيح مفتوح ∞" else "Open ∞"
-            },
-            circleSize = 210.dp,
-            onTap = {
-                val next = count + 1
-                count = if (targetMode > 0 && next > targetMode) 1 else next
-                store.freeTasbeehSavedCount = count
-                store.totalTasbeehCount = store.totalTasbeehCount + 1
-                val todayCnt = store.incrementTodayTasbeehCount()
-                if (todayCnt >= 100 && store.completeDailyMissionOnce("tasbeeh_100", 5)) {
-                    Toast.makeText(
-                        context,
-                        if (isAr) "📿 ما شاء الله! أتممت 100 تسبيحة اليوم (+5 نقاط في طاعتك)"
-                        else "📿 100 daily tasbeehs completed! (+5 pts in Ta'atak)",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-                if (targetMode > 0 && next == targetMode) {
-                    store.addObediencePoints(2)
-                }
+        DhikrIndexDrawerOverlay(
+            visible = showDrawer,
+            isAr = isAr,
+            title = if (isAr) "📿 درج السبحة الحرة (150 ذكراً)" else "📿 Free Tasbeeh Drawer (150 Dhikrs)",
+            items = allDhikrs,
+            selectedIndex = selectedPhraseIdx,
+            completedMask = null,
+            savedCounts = { idx -> store.getFreeTasbeehCount(idx) },
+            onDismiss = { showDrawer = false },
+            onSelect = { idx ->
+                selectedPhraseIdx = idx
+                store.freeTasbeehPhraseIdx = idx
+                count = store.getFreeTasbeehCount(idx)
+                showDrawer = false
             }
         )
-
-        // Bottom Controls: Target Mode (33 / 99 / Open) + Reset Button
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val targets = listOf(
-                    33 to "33",
-                    99 to "99",
-                    0 to (if (isAr) "مفتوح" else "Open")
-                )
-                targets.forEach { (valTarget, lbl) ->
-                    val sel = targetMode == valTarget
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, if (sel) extra.gold else extra.cardBorder),
-                        modifier = Modifier.clickable { targetMode = valTarget; store.freeTasbeehTargetMode = valTarget }
-                    ) {
-                        Text(
-                            text = lbl,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
-                    }
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = extra.warmCardBg,
-                border = BorderStroke(1.2.dp, extra.gold.copy(alpha = 0.70f)),
-                modifier = Modifier.clickable { count = 0; store.freeTasbeehSavedCount = 0 }
-            ) {
-                Text(
-                    text = if (isAr) "تصفير العداد" else "Reset",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = extra.gold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                )
-            }
-        }
     }
 }
 
@@ -1204,9 +1573,36 @@ private fun HisnAlMuslimChaptersView(
 
         Spacer(modifier = Modifier.height(14.dp))
 
+        var hisnQuery by remember { mutableStateOf("") }
+        OutlinedTextField(
+            value = hisnQuery,
+            onValueChange = { hisnQuery = it },
+            singleLine = true,
+            placeholder = {
+                Text(
+                    text = if (isAr) "ابحث في أبواب وأذكار حصن المسلم (${chapters.size} باباً)..." else "Search Hisn Al-Muslim chapters & duas...",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            },
+            leadingIcon = {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = extra.gold, modifier = Modifier.size(18.dp))
+            },
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+        )
+        val filteredChapters = remember(chapters, hisnQuery) {
+            val q = hisnQuery.trim().lowercase()
+            if (q.isEmpty()) chapters else chapters.filter { ch ->
+                ch.titleAr.lowercase().contains(q) ||
+                    ch.titleEn.lowercase().contains(q) ||
+                    ch.subtitleAr.lowercase().contains(q) ||
+                    ch.items.any { it.titleAr.lowercase().contains(q) || it.textAr.lowercase().contains(q) || it.titleEn.lowercase().contains(q) }
+            }
+        }
+
         // Chapters List
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (ch in chapters) {
+            for (ch in filteredChapters) {
                 MiqatSurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 20.dp,
