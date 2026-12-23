@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -163,22 +164,24 @@ fun PrayerSkyComposeHeaderAndSelector(
         PrayerCalculator.calculateToday(store.latitude, store.longitude, store.timezoneOffset)
     }
 
-    val liveActivePhase = remember(prayerTimesMap, nowMs / 30_000L) {
-        val phases = SkyPrayerPhase.values()
-        val nextIdx = phases.indexOfFirst { ph ->
-            (prayerTimesMap[ph.key]?.timeInMillis ?: 0L) > nowMs
-        }
-        if (nextIdx == -1) {
-            SkyPrayerPhase.ISHA
-        } else {
-            val nextPh = phases[nextIdx]
-            val nextMs = prayerTimesMap[nextPh.key]?.timeInMillis ?: 0L
-            val approachWindowMs = 15L * 60_000L
-            if (nextMs - nowMs <= approachWindowMs) {
-                nextPh
-            } else {
-                if (nextIdx == 0) SkyPrayerPhase.ISHA else phases[nextIdx - 1]
-            }
+    val displayTimesMap = remember(store.latitude, store.longitude, store.timezoneOffset) {
+        PrayerCalculator.calculateDisplayTimes(store.latitude, store.longitude, store.timezoneOffset)
+    }
+
+    val liveActivePhase = remember(prayerTimesMap, displayTimesMap, nowMs / 30_000L) {
+        val fajrMs = prayerTimesMap["Fajr"]?.timeInMillis ?: 0L
+        val sunriseMs = displayTimesMap["Sunrise"]?.timeInMillis ?: (fajrMs + 85L * 60_000L)
+        val asrMs = prayerTimesMap["Asr"]?.timeInMillis ?: 0L
+        val maghribMs = prayerTimesMap["Maghrib"]?.timeInMillis ?: 0L
+        val ishaMs = prayerTimesMap["Isha"]?.timeInMillis ?: 0L
+        val approachMs = 15L * 60_000L
+        when {
+            nowMs < fajrMs - approachMs -> SkyPrayerPhase.ISHA
+            nowMs < sunriseMs -> SkyPrayerPhase.FAJR
+            nowMs < asrMs - approachMs -> SkyPrayerPhase.DHUHR
+            nowMs < maghribMs - approachMs -> SkyPrayerPhase.ASR
+            nowMs < ishaMs - approachMs -> SkyPrayerPhase.MAGHRIB
+            else -> SkyPrayerPhase.ISHA
         }
     }
     var manualSelectedPhase by remember { mutableStateOf<SkyPrayerPhase?>(null) }
@@ -347,19 +350,48 @@ private fun DynamicMosqueSkyCanvas(
 ) {
     val target = remember(phase) { paletteForPhase(phase) }
 
-    val topCol by animateColorAsState(target.top, tween(750), label = "skyTop")
-    val midCol by animateColorAsState(target.mid, tween(750), label = "skyMid")
-    val lowCol by animateColorAsState(target.low, tween(750), label = "skyLow")
-    val horCol by animateColorAsState(target.horizon, tween(750), label = "skyHor")
-    val hillCol by animateColorAsState(target.hillColor, tween(750), label = "hillCol")
-    val mosqueCol by animateColorAsState(target.mosqueSilhouette, tween(750), label = "mosqueCol")
+    // Wall-clock 60fps smooth interpolation (immune to Android 0x Animator Duration Scale!)
+    var topCol by remember { mutableStateOf(target.top) }
+    var midCol by remember { mutableStateOf(target.mid) }
+    var lowCol by remember { mutableStateOf(target.low) }
+    var horCol by remember { mutableStateOf(target.horizon) }
+    var hillCol by remember { mutableStateOf(target.hillColor) }
+    var mosqueCol by remember { mutableStateOf(target.mosqueSilhouette) }
 
-    val windowGlow by animateFloatAsState(target.windowGlowAlpha, tween(700), label = "winGlow")
-    val starsAlpha by animateFloatAsState(target.starsAlpha, tween(700), label = "starsAlpha")
-    val birdsAlpha by animateFloatAsState(target.birdsAlpha, tween(700), label = "birdsAlpha")
-    val cloudsAlpha by animateFloatAsState(target.cloudsAlpha, tween(700), label = "cloudsAlpha")
-    val celX by animateFloatAsState(target.celestialXFrac, tween(800, easing = FastOutSlowInEasing), label = "celX")
-    val celY by animateFloatAsState(target.celestialYFrac, tween(800, easing = FastOutSlowInEasing), label = "celY")
+    var windowGlow by remember { mutableFloatStateOf(target.windowGlowAlpha) }
+    var starsAlpha by remember { mutableFloatStateOf(target.starsAlpha) }
+    var birdsAlpha by remember { mutableFloatStateOf(target.birdsAlpha) }
+    var cloudsAlpha by remember { mutableFloatStateOf(target.cloudsAlpha) }
+    var celX by remember { mutableFloatStateOf(target.celestialXFrac) }
+    var celY by remember { mutableFloatStateOf(target.celestialYFrac) }
+
+    LaunchedEffect(target) {
+        val sTop = topCol; val sMid = midCol; val sLow = lowCol
+        val sHor = horCol; val sHill = hillCol; val sMosque = mosqueCol
+        val sWin = windowGlow; val sStars = starsAlpha; val sBirds = birdsAlpha
+        val sClouds = cloudsAlpha; val sCelX = celX; val sCelY = celY
+        val startNs = System.nanoTime()
+        val durNs = 680_000_000L
+        while (true) {
+            val raw = ((System.nanoTime() - startNs).toFloat() / durNs).coerceIn(0f, 1f)
+            // Smooth cubic ease-in-out
+            val t = if (raw < 0.5f) 4f * raw * raw * raw else 1f - ((-2f * raw + 2f) * (-2f * raw + 2f) * (-2f * raw + 2f)) / 2f
+            topCol = lerp(sTop, target.top, t)
+            midCol = lerp(sMid, target.mid, t)
+            lowCol = lerp(sLow, target.low, t)
+            horCol = lerp(sHor, target.horizon, t)
+            hillCol = lerp(sHill, target.hillColor, t)
+            mosqueCol = lerp(sMosque, target.mosqueSilhouette, t)
+            windowGlow = sWin + (target.windowGlowAlpha - sWin) * t
+            starsAlpha = sStars + (target.starsAlpha - sStars) * t
+            birdsAlpha = sBirds + (target.birdsAlpha - sBirds) * t
+            cloudsAlpha = sClouds + (target.cloudsAlpha - sClouds) * t
+            celX = sCelX + (target.celestialXFrac - sCelX) * t
+            celY = sCelY + (target.celestialYFrac - sCelY) * t
+            if (raw >= 1f) break
+            delay(16L)
+        }
+    }
 
     val infinite = rememberInfiniteTransition(label = "skyAnim")
     val birdFlight by infinite.animateFloat(

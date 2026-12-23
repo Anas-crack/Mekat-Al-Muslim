@@ -2258,54 +2258,288 @@ class MainActivity : AppCompatActivity() {
         return "🕒 $timeStr  •  📅 $dateStr"
     }
 
-    private fun ensureMuslimAiHistoryLoaded() {
-        if (muslimAiHistoryLoaded) return
-        muslimAiHistoryLoaded = true
-        muslimAiHistory.clear()
+    private data class MuslimAiSession(
+        val id: String,
+        var title: String,
+        var pinned: Boolean,
+        var updatedMs: Long,
+        val messages: MutableList<MuslimAiMessage>
+    )
+
+    private var activeAiSessionId: String = ""
+
+    private fun loadAllAiSessions(): MutableList<MuslimAiSession> {
+        val list = mutableListOf<MuslimAiSession>()
         try {
-            val arr = org.json.JSONArray(store.muslimAiChatJson)
+            val arr = org.json.JSONArray(store.muslimAiSessionsJson)
             for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val isU = obj.optBoolean("u", false)
-                val txt = obj.optString("t", "")
-                val ms = obj.optLong("ms", System.currentTimeMillis())
-                val td = obj.optString("d", "").ifBlank { formatAiTimestamp(ms) }
-                if (txt.isNotBlank()) {
-                    muslimAiHistory.add(MuslimAiMessage(isU, txt, td, ms))
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "").ifBlank { "chat_$i" }
+                val title = o.optString("title", "").ifBlank { "محادثة" }
+                val pinned = o.optBoolean("pinned", false)
+                val upd = o.optLong("updatedMs", System.currentTimeMillis())
+                val msgs = mutableListOf<MuslimAiMessage>()
+                val mArr = o.optJSONArray("messages")
+                if (mArr != null) {
+                    for (j in 0 until mArr.length()) {
+                        val mo = mArr.optJSONObject(j) ?: continue
+                        val txt = mo.optString("t", "")
+                        if (txt.isNotBlank()) {
+                            val ms = mo.optLong("ms", upd)
+                            msgs.add(MuslimAiMessage(mo.optBoolean("u", false), txt, mo.optString("d", "").ifBlank { formatAiTimestamp(ms) }, ms))
+                        }
+                    }
+                }
+                if (msgs.any { it.isUser }) {
+                    list.add(MuslimAiSession(id, title, pinned, upd, msgs))
                 }
             }
         } catch (_: Exception) { }
-        if (muslimAiHistory.isEmpty()) {
-            val now = System.currentTimeMillis()
-            muslimAiHistory.add(
-                MuslimAiMessage(
-                    isUser = false,
-                    text = Strings.tr(
-                        store.appLanguage,
-                        "السلام عليكم ورحمة الله وبركاته 👋\nأنا مسلم AI — اسألني أي سؤال شرعي أو ظرف يومي يواجهك، أو تحقق من صحة أي حديث بالأدلة، وسآخذ وأعطي معك في الإجابة مع حفظ السجل بالتاريخ والوقت.",
-                        "Assalamu Alaikum 👋\nI am Muslim AI — ask any Islamic question, follow up naturally on your situation, or verify a Hadith with authentic references."
-                    ),
-                    timeDate = formatAiTimestamp(now),
-                    epochMs = now
-                )
-            )
+
+        // One-time migration from legacy single chat history
+        if (list.isEmpty() && store.muslimAiChatJson.length > 5) {
+            try {
+                val oldArr = org.json.JSONArray(store.muslimAiChatJson)
+                val legacyMsgs = mutableListOf<MuslimAiMessage>()
+                for (i in 0 until oldArr.length()) {
+                    val obj = oldArr.optJSONObject(i) ?: continue
+                    val txt = obj.optString("t", "")
+                    val ms = obj.optLong("ms", System.currentTimeMillis())
+                    if (txt.isNotBlank()) {
+                        legacyMsgs.add(MuslimAiMessage(obj.optBoolean("u", false), txt, obj.optString("d", "").ifBlank { formatAiTimestamp(ms) }, ms))
+                    }
+                }
+                val firstQ = legacyMsgs.firstOrNull { it.isUser }?.text
+                if (!firstQ.isNullOrBlank()) {
+                    val migrated = MuslimAiSession(
+                        id = "legacy_${System.currentTimeMillis()}",
+                        title = firstQ.take(44),
+                        pinned = false,
+                        updatedMs = legacyMsgs.lastOrNull()?.epochMs ?: System.currentTimeMillis(),
+                        messages = legacyMsgs
+                    )
+                    list.add(migrated)
+                    saveAllAiSessions(list)
+                }
+            } catch (_: Exception) { }
         }
+        return list
+    }
+
+    private fun saveAllAiSessions(sessions: List<MuslimAiSession>) {
+        try {
+            val sorted = sessions.sortedWith(compareByDescending<MuslimAiSession> { it.pinned }.thenByDescending { it.updatedMs }).take(50)
+            val arr = org.json.JSONArray()
+            for (s in sorted) {
+                val o = org.json.JSONObject()
+                o.put("id", s.id)
+                o.put("title", s.title)
+                o.put("pinned", s.pinned)
+                o.put("updatedMs", s.updatedMs)
+                val mArr = org.json.JSONArray()
+                for (m in s.messages.takeLast(120)) {
+                    mArr.put(org.json.JSONObject().put("u", m.isUser).put("t", m.text).put("d", m.timeDate).put("ms", m.epochMs))
+                }
+                o.put("messages", mArr)
+                arr.put(o)
+            }
+            store.muslimAiSessionsJson = arr.toString()
+        } catch (_: Exception) { }
+    }
+
+    private fun startFreshMuslimAiConversation() {
+        activeAiSessionId = "chat_${System.currentTimeMillis()}"
+        muslimAiHistory.clear()
+        val now = System.currentTimeMillis()
+        muslimAiHistory.add(
+            MuslimAiMessage(
+                isUser = false,
+                text = Strings.tr(
+                    store.appLanguage,
+                    "السلام عليكم ورحمة الله وبركاته 👋\nأنا مسلم AI — ابدأ محادثة جديدة الآن، وكل محادثاتك السابقة محفوظة بأمان في قائمة (☰) بالأعلى.",
+                    "Assalamu Alaikum 👋\nI am Muslim AI — start a fresh conversation now. All your previous chats are saved in the (☰) menu above."
+                ),
+                timeDate = formatAiTimestamp(now),
+                epochMs = now
+            )
+        )
+    }
+
+    private fun ensureMuslimAiHistoryLoaded() {
+        if (muslimAiHistoryLoaded) return
+        muslimAiHistoryLoaded = true
+        // Migrate any legacy chat into sessions, then always open a fresh new chat on app launch!
+        loadAllAiSessions()
+        startFreshMuslimAiConversation()
     }
 
     private fun persistMuslimAiHistory() {
         try {
-            val trimmed = if (muslimAiHistory.size > 200) muslimAiHistory.takeLast(200) else muslimAiHistory
-            val arr = org.json.JSONArray()
-            for (m in trimmed) {
-                val obj = org.json.JSONObject()
-                obj.put("u", m.isUser)
-                obj.put("t", m.text)
-                obj.put("d", m.timeDate)
-                obj.put("ms", m.epochMs)
-                arr.put(obj)
+            val firstUserQ = muslimAiHistory.firstOrNull { it.isUser }?.text?.trim().orEmpty()
+            if (firstUserQ.isBlank()) return
+            if (activeAiSessionId.isBlank()) activeAiSessionId = "chat_${System.currentTimeMillis()}"
+            val sessions = loadAllAiSessions()
+            val idx = sessions.indexOfFirst { it.id == activeAiSessionId }
+            val now = muslimAiHistory.lastOrNull()?.epochMs ?: System.currentTimeMillis()
+            val title = firstUserQ.take(46)
+            if (idx >= 0) {
+                val existing = sessions[idx]
+                sessions[idx] = existing.copy(title = title, updatedMs = now, messages = muslimAiHistory.toMutableList())
+            } else {
+                sessions.add(0, MuslimAiSession(activeAiSessionId, title, false, now, muslimAiHistory.toMutableList()))
             }
-            store.muslimAiChatJson = arr.toString()
+            saveAllAiSessions(sessions)
         } catch (_: Exception) { }
+    }
+
+    private fun showMuslimAiConversationsDrawer() {
+        val ar = store.isArabic
+        val sessions = loadAllAiSessions().sortedWith(compareByDescending<MuslimAiSession> { it.pinned }.thenByDescending { it.updatedMs }).toMutableList()
+        var dlgRef: AlertDialog? = null
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 22)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            layoutDirection = if (Strings.isRtl(store.appLanguage)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        }
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        topBar.addView(TextView(this).apply {
+            text = if (ar) "☰ سجل المحادثات (${sessions.size})" else "☰ Conversations (${sessions.size})"
+            textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topBar.addView(TextView(this).apply {
+            text = if (ar) "➕ جديدة" else "➕ New"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 12)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener {
+                startFreshMuslimAiConversation()
+                dlgRef?.dismiss()
+                renderTab(6)
+            }
+        })
+        root.addView(topBar)
+
+        val sc = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(360))
+        }
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        if (sessions.isEmpty()) {
+            listCol.addView(TextView(this).apply {
+                text = if (ar) "لا توجد محادثات محفوظة بعد.\nابدأ بسؤال مسلم AI وسيتم حفظ المحادثة هنا تلقائياً!" else "No saved conversations yet."
+                textSize = 13f; setTextColor(textMuted()); gravity = Gravity.CENTER
+                setPadding(dp(12), dp(40), dp(12), dp(40))
+            })
+        } else {
+            for (sess in sessions) {
+                val isCurrent = (sess.id == activeAiSessionId)
+                val rowCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = GradientDrawable().apply {
+                        setColor(
+                            if (store.isDarkMode) Color.parseColor(if (isCurrent) "#10352D" else "#09211C")
+                            else Color.parseColor(if (isCurrent) "#E2F7EE" else "#F4FBF8")
+                        )
+                        setStroke(dp(1), Color.parseColor(if (sess.pinned) "#D4AF37" else if (isCurrent) "#10B981" else "#1E3A34"))
+                        cornerRadius = dp(14).toFloat()
+                    }
+                    setPadding(dp(12), dp(10), dp(10), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(8)
+                    }
+                }
+                val infoCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    setOnClickListener {
+                        activeAiSessionId = sess.id
+                        muslimAiHistory.clear()
+                        muslimAiHistory.addAll(sess.messages)
+                        dlgRef?.dismiss()
+                        renderTab(6)
+                    }
+                }
+                val pinPrefix = if (sess.pinned) "📌 " else "💬 "
+                infoCol.addView(TextView(this).apply {
+                    text = pinPrefix + sess.title
+                    textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+                    maxLines = 1
+                })
+                val qCount = sess.messages.count { it.isUser }
+                infoCol.addView(TextView(this).apply {
+                    text = (if (ar) "$qCount رسالة • " else "$qCount msgs • ") + formatAiTimestamp(sess.updatedMs)
+                    textSize = 10.5f; setTextColor(textMuted())
+                    setPadding(0, dp(3), 0, 0)
+                })
+
+                val pinBtn = TextView(this).apply {
+                    text = if (sess.pinned) "📌" else "📍"
+                    textSize = 15f
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    setOnClickListener {
+                        val all = loadAllAiSessions()
+                        all.firstOrNull { it.id == sess.id }?.let { it.pinned = !it.pinned }
+                        saveAllAiSessions(all)
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (!sess.pinned) (if (ar) "📌 تم تثبيت المحادثة بالأعلى" else "📌 Conversation pinned")
+                            else (if (ar) "تم إلغاء التثبيت" else "Unpinned"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        dlgRef?.dismiss()
+                        showMuslimAiConversationsDrawer()
+                    }
+                }
+                val delBtn = TextView(this).apply {
+                    text = "🗑️"
+                    textSize = 15f
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle(if (ar) "حذف المحادثة" else "Delete Chat")
+                            .setMessage(if (ar) "هل تريد حذف هذه المحادثة نهائياً؟" else "Delete this conversation permanently?")
+                            .setPositiveButton(if (ar) "حذف" else "Delete") { _, _ ->
+                                val all = loadAllAiSessions().filter { it.id != sess.id }
+                                saveAllAiSessions(all)
+                                if (activeAiSessionId == sess.id) {
+                                    startFreshMuslimAiConversation()
+                                    renderTab(6)
+                                }
+                                dlgRef?.dismiss()
+                                showMuslimAiConversationsDrawer()
+                            }
+                            .setNegativeButton(if (ar) "إلغاء" else "Cancel", null)
+                            .show()
+                    }
+                }
+
+                rowCard.addView(infoCol)
+                rowCard.addView(pinBtn)
+                rowCard.addView(delBtn)
+                listCol.addView(rowCard)
+            }
+        }
+        sc.addView(listCol)
+        root.addView(sc)
+
+        val closeBtn = TextView(this).apply {
+            text = if (ar) "إغلاق" else "Close"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(4))
+            setOnClickListener { dlgRef?.dismiss() }
+        }
+        root.addView(closeBtn)
+
+        val dlg = AlertDialog.Builder(this).setView(root).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dlgRef = dlg
+        dlg.show()
     }
 
     private fun updateAiHistoryBadge() {
@@ -2678,38 +2912,38 @@ class MainActivity : AppCompatActivity() {
         updateAiHistoryBadge()
         hdrText.addView(historyBadgeTv)
 
-        val clearHistoryBtn = TextView(this).apply {
-            text = Strings.tr(store.appLanguage, "🗑️ مسح", "🗑️ Clear")
-            textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+        val newChatBtn = TextView(this).apply {
+            text = "➕"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            background = gradientBg("#DC2626", "#EF4444", 12)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = gradientBg("#059669", "#10B981", 12)
+            setPadding(dp(9), dp(6), dp(9), dp(6))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 marginEnd = dp(6)
             }
             setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle(Strings.tr(store.appLanguage, "مسح سجل محادثات مسلم AI", "Clear Muslim AI History"))
-                    .setMessage(Strings.tr(store.appLanguage, "هل تريد حذف جميع الأسئلة والإجابات المحفوظة في السجل؟", "Delete all saved questions and answers from history?"))
-                    .setPositiveButton(Strings.tr(store.appLanguage, "نعم، امسح السجل", "Yes, Clear")) { _, _ ->
-                        store.clearMuslimAiChat()
-                        muslimAiHistory.clear()
-                        muslimAiHistoryLoaded = false
-                        muslimAiBusy = false
-                        ensureMuslimAiHistoryLoaded()
-                        persistMuslimAiHistory()
-                        renderTab(6)
-                        Toast.makeText(this@MainActivity, Strings.tr(store.appLanguage, "✅ تم مسح سجل المحادثات", "✅ Chat history cleared"), Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton(Strings.tr(store.appLanguage, "إلغاء", "Cancel"), null)
-                    .show()
+                muslimAiBusy = false
+                startFreshMuslimAiConversation()
+                renderTab(6)
+                Toast.makeText(this@MainActivity, if (ar) "✨ تم فتح محادثة جديدة" else "✨ New conversation started", Toast.LENGTH_SHORT).show()
             }
+        }
+        val clearHistoryBtn = TextView(this).apply {
+            text = "☰"
+            textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = gradientBg("#0284C7", "#38BDF8", 12)
+            setPadding(dp(11), dp(5), dp(11), dp(5))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener { showMuslimAiConversationsDrawer() }
         }
         val avatarEditBtn = makeSenderAvatarView(true, 34).apply {
             setOnClickListener { promptUserName() }
         }
         MuslimAiEngine.setApiKey(store.muslimAiApiKey)
-        hdrCard.addView(logoView); hdrCard.addView(hdrText); hdrCard.addView(clearHistoryBtn); hdrCard.addView(avatarEditBtn)
+        hdrCard.addView(clearHistoryBtn); hdrCard.addView(logoView); hdrCard.addView(hdrText); hdrCard.addView(newChatBtn); hdrCard.addView(avatarEditBtn)
         root.addView(hdrCard)
 
         // Mode Switcher Bar: ⚡ Fast Mode vs 🔬 Deep Research Mode
@@ -3632,12 +3866,12 @@ class MainActivity : AppCompatActivity() {
         if (!isSameTab) pageView.translationY = dp(18).toFloat()
         contentContainer.addView(pageView)
         if (!isSameTab) {
-            pageView.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(240L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
-                .start()
+            val startTy = dp(18).toFloat()
+            SmoothFrameAnim.run(pageView, 250L, onUpdate = { raw ->
+                val e = SmoothFrameAnim.easeOutCubic(raw)
+                pageView.alpha = e
+                pageView.translationY = startTy * (1f - e)
+            })
             // Staggered entrance cascade for top-level cards inside the tab ScrollView
             val firstChild = (pageView as? ScrollView)?.getChildAt(0) as? LinearLayout
                 ?: (pageView as? LinearLayout)

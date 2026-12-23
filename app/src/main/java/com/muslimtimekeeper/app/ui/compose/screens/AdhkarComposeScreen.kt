@@ -44,9 +44,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
+import android.view.SoundEffectConstants
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.viewinterop.AndroidView
-import com.muslimtimekeeper.app.ui.BeadTasbeehView
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -740,18 +740,14 @@ private fun FocusedDhikrReaderView(
                 }
             }
 
-            // Switchable Realistic Sliding Beads (📿 سبحة خرز) OR Circular Counter (⭕ الدائرة)
-            SwitchableBeadOrCircleTasbeeh(
-                store = store,
-                isAr = isAr,
+            // Smooth Water-Ripple Emerald & Gold Circular Counter (Always-On 60fps + Click Sound)
+            SmoothEmeraldTasbeehCircle(
                 count = curCount,
                 target = target,
-                isOpenTarget = false,
                 topLabel = if (isDone) (if (isAr) "اكتمل الذكر ✓" else "Completed ✓")
                 else (if (isAr) "اضغط للتسبيح" else "Tap to count"),
                 bottomLabel = if (isAr) "الهدف $target" else "Target $target",
-                circleSize = 148.dp,
-                beadHeight = 132.dp,
+                circleSize = 160.dp,
                 onTap = {
                     if (curCount < target) {
                         val nextVal = curCount + 1
@@ -1249,9 +1245,7 @@ private fun FreeTasbeehComposeView(
                 }
             }
 
-            SwitchableBeadOrCircleTasbeeh(
-                store = store,
-                isAr = isAr,
+            SmoothEmeraldTasbeehCircle(
                 count = count,
                 target = if (targetMode > 0) targetMode else 100,
                 isOpenTarget = (targetMode == 0),
@@ -1261,8 +1255,7 @@ private fun FreeTasbeehComposeView(
                     99 -> if (isAr) "الهدف 99" else "Target 99"
                     else -> if (isAr) "تسبيح مفتوح ∞" else "Open ∞"
                 },
-                circleSize = 188.dp,
-                beadHeight = 166.dp,
+                circleSize = 204.dp,
                 onTap = {
                     val next = count + 1
                     count = if (targetMode > 0 && next > targetMode) 1 else next
@@ -1360,53 +1353,86 @@ private fun FreeTasbeehComposeView(
 private fun SmoothEmeraldTasbeehCircle(
     count: Int,
     target: Int,
+    isOpenTarget: Boolean = false,
     topLabel: String,
     bottomLabel: String,
-    circleSize: Dp,
-    isOpenTarget: Boolean = false,
+    circleSize: Dp = 180.dp,
     onTap: () -> Unit
 ) {
     val extra = LocalMiqatColors.current
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
-
-    val safeTarget = target.coerceAtLeast(1)
-    val rawProgress = if (isOpenTarget) {
-        ((count % 33).toFloat() / 33f).coerceIn(0f, 1f)
-    } else {
-        (count.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
-    }
-    val animatedProgress by animateFloatAsState(
-        targetValue = rawProgress,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-        label = "tasbeehArc"
-    )
-
-    val scaleAnim = remember { Animatable(1f) }
-    val rippleAnim = remember { Animatable(1f) }
     val interactionSource = remember { MutableInteractionSource() }
+
+    val targetProgress = if (isOpenTarget) {
+        ((count % 100) / 100f).coerceIn(0f, 1f)
+    } else {
+        (count.toFloat() / target.coerceAtLeast(1)).coerceIn(0f, 1f)
+    }
+
+    // Real wall-clock 60fps animation state (works even when Android Animator Scale = 0x!)
+    var scaleVal by remember { mutableFloatStateOf(1f) }
+    var ripple1 by remember { mutableFloatStateOf(1f) }
+    var ripple2 by remember { mutableFloatStateOf(1f) }
+    var smoothProgress by remember { mutableFloatStateOf(targetProgress) }
+    var tapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    LaunchedEffect(targetProgress) {
+        val from = smoothProgress
+        val startNs = System.nanoTime()
+        val durNs = 220_000_000L
+        while (true) {
+            val t = ((System.nanoTime() - startNs).toFloat() / durNs).coerceIn(0f, 1f)
+            val inv = 1f - t
+            val eased = 1f - inv * inv * inv
+            smoothProgress = from + (targetProgress - from) * eased
+            if (t >= 1f) break
+            delay(16L)
+        }
+    }
 
     Box(
         modifier = Modifier
-            .size(circleSize)
+            .size(circleSize + 28.dp)
             .graphicsLayer {
-                scaleX = scaleAnim.value
-                scaleY = scaleAnim.value
+                scaleX = scaleVal
+                scaleY = scaleVal
             }
-            .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                try { view.playSoundEffect(SoundEffectConstants.CLICK) } catch (_: Exception) { }
                 onTap()
-                scope.launch {
-                    scaleAnim.snapTo(0.95f)
-                    scaleAnim.animateTo(1f, tween(130, easing = FastOutSlowInEasing))
-                }
-                scope.launch {
-                    rippleAnim.snapTo(0f)
-                    rippleAnim.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+                tapJob?.cancel()
+                tapJob = scope.launch {
+                    val startNs = System.nanoTime()
+                    val durMs = 460f
+                    while (true) {
+                        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000f
+                        val p = (elapsedMs / durMs).coerceIn(0f, 1f)
+                        // Tactile water-press bounce: quick press-in -> gentle spring-out -> settle
+                        scaleVal = when {
+                            p < 0.16f -> 1f - 0.08f * (p / 0.16f)
+                            p < 0.42f -> 0.92f + 0.11f * ((p - 0.16f) / 0.26f)
+                            p < 0.70f -> 1.03f - 0.03f * ((p - 0.42f) / 0.28f)
+                            else -> 1f
+                        }
+                        // Two concentric expanding water-drop ripples
+                        val r1 = (elapsedMs / 420f).coerceIn(0f, 1f)
+                        val r2 = ((elapsedMs - 95f) / 365f).coerceIn(0f, 1f)
+                        ripple1 = 1f - (1f - r1) * (1f - r1)
+                        ripple2 = 1f - (1f - r2) * (1f - r2)
+                        if (p >= 1f) {
+                            scaleVal = 1f
+                            ripple1 = 1f
+                            ripple2 = 1f
+                            break
+                        }
+                        delay(16L)
+                    }
                 }
             },
         contentAlignment = Alignment.Center
@@ -1414,29 +1440,48 @@ private fun SmoothEmeraldTasbeehCircle(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width / 2f
             val cy = size.height / 2f
-            val outerR = size.minDimension / 2f
-            val ringR = outerR - 8.dp.toPx()
+            val baseR = (circleSize.toPx() / 2f)
+            val ringR = baseR - 6.dp.toPx()
             val strokeW = 7.dp.toPx()
 
-            // Deep Emerald body
+            // Outer water-drop ripple wave #1 (turquoise-gold glow radiating outside circle)
+            if (ripple1 < 0.99f) {
+                val alpha1 = (1f - ripple1) * 0.58f
+                drawCircle(
+                    color = Color(0xFF34D399).copy(alpha = alpha1),
+                    radius = ringR + (18.dp.toPx() * ripple1),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = (4.5f - 2.5f * ripple1).dp.toPx())
+                )
+            }
+            // Outer water-drop ripple wave #2 (golden inner echo)
+            if (ripple2 > 0.01f && ripple2 < 0.99f) {
+                val alpha2 = (1f - ripple2) * 0.48f
+                drawCircle(
+                    color = extra.goldLight.copy(alpha = alpha2),
+                    radius = ringR * 0.55f + (ringR * 0.62f * ripple2),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = (3.5f - 2f * ripple2).dp.toPx())
+                )
+            }
+
+            // Deep Emerald jewel body
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF107157), Color(0xFF0C5944), Color(0xFF06382B)),
-                    center = Offset(cx, cy - outerR * 0.22f),
-                    radius = outerR * 1.15f
+                    colors = listOf(Color(0xFF128063), Color(0xFF0C5944), Color(0xFF06382B)),
+                    center = Offset(cx, cy - baseR * 0.24f),
+                    radius = baseR * 1.15f
                 ),
                 radius = ringR - 2.dp.toPx(),
                 center = Offset(cx, cy)
             )
 
-            // Tap-triggered golden droplet ripple (only draws during tap animation!)
-            val rVal = rippleAnim.value
-            if (rVal < 0.99f) {
+            // Inner water-surface splash shimmer during tap
+            if (ripple1 < 0.99f) {
                 drawCircle(
-                    color = extra.goldLight.copy(alpha = (1f - rVal) * 0.42f),
-                    radius = ringR * (0.35f + 0.65f * rVal),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 3.dp.toPx())
+                    color = Color.White.copy(alpha = (1f - ripple1) * 0.16f),
+                    radius = (ringR - 3.dp.toPx()) * (0.28f + 0.72f * ripple1),
+                    center = Offset(cx, cy)
                 )
             }
 
@@ -1454,13 +1499,13 @@ private fun SmoothEmeraldTasbeehCircle(
             )
 
             // Active golden progress arc
-            if (animatedProgress > 0.001f) {
+            if (smoothProgress > 0.001f) {
                 drawArc(
                     brush = Brush.sweepGradient(
                         colors = listOf(Color(0xFFB8860B), extra.gold, extra.goldLight, extra.gold)
                     ),
                     startAngle = -90f,
-                    sweepAngle = 360f * animatedProgress,
+                    sweepAngle = 360f * smoothProgress,
                     useCenter = false,
                     topLeft = arcTopLeft,
                     size = arcSize,
@@ -1471,7 +1516,7 @@ private fun SmoothEmeraldTasbeehCircle(
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 14.dp)
+            modifier = Modifier.padding(horizontal = 16.dp)
         ) {
             Text(
                 text = topLabel,
@@ -1493,12 +1538,11 @@ private fun SmoothEmeraldTasbeehCircle(
             Text(
                 text = bottomLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.80f)
+                color = Color.White.copy(alpha = 0.78f)
             )
         }
     }
 }
-
 
 @Composable
 private fun HisnAlMuslimChaptersView(
@@ -1672,193 +1716,5 @@ private fun HisnAlMuslimChaptersView(
         }
 
         Spacer(modifier = Modifier.height(18.dp))
-    }
-}
-
-
-@Composable
-private fun SwitchableBeadOrCircleTasbeeh(
-    store: PrefsStore,
-    isAr: Boolean,
-    count: Int,
-    target: Int,
-    isOpenTarget: Boolean,
-    topLabel: String,
-    bottomLabel: String,
-    circleSize: Dp,
-    beadHeight: Dp,
-    onTap: () -> Unit
-) {
-    val extra = LocalMiqatColors.current
-    var styleMode by remember { mutableIntStateOf(store.tasbeehStyleMode.coerceIn(0, 1)) }
-    var beadThemeIdx by remember { mutableIntStateOf(store.selectedBeadTheme.coerceIn(0, 5)) }
-    val latestOnTap by rememberUpdatedState(onTap)
-
-    val beadPalette = remember {
-        listOf(
-            Triple("لؤلؤي", Color(0xFFFFFFFF), Color(0xFFB6ACA0)),
-            Triple("ياقوتي", Color(0xFFBAE6FD), Color(0xFF0284C7)),
-            Triple("زمردي", Color(0xFFA7F3D0), Color(0xFF059669)),
-            Triple("كهرمان", Color(0xFFFEF08A), Color(0xFFD97706)),
-            Triple("عقيق", Color(0xFFFECACA), Color(0xFFDC2626)),
-            Triple("أونيكس", Color(0xFFA1A1AA), Color(0xFF18181B))
-        )
-    }
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        // Sleek 2-Mode Toggle: 📿 سبحة خرز (Real Falling Beads) vs ⭕ الدائرة (Button Ring)
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, extra.cardBorder)
-        ) {
-            Row(
-                modifier = Modifier.padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val isBeads = (styleMode == 0)
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (isBeads) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    modifier = Modifier.clickable {
-                        styleMode = 0
-                        store.tasbeehStyleMode = 0
-                    }
-                ) {
-                    Text(
-                        text = if (isAr) "📿 سبحة خرز" else "📿 Beads",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (isBeads) Color.White else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (!isBeads) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    modifier = Modifier.clickable {
-                        styleMode = 1
-                        store.tasbeehStyleMode = 1
-                    }
-                ) {
-                    Text(
-                        text = if (isAr) "⭕ الدائرة" else "⭕ Circle",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (!isBeads) Color.White else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (styleMode == 0) {
-            // REAL Interactive Falling-Bead Tasbeeh (BeadTasbeehView — each tap slides a real 3D bead down the cord!)
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.2.dp, extra.gold.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(beadHeight)
-                ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            BeadTasbeehView(ctx).apply {
-                                beadTheme = beadThemeIdx
-                                onBeadTapped = { latestOnTap() }
-                            }
-                        },
-                        update = { view ->
-                            view.beadTheme = beadThemeIdx
-                            view.onBeadTapped = { latestOnTap() }
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    // Crisp live counter badge overlay (top-start)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, extra.gold),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isOpenTarget) "$count" else "$count / $target",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = bottomLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFF5D77A)
-                            )
-                        }
-                    }
-
-                    // Subtle tap hint at bottom-end
-                    Text(
-                        text = if (isAr) "اضغط لسحب حبة 📿" else "Tap to slide bead 📿",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = extra.subtleText,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 6 Realistic Bead Material Color Chips
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                beadPalette.forEachIndexed { idx, (_, lightCol, darkCol) ->
-                    val sel = (idx == beadThemeIdx)
-                    Box(
-                        modifier = Modifier
-                            .size(if (sel) 30.dp else 24.dp)
-                            .clip(CircleShape)
-                            .background(Brush.radialGradient(listOf(lightCol, darkCol)))
-                            .border(
-                                width = if (sel) 2.2.dp else 1.dp,
-                                color = if (sel) extra.gold else extra.cardBorder,
-                                shape = CircleShape
-                            )
-                            .clickable {
-                                beadThemeIdx = idx
-                                store.selectedBeadTheme = idx
-                            }
-                    )
-                }
-            }
-        } else {
-            // Classic Smooth Emerald & Gold Circular Button Counter
-            SmoothEmeraldTasbeehCircle(
-                count = count,
-                target = target,
-                isOpenTarget = isOpenTarget,
-                topLabel = topLabel,
-                bottomLabel = bottomLabel,
-                circleSize = circleSize,
-                onTap = onTap
-            )
-        }
     }
 }

@@ -1050,6 +1050,10 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("muslim_ai_chat_json", "[]") ?: "[]"
         set(v) = prefs.edit().putString("muslim_ai_chat_json", v).apply()
 
+    var muslimAiSessionsJson: String
+        get() = prefs.getString("muslim_ai_sessions_json", "[]") ?: "[]"
+        set(v) { prefs.edit().putString("muslim_ai_sessions_json", v).commit() }
+
     fun clearMuslimAiChat() {
         prefs.edit().remove("muslim_ai_chat_json").apply()
     }
