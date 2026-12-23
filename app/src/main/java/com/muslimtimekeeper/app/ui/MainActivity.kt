@@ -9569,9 +9569,17 @@ class MainActivity : AppCompatActivity() {
 
         sc.addView(pageCol)
         root.addView(sc)
+        root.alpha = 0f
+        root.translationY = dp(20).toFloat()
         dlg.setContentView(root)
         dlg.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         dlg.show()
+        val devStartTy = dp(20).toFloat()
+        SmoothFrameAnim.run(root, 280L, onUpdate = { raw ->
+            val e = SmoothFrameAnim.easeOutCubic(raw)
+            root.alpha = e
+            root.translationY = devStartTy * (1f - e)
+        })
     }
 
     private fun openDeveloperInspectorDialog() {

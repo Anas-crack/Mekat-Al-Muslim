@@ -58,6 +58,7 @@ import com.muslimtimekeeper.app.core.FreeTasbeehData
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.core.TasbeehItem
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.components.miqatSmoothEnter
 import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -240,6 +241,7 @@ private fun AdhkarHubView(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .miqatSmoothEnter(delayMs = 0L)
                 .clip(RoundedCornerShape(24.dp))
                 .background(
                     Brush.horizontalGradient(
@@ -342,11 +344,12 @@ private fun AdhkarHubView(
 
         // 2-Column Grid of Adhkar Sections
         val pairs = sections.chunked(2)
-        pairs.forEach { rowItems ->
+        pairs.forEachIndexed { rowIdx, rowItems ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp),
+                    .padding(bottom = 10.dp)
+                    .miqatSmoothEnter(delayMs = (rowIdx + 1) * 55L),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 rowItems.forEach { sec ->

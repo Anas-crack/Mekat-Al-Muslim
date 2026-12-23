@@ -38,6 +38,7 @@ import com.muslimtimekeeper.app.core.RanksManager
 import com.muslimtimekeeper.app.ui.compose.components.CircularPrayerCountdownCard
 import com.muslimtimekeeper.app.ui.compose.components.IslamicArchHeader
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.components.miqatSmoothEnter
 import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -514,6 +515,7 @@ fun HomeComposeScreen(
                         MiqatSurfaceCard(
                             modifier = Modifier
                                 .weight(1f)
+                                .miqatSmoothEnter(delayMs = (rowIdx * 4 + colIdx) * 32L + 40L)
                                 .clickable { action.onClick() },
                             cornerRadius = 18.dp
                         ) {
@@ -566,7 +568,9 @@ fun HomeComposeScreen(
 
             // 6. Daily Islamic Fact Card (معلومة اليوم — Warm Cream + Gold Accent)
             MiqatSurfaceCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .miqatSmoothEnter(delayMs = 190L),
                 cornerRadius = 22.dp,
                 containerColor = extra.warmCardBg,
                 borderColor = extra.gold.copy(alpha = 0.65f),

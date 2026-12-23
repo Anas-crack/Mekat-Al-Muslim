@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.components.miqatSmoothEnter
 import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
 
 private data class QuranHubOption(
@@ -143,11 +144,12 @@ fun QuranHubComposeScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        options.forEach { opt ->
+        options.forEachIndexed { idx, opt ->
             MiqatSurfaceCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 12.dp)
+                    .miqatSmoothEnter(delayMs = (idx + 1) * 65L),
                 onClick = { onSelectSubTab(opt.subTabId) },
                 cornerRadius = 22.dp,
                 containerColor = if (opt.featured) extra.warmCardBg else MaterialTheme.colorScheme.surface,

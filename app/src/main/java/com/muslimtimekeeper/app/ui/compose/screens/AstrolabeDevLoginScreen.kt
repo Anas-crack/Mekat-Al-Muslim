@@ -6,13 +6,13 @@ import android.graphics.drawable.ColorDrawable
 import android.view.ViewGroup
 import android.view.Window
 import androidx.activity.ComponentActivity
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
@@ -27,7 +27,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -58,10 +57,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val ObsBg = Color(0xFF04140F)
@@ -93,11 +92,18 @@ private val ASTRO_SECTORS_12 = listOf(
     AstroSectorDef(12, 330, "العقرب")
 )
 
+private fun shortestAngleDelta(fromDeg: Float, toDeg: Float): Float {
+    var diff = (toDeg - fromDeg) % 360f
+    if (diff > 180f) diff -= 360f
+    if (diff < -180f) diff += 360f
+    return diff
+}
+
 object AstrolabeDevLoginDialog {
     /**
      * Full-screen Jetpack Compose Astronomical Astrolabe Developer Login screen.
-     * Supports 3 developer profiles (1 Primary + 2 Backup), each with its own PIN and
-     * 12-sector custom Astrolabe cipher (3 to 6 steps, direct dial tap or sector chips).
+     * Supports 3 developer profiles (1 Primary + 2 Backup), smooth 60fps wall-clock Astrolabe
+     * needle rotation, tap & drag sector drawing, and 2.4s fingerprint-style long-press unlock.
      */
     fun show(
         activity: ComponentActivity,
@@ -186,67 +192,95 @@ fun AstrolabeDevLoginScreen(
     var enteredPin by remember { mutableStateOf("") }
     var targetAlidadeAngle by remember { mutableFloatStateOf(0f) }
     var activeHoverSectorDeg by remember { mutableStateOf<Int?>(null) }
+    var lastDraggedSectorDeg by remember { mutableStateOf<Int?>(null) }
     var terminalLog by remember(selectedSlot, recordGestureOnly) {
         mutableStateOf(
-            if (recordGestureOnly) "> REC [DEV#$selectedSlot] :: اختر 3 إلى 6 قطاعات من الإسطرلاب ثم احفظ"
-            else "> ASTROLABE [DEV#$selectedSlot] :: اختر الباسورد أو شفرة الإسطرلاب"
+            if (recordGestureOnly) "> REC [DEV#$selectedSlot] :: ارسم أو اضغط 3 إلى 6 قطاعات ثم اضغط مطولاً على البصمة"
+            else "> ASTROLABE [DEV#$selectedSlot] :: اختر الباسورد أو ارسم شفرة الإسطرلاب"
         )
     }
 
     // Gesture nodes sequence (e.g., "0-120-240-30")
     var gestureSteps by remember(selectedSlot) { mutableStateOf<List<Int>>(emptyList()) }
-    val calibrationProgress = remember { Animatable(0f) }
+
+    // Wall-clock 60fps animation states (100% immune to Android 0x Animator Duration Scale!)
+    var enterProgress by remember { mutableFloatStateOf(0f) }
+    var alidadeAngle by remember { mutableFloatStateOf(0f) }
+    var reteAngle by remember { mutableFloatStateOf(0f) }
+    var pulsePhase by remember { mutableFloatStateOf(0f) }
+    var calibrationProgress by remember { mutableFloatStateOf(0f) }
     var isCalibrating by remember { mutableStateOf(false) }
 
     // Feedback states
     var isError by remember { mutableStateOf(false) }
     var isSuccess by remember { mutableStateOf(false) }
-    val shakeOffset = remember { Animatable(0f) }
+    var shakeOffset by remember { mutableFloatStateOf(0f) }
+    var successScale by remember { mutableFloatStateOf(1f) }
+    var successAlpha by remember { mutableFloatStateOf(1f) }
 
-    // Smooth Alidade rotation
-    val alidadeAngle by animateFloatAsState(
-        targetValue = if (isSuccess) targetAlidadeAngle + 540f else targetAlidadeAngle,
-        animationSpec = tween(durationMillis = if (isSuccess) 750 else 320, easing = FastOutSlowInEasing),
-        label = "alidadeAngle"
-    )
+    // Smooth wall-clock entrance animation when opening the Astrolabe panel (360ms ease-out)
+    LaunchedEffect(Unit) {
+        val t0 = System.nanoTime()
+        val durNs = 360_000_000L
+        while (true) {
+            val raw = ((System.nanoTime() - t0).toFloat() / durNs).coerceIn(0f, 1f)
+            val inv = 1f - raw
+            enterProgress = 1f - inv * inv * inv
+            if (raw >= 1f) break
+            delay(16L)
+        }
+    }
 
-    // Continuous slow Rete rotation
-    val infinite = rememberInfiniteTransition(label = "reteSpin")
-    val reteAngle by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 52000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "reteAngle"
-    )
+    // Continuous 60fps wall-clock Astrolabe engine:
+    // - Silky smooth Rete zodiac ring spin
+    // - Smooth exponential-damping Alidade needle glide (never jumps/snaps!)
+    // - Fingerprint pulse wave
+    LaunchedEffect(Unit) {
+        var lastNs = System.nanoTime()
+        while (true) {
+            val nowNs = System.nanoTime()
+            val dt = ((nowNs - lastNs) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.05f)
+            lastNs = nowNs
 
-    // Success expand & fade animation
-    val successScale by animateFloatAsState(
-        targetValue = if (isSuccess) 1.32f else 1f,
-        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
-        label = "successScale"
-    )
-    val successAlpha by animateFloatAsState(
-        targetValue = if (isSuccess) 0f else 1f,
-        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
-        label = "successAlpha"
-    )
+            reteAngle = (reteAngle + dt * 7.5f) % 360f
+            pulsePhase = (pulsePhase + dt * 3.8f) % (2f * PI.toFloat())
+
+            if (isSuccess) {
+                alidadeAngle += dt * 760f
+            } else {
+                val delta = shortestAngleDelta(alidadeAngle, targetAlidadeAngle)
+                if (abs(delta) > 0.12f) {
+                    val step = delta * (1f - kotlin.math.exp(-dt * 11.5f))
+                    alidadeAngle += step
+                } else {
+                    alidadeAngle = targetAlidadeAngle
+                }
+            }
+            delay(16L)
+        }
+    }
 
     fun triggerError(msg: String) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         isError = true
         terminalLog = "> ERR :: $msg"
         scope.launch {
-            for (d in listOf(-16f, 16f, -12f, 12f, -6f, 0f)) {
-                shakeOffset.animateTo(d, tween(42))
+            val seq = listOf(-16f, 16f, -12f, 12f, -6f, 0f)
+            for (targetShake in seq) {
+                val startS = shakeOffset
+                val t0 = System.nanoTime()
+                while (true) {
+                    val u = ((System.nanoTime() - t0) / 42_000_000f).coerceIn(0f, 1f)
+                    shakeOffset = startS + (targetShake - startS) * u
+                    if (u >= 1f) break
+                    delay(12L)
+                }
             }
-            delay(520)
+            delay(480L)
             isError = false
             enteredPin = ""
             gestureSteps = emptyList()
-            calibrationProgress.snapTo(0f)
+            calibrationProgress = 0f
         }
     }
 
@@ -255,7 +289,16 @@ fun AstrolabeDevLoginScreen(
         isSuccess = true
         terminalLog = "> OK :: $msg"
         scope.launch {
-            delay(650)
+            val t0 = System.nanoTime()
+            val durNs = 620_000_000L
+            while (true) {
+                val raw = ((System.nanoTime() - t0).toFloat() / durNs).coerceIn(0f, 1f)
+                val eased = raw * raw * (3f - 2f * raw)
+                successScale = 1f + 0.30f * eased
+                successAlpha = 1f - eased
+                if (raw >= 1f) break
+                delay(16L)
+            }
             onUnlocked(selectedSlot)
         }
     }
@@ -310,13 +353,15 @@ fun AstrolabeDevLoginScreen(
                     triggerError("شفرة الإسطرلاب غير مطابقة للمطور #$selectedSlot")
                 }
             } else if (selectedSlot == 1) {
-                // Default slot 1 fallback when no custom gesture has been recorded yet
                 triggerSuccess("تمت المعايرة الفلكية بنجاح — أهلاً بالمطور الأول!")
             } else {
                 triggerError("المطور #$selectedSlot لم يسجل شفرة إسطرلاب بعد — استخدم الباسورد")
             }
         }
     }
+
+    val combinedScale = (0.93f + 0.07f * enterProgress) * successScale
+    val combinedAlpha = (enterProgress * successAlpha).coerceIn(0f, 1f)
 
     Box(
         modifier = Modifier
@@ -328,10 +373,11 @@ fun AstrolabeDevLoginScreen(
                 )
             )
             .graphicsLayer {
-                scaleX = successScale
-                scaleY = successScale
-                alpha = successAlpha
-                translationX = shakeOffset.value
+                scaleX = combinedScale
+                scaleY = combinedScale
+                alpha = combinedAlpha
+                translationX = shakeOffset
+                translationY = (1f - enterProgress) * 28f
             }
     ) {
         // Astronomical Celestial Grid Background
@@ -485,7 +531,8 @@ fun AstrolabeDevLoginScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Interactive 12-Sector Astrolabe Canvas (Tap directly on any of the 12 wedges!)
+            // Interactive 12-Sector Astrolabe Canvas:
+            // Supports BOTH continuous finger drag-drawing AND direct sector tap!
             Box(
                 modifier = Modifier
                     .size(246.dp)
@@ -499,20 +546,61 @@ fun AstrolabeDevLoginScreen(
                                 val dist = hypot(dx, dy)
                                 val minR = size.width * 0.14f
                                 if (dist >= minR) {
-                                    // Convert touch vector to compass degrees (0° = Top/North, clockwise)
                                     val rawDeg = ((atan2(dy.toDouble(), dx.toDouble()) * 180.0 / PI) + 90.0 + 360.0) % 360.0
                                     val snapped = (((rawDeg + 15.0) % 360.0) / 30.0).toInt().coerceIn(0, 11) * 30
                                     onSectorSelected(snapped)
                                 }
                             }
                         }
+                    }
+                    .pointerInput(activeTab, recordGestureOnly, selectedSlot) {
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                if (activeTab == 1 || recordGestureOnly) {
+                                    lastDraggedSectorDeg = null
+                                    val cx = size.width / 2f
+                                    val cy = size.height / 2f
+                                    val dx = offset.x - cx
+                                    val dy = offset.y - cy
+                                    if (hypot(dx, dy) >= size.width * 0.14f) {
+                                        val rawDeg = ((atan2(dy.toDouble(), dx.toDouble()) * 180.0 / PI) + 90.0 + 360.0) % 360.0
+                                        targetAlidadeAngle = rawDeg.toFloat()
+                                        val snapped = (((rawDeg + 15.0) % 360.0) / 30.0).toInt().coerceIn(0, 11) * 30
+                                        lastDraggedSectorDeg = snapped
+                                        onSectorSelected(snapped)
+                                    }
+                                }
+                            },
+                            onDragEnd = { lastDraggedSectorDeg = null },
+                            onDragCancel = { lastDraggedSectorDeg = null },
+                            onDrag = { change, _ ->
+                                if (activeTab == 1 || recordGestureOnly) {
+                                    change.consume()
+                                    val offset = change.position
+                                    val cx = size.width / 2f
+                                    val cy = size.height / 2f
+                                    val dx = offset.x - cx
+                                    val dy = offset.y - cy
+                                    if (hypot(dx, dy) >= size.width * 0.14f) {
+                                        val rawDeg = ((atan2(dy.toDouble(), dx.toDouble()) * 180.0 / PI) + 90.0 + 360.0) % 360.0
+                                        targetAlidadeAngle = rawDeg.toFloat()
+                                        val snapped = (((rawDeg + 15.0) % 360.0) / 30.0).toInt().coerceIn(0, 11) * 30
+                                        activeHoverSectorDeg = snapped
+                                        if (snapped != lastDraggedSectorDeg) {
+                                            lastDraggedSectorDeg = snapped
+                                            onSectorSelected(snapped)
+                                        }
+                                    }
+                                }
+                            }
+                        )
                     },
                 contentAlignment = Alignment.Center
             ) {
                 AstrolabeInstrumentCanvas(
                     reteAngle = reteAngle,
                     alidadeAngle = alidadeAngle,
-                    calibrationProgress = calibrationProgress.value,
+                    calibrationProgress = calibrationProgress,
                     isError = isError,
                     isSuccess = isSuccess,
                     show12Sectors = (activeTab == 1 || recordGestureOnly),
@@ -626,7 +714,6 @@ fun AstrolabeDevLoginScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Glass Numeric Keypad (1-9, Clear, 0, Backspace)
                 val rows = listOf(
                     listOf(1, 2, 3),
                     listOf(4, 5, 6),
@@ -696,14 +783,14 @@ fun AstrolabeDevLoginScreen(
                     }
                 }
             } else {
-                // === TAB 1: 12-SECTOR ASTRONOMICAL CIPHER + DIRECT DIAL TAP ===
+                // === TAB 1: 12-SECTOR ASTRONOMICAL CIPHER + DRAG DRAWING + FINGERPRINT HOLD ===
                 Text(
                     text = if (recordGestureOnly) {
-                        "اضغط مباشرة على قطاعات الإسطرلاب أعلاه أو اختر من الـ 12 قطاعاً بالأسفل (من 3 إلى 6 خطوات) لتكوين شفرتك السرية:"
+                        "اسحب بإصبعك على الإسطرلاب أو اضغط على القطاعات (من 3 إلى 6) ثم اضغط مطولاً على البصمة بالأسفل:"
                     } else if (savedGesture.isNotBlank()) {
-                        "أدخل تسلسل شفرة الإسطرلاب الخاصة بـ ($activeDevDisplay) بالضغط على الإسطرلاب أو القطاعات ثم اضغط مطولاً للتأكيد:"
+                        "ارسم شفرة الإسطرلاب الخاصة بـ ($activeDevDisplay) ثم اضغط مطولاً على البصمة (2.4 ثانية) للفتح:"
                     } else {
-                        "اضغط مطولاً على زر المعايرة بالأسفل (1.2 ثانية) لفتح المرصد، أو سجّل شفرتك من داخل وضع المطور:"
+                        "اضغط مطولاً على بصمة الإسطرلاب بالأسفل (2.4 ثانية) لفتح لوحة المطور:"
                     },
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 18.sp),
                     color = BrassLight.copy(alpha = 0.9f),
@@ -821,78 +908,158 @@ fun AstrolabeDevLoginScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // 1.2s Long-Press Calibration / Save Button
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    if (isCalibrating) BrassDark else ObsEmeraldDark,
-                                    if (isCalibrating) BrassGold else Color(0xFF0E4435),
-                                    if (isCalibrating) BrassDark else ObsEmeraldDark
-                                )
-                            )
-                        )
-                        .border(1.4.dp, BrassGold.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
-                        .pointerInput(selectedSlot, recordGestureOnly, gestureSteps, savedGesture) {
-                            coroutineScope {
-                                while (true) {
-                                    awaitPointerEventScope {
-                                        awaitFirstDown(requireUnconsumed = false)
-                                    }
-                                    isCalibrating = true
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val animJob = launch {
-                                        calibrationProgress.snapTo(0f)
-                                        calibrationProgress.animateTo(
-                                            targetValue = 1f,
-                                            animationSpec = tween(durationMillis = 1200, easing = LinearEasing)
-                                        )
-                                        if (calibrationProgress.value >= 0.99f) {
+                // === IN-SCREEN FINGERPRINT SCANNER STYLE 2.4-SECOND LONG-PRESS PAD ===
+                // Driven by real wall-clock System.nanoTime() so holding 2.4s ALWAYS works smoothly!
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .pointerInput(selectedSlot, recordGestureOnly, gestureSteps, savedGesture) {
+                                coroutineScope {
+                                    while (true) {
+                                        awaitPointerEventScope {
+                                            awaitFirstDown(requireUnconsumed = false)
+                                        }
+                                        isCalibrating = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val holdDurationNs = 2_400_000_000L // Real 2.4 seconds wall-clock hold
+                                        var completed = false
+                                        val holdJob = launch {
+                                            val startNs = System.nanoTime()
+                                            var ticked33 = false
+                                            var ticked66 = false
+                                            while (true) {
+                                                val p = ((System.nanoTime() - startNs).toFloat() / holdDurationNs).coerceIn(0f, 1f)
+                                                calibrationProgress = p
+                                                if (!ticked33 && p >= 0.33f) {
+                                                    ticked33 = true
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                if (!ticked66 && p >= 0.66f) {
+                                                    ticked66 = true
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                if (p >= 1f) {
+                                                    completed = true
+                                                    isCalibrating = false
+                                                    evaluateCalibration()
+                                                    break
+                                                }
+                                                delay(16L)
+                                            }
+                                        }
+                                        awaitPointerEventScope {
+                                            waitForUpOrCancellation()
+                                        }
+                                        if (!completed) {
+                                            holdJob.cancel()
                                             isCalibrating = false
-                                            evaluateCalibration()
+                                            val startDrain = calibrationProgress
+                                            if (startDrain > 0.01f) {
+                                                terminalLog = "> HOLD :: استمر بالضغط على البصمة (2.4 ثانية) دون رفع إصبعك"
+                                                launch {
+                                                    val dStart = System.nanoTime()
+                                                    while (true) {
+                                                        val u = ((System.nanoTime() - dStart) / 220_000_000f).coerceIn(0f, 1f)
+                                                        calibrationProgress = startDrain * (1f - u)
+                                                        if (u >= 1f) break
+                                                        delay(16L)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
-                                    awaitPointerEventScope {
-                                        waitForUpOrCancellation()
-                                    }
-                                    if (calibrationProgress.value < 0.99f) {
-                                        animJob.cancel()
-                                        isCalibrating = false
-                                        calibrationProgress.snapTo(0f)
-                                        terminalLog = "> HOLD :: استمر بالضغط 1.2 ثانية لإتمام المعايرة"
-                                    }
                                 }
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val r = size.minDimension / 2f
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val pulse = (sin(pulsePhase) * 0.5f + 0.5f)
+                            // Outer ambient scanning glow
+                            if (isCalibrating) {
+                                val glowR = r * (0.86f + 0.14f * pulse)
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(ObsEmeraldAccent.copy(alpha = 0.42f), BrassGold.copy(alpha = 0.16f), Color.Transparent),
+                                        center = center,
+                                        radius = glowR
+                                    ),
+                                    radius = glowR,
+                                    center = center
+                                )
+                            }
+                            // Dark scanner disc
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(if (isCalibrating) Color(0xFF124D3C) else ObsEmeraldDark, ObsBg),
+                                    center = center,
+                                    radius = r * 0.80f
+                                ),
+                                radius = r * 0.80f,
+                                center = center
+                            )
+                            // Track ring
+                            drawCircle(
+                                color = BrassGold.copy(alpha = 0.30f),
+                                radius = r * 0.84f,
+                                center = center,
+                                style = Stroke(width = 4.dp.toPx())
+                            )
+                            // Active 0% -> 100% golden-emerald circular fingerprint fill arc
+                            if (calibrationProgress > 0.005f) {
+                                drawArc(
+                                    brush = Brush.sweepGradient(listOf(ObsEmeraldAccent, BrassGold, BrassLight, ObsEmeraldAccent)),
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * calibrationProgress.coerceIn(0f, 1f),
+                                    useCenter = false,
+                                    topLeft = Offset(center.x - r * 0.84f, center.y - r * 0.84f),
+                                    size = Size(r * 1.68f, r * 1.68f),
+                                    style = Stroke(width = 4.8.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
+                        }
+
                         Icon(
-                            imageVector = if (recordGestureOnly) Icons.Rounded.Save else Icons.Rounded.Explore,
-                            contentDescription = null,
-                            tint = if (isCalibrating) ObsBg else BrassLight,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (recordGestureOnly) "اضغط مطولاً (1.2 ثانية) لحفظ شفرة المطور #$selectedSlot"
-                            else "اضغط مطولاً (1.2 ثانية) للمعايرة والفتح",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            ),
-                            color = if (isCalibrating) ObsBg else BrassLight
+                            imageVector = Icons.Rounded.Fingerprint,
+                            contentDescription = "بصمة الإسطرلاب",
+                            tint = when {
+                                isError -> ErrorRed
+                                calibrationProgress > 0.85f -> BrassLight
+                                isCalibrating -> ObsEmeraldAccent
+                                else -> BrassGold
+                            },
+                            modifier = Modifier
+                                .size(46.dp)
+                                .graphicsLayer {
+                                    val sc = if (isCalibrating) 1.04f + 0.06f * sin(pulsePhase) else 1f
+                                    scaleX = sc
+                                    scaleY = sc
+                                }
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = when {
+                            isCalibrating -> "جاري المسح... ${(calibrationProgress * 100).toInt()}%"
+                            recordGestureOnly -> "اضغط مطولاً على البصمة (2.4 ثانية) لحفظ شفرة المطور #$selectedSlot"
+                            else -> "اضغط مطولاً على البصمة (2.4 ثانية) لفتح لوحة المطور"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        ),
+                        color = if (isCalibrating) ObsEmeraldAccent else BrassLight,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
 
@@ -984,7 +1151,6 @@ private fun AstrolabeInstrumentCanvas(
 
         // 12-Sector Clear Visual Boundaries + Highlighted Wedge + Constellation Path
         if (show12Sectors) {
-            // Highlight currently tapped sector wedge (30° arc)
             if (highlightedSectorDeg != null) {
                 drawArc(
                     color = ObsEmeraldAccent.copy(alpha = 0.28f),
@@ -995,7 +1161,6 @@ private fun AstrolabeInstrumentCanvas(
                     size = Size(innerLimbR * 2f, innerLimbR * 2f)
                 )
             }
-            // 12 Golden Radial Sector Dividers (every 30° offset by 15° so sector centers are at 0°, 30°, 60°...)
             for (s in 0 until 12) {
                 val boundaryRad = ((s * 30.0 + 15.0) - 90.0) * PI / 180.0
                 drawLine(
@@ -1004,7 +1169,6 @@ private fun AstrolabeInstrumentCanvas(
                     end = Offset(cx + (innerLimbR * cos(boundaryRad)).toFloat(), cy + (innerLimbR * sin(boundaryRad)).toFloat()),
                     strokeWidth = 1.2f
                 )
-                // Draw sector dot & number at sector center
                 val centerDeg = s * 30
                 val centerRad = (centerDeg - 90.0) * PI / 180.0
                 val dotR = innerLimbR * 0.74f
@@ -1024,7 +1188,6 @@ private fun AstrolabeInstrumentCanvas(
                 )
             }
 
-            // Glowing Constellation Lines connecting entered sequence steps
             if (selectedSequence.size >= 2) {
                 val dotR = innerLimbR * 0.74f
                 for (i in 0 until selectedSequence.size - 1) {
@@ -1060,7 +1223,7 @@ private fun AstrolabeInstrumentCanvas(
             )
         }
 
-        // Cardinal Degree Labels (0°, 90°, 180°, 270°)
+        // Cardinal Degree Labels
         val labelR = outerR + 13.dp.toPx()
         val cardinals = listOf(90 to "90°", 180 to "180°", 270 to "270°")
         drawContext.canvas.nativeCanvas.apply {
@@ -1090,7 +1253,7 @@ private fun AstrolabeInstrumentCanvas(
         drawLine(tympanColor, Offset(cx - innerLimbR, cy), Offset(cx + innerLimbR, cy), strokeWidth = 1.1f)
         drawLine(tympanColor, Offset(cx, cy - innerLimbR), Offset(cx, cy + innerLimbR), strokeWidth = 1.1f)
 
-        // 4. RETE (Rotating Zodiac Ecliptic Ring + Star Pointers)
+        // 4. RETE (Smooth 60fps Rotating Zodiac Ecliptic Ring + Star Pointers)
         rotate(degrees = reteAngle, pivot = Offset(cx, cy)) {
             val eclipticR = innerLimbR * 0.54f
             val eclipticCenter = Offset(cx, cy - innerLimbR * 0.16f)
@@ -1115,7 +1278,7 @@ private fun AstrolabeInstrumentCanvas(
             }
         }
 
-        // 5. ALIDADE (Rotating Brass Sight-Rule pointing toward active digit/sector)
+        // 5. ALIDADE (Silky 60fps Rotating Brass Sight-Rule)
         rotate(degrees = alidadeAngle, pivot = Offset(cx, cy)) {
             val ruleLen = innerLimbR * 0.92f
             val alidadePath = Path().apply {
@@ -1143,7 +1306,7 @@ private fun AstrolabeInstrumentCanvas(
             )
         }
 
-        // 6. CALIBRATION PROGRESS RING (1.2s Long-Press)
+        // 6. OUTER ASTROLABE PROGRESS RING (Synced with 2.4s Fingerprint Hold)
         if (calibrationProgress > 0.005f) {
             val progR = outerR + 5.dp.toPx()
             drawArc(
