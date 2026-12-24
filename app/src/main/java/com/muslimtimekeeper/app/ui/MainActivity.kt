@@ -949,23 +949,47 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var cachedAvatarKey: String = ""
+    private var cachedAvatarBmp: android.graphics.Bitmap? = null
+    private var cachedAiBadgeBmp: android.graphics.Bitmap? = null
+    private var skipNextResumeRender: Boolean = false
+    private val cachedComposeTabs = HashMap<Int, View>()
+
+    private fun invalidateTabCache() {
+        cachedComposeTabs.clear()
+    }
+
     private fun loadUserAvatarBitmap(): android.graphics.Bitmap? {
         val p = store.userAvatarPath
-        if (p.isBlank()) return null
+        if (p.isBlank()) {
+            cachedAvatarKey = ""
+            cachedAvatarBmp = null
+            return null
+        }
         val f = java.io.File(p)
         if (!f.exists()) return null
+        val key = "${f.absolutePath}:${f.lastModified()}"
+        if (key == cachedAvatarKey && cachedAvatarBmp != null) return cachedAvatarBmp
         return try {
-            val bmp = android.graphics.BitmapFactory.decodeFile(f.absolutePath)
-            if (bmp != null) NeonGlassStyle.makeCircularBitmap(bmp) else null
+            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 1 }
+            val bmp = android.graphics.BitmapFactory.decodeFile(f.absolutePath, opts)
+            val circ = if (bmp != null) NeonGlassStyle.makeCircularBitmap(bmp) else null
+            cachedAvatarKey = key
+            cachedAvatarBmp = circ
+            circ
         } catch (_: Exception) { null }
     }
 
     private fun makeSenderAvatarView(isUser: Boolean, sizeDp: Int = 36): View {
         val sz = dp(sizeDp)
         if (!isUser) {
-            val raw = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.muslim_ai_badge)
+            if (cachedAiBadgeBmp == null) {
+                val raw = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.muslim_ai_badge)
+                if (raw != null) cachedAiBadgeBmp = NeonGlassStyle.makeCircularBitmap(raw)
+            }
+            val aiBmp = cachedAiBadgeBmp
             return ImageView(this).apply {
-                if (raw != null) setImageBitmap(NeonGlassStyle.makeCircularBitmap(raw))
+                if (aiBmp != null) setImageBitmap(aiBmp)
                 else setImageResource(R.drawable.muslim_ai_logo)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 layoutParams = LinearLayout.LayoutParams(sz, sz)
@@ -1048,9 +1072,11 @@ class MainActivity : AppCompatActivity() {
         ) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4001)
         }
-        uiHandler.post { try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { } }
         buildShell()
         renderTab(0)
+        skipNextResumeRender = true
+        // Defer background service & cloud sync slightly so Frame 1 draws instantaneously!
+        uiHandler.postDelayed({ try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { } }, 450L)
         intent?.data?.let { dataUri ->
             if (dataUri.toString().endsWith(".mtk", ignoreCase = true) || intent.action == Intent.ACTION_VIEW) {
                 importMtkFromUri(dataUri)
@@ -1058,7 +1084,7 @@ class MainActivity : AppCompatActivity() {
         }
         uiHandler.post(liveClockRunnable)
         // Sync ALL global Developer Control Panel flags (Season, Khatmah, Grand Master, Exam Visibility) via Firebase
-        syncGlobalDevConfigFromCloud(throttled = false)
+        uiHandler.postDelayed({ syncGlobalDevConfigFromCloud(throttled = false) }, 650L)
         when {
             !store.termsAccepted -> uiHandler.postDelayed({ showPrivacyTermsDialog() }, 250L)
             !store.onboardingDemoDone -> uiHandler.postDelayed({ showAppDemoDialog(afterDemoContinueSetup = true) }, 250L)
@@ -3272,6 +3298,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildShell() {
+        invalidateTabCache()
         window.decorView.layoutDirection = if (Strings.isRtl(store.appLanguage)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         window.statusBarColor = bgBar()
         window.navigationBarColor = bgBar()
@@ -3856,11 +3883,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { }
-        syncGlobalDevConfigFromCloud(throttled = true)
-        autoSyncFamilyIfOnline()
+        if (skipNextResumeRender) {
+            skipNextResumeRender = false
+            return
+        }
+        uiHandler.postDelayed({
+            try { ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java)) } catch (_: Exception) { }
+            syncGlobalDevConfigFromCloud(throttled = true)
+            autoSyncFamilyIfOnline()
+        }, 300L)
         if (::contentContainer.isInitialized) {
-            if (!(currentTab == 6 && activeAiChatBox?.isAttachedToWindow == true)) {
+            if (currentTab != 0 && currentTab != 4 && !(currentTab == 6 && activeAiChatBox?.isAttachedToWindow == true)) {
                 renderTab(currentTab)
             }
         }
@@ -3903,57 +3936,56 @@ class MainActivity : AppCompatActivity() {
         radialHubView?.visibility = if (index == 0) View.VISIBLE else View.GONE
         liquidNavBar?.selectTab(index, animate = true)
         val pageView = when (index) {
-            0 -> buildComposeHomeTab()
+            0 -> cachedComposeTabs.getOrPut(0) { buildComposeHomeTab() }
             1 -> buildQuranTab()
             2 -> if (adhkarMenuOpen || adhkarCategory in 0..6 || adhkarCategory == 9) buildComposeAdhkarTab() else buildTasbeehTab()
             3 -> buildScheduleTab()
-            4 -> buildPrayerTab()
+            4 -> if (selectedPrayerKey == null) cachedComposeTabs.getOrPut(4) { buildPrayerTab() } else buildPrayerTab()
             5 -> buildManageTab()
             else -> buildMuslimAiTab()
         }
+        (pageView.parent as? ViewGroup)?.removeView(pageView)
         contentContainer.removeAllViews()
         pageView.alpha = if (isSameTab) 1f else 0f
         if (!isSameTab) {
-            pageView.translationY = dp(22).toFloat()
+            pageView.translationY = dp(16).toFloat()
             pageView.scaleX = 0.985f
             pageView.scaleY = 0.985f
         }
         contentContainer.addView(pageView)
         if (!isSameTab) {
-            val startTy = dp(22).toFloat()
-            SmoothFrameAnim.run(pageView, 320L, onUpdate = { raw ->
-                val e = SmoothFrameAnim.easeOutCubic(raw)
-                pageView.alpha = e
-                pageView.translationY = startTy * (1f - e)
-                val sc = 0.985f + 0.015f * e
-                pageView.scaleX = sc
-                pageView.scaleY = sc
-            })
-            // Always-on wall-clock 60fps staggered entrance cascade for top-level cards
-            val firstChild = (pageView as? ScrollView)?.getChildAt(0) as? LinearLayout
-                ?: (pageView as? LinearLayout)
-            if (firstChild != null) {
-                val maxCascade = minOf(firstChild.childCount, 10)
-                val cardStartTy = dp(24).toFloat()
-                for (ci in 0 until maxCascade) {
-                    val card = firstChild.getChildAt(ci) ?: continue
-                    card.alpha = 0f
-                    card.translationY = cardStartTy
-                    card.scaleX = 0.965f
-                    card.scaleY = 0.965f
-                    SmoothFrameAnim.run(
-                        view = card,
-                        durationMs = 300L,
-                        delayMs = (ci * 48L).coerceAtMost(280L),
-                        onUpdate = { raw ->
-                            val e = SmoothFrameAnim.easeOutCubic(raw)
-                            card.alpha = e
-                            card.translationY = cardStartTy * (1f - e)
-                            val cs = 0.965f + 0.035f * e
-                            card.scaleX = cs
-                            card.scaleY = cs
-                        }
-                    )
+            val startTy = dp(16).toFloat()
+            // Start animation right after the first measure/layout pass so frame 1 never stutters!
+            pageView.post {
+                SmoothFrameAnim.run(pageView, 260L, onUpdate = { raw ->
+                    val e = SmoothFrameAnim.easeOutCubic(raw)
+                    pageView.alpha = e
+                    pageView.translationY = startTy * (1f - e)
+                    val sc = 0.985f + 0.015f * e
+                    pageView.scaleX = sc
+                    pageView.scaleY = sc
+                })
+                // Staggered entrance cascade for top-level cards inside classic ScrollView tabs
+                val firstChild = (pageView as? ScrollView)?.getChildAt(0) as? LinearLayout
+                    ?: (pageView as? LinearLayout)
+                if (firstChild != null) {
+                    val maxCascade = minOf(firstChild.childCount, 8)
+                    val cardStartTy = dp(18).toFloat()
+                    for (ci in 0 until maxCascade) {
+                        val card = firstChild.getChildAt(ci) ?: continue
+                        card.alpha = 0f
+                        card.translationY = cardStartTy
+                        SmoothFrameAnim.run(
+                            view = card,
+                            durationMs = 240L,
+                            delayMs = (ci * 36L).coerceAtMost(210L),
+                            onUpdate = { raw ->
+                                val e = SmoothFrameAnim.easeOutCubic(raw)
+                                card.alpha = e
+                                card.translationY = cardStartTy * (1f - e)
+                            }
+                        )
+                    }
                 }
             }
         }

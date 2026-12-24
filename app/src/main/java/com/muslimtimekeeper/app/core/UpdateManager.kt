@@ -138,7 +138,7 @@ object UpdateManager {
                     } catch (_: Exception) { }
 
                     // Fallback: parse expanded_assets HTML with text/html Accept header
-                    var apkUrl = "https://github.com/$cleanRepo/releases/download/$tag/app-debug.apk"
+                    var apkUrl = "https://github.com/$cleanRepo/releases/download/$tag/app-release.apk"
                     try {
                         val (_, assetsHtml) = fetchText(
                             "https://github.com/$cleanRepo/releases/expanded_assets/$tag",

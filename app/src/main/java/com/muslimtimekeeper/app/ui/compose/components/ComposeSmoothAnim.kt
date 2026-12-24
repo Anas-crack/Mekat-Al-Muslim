@@ -9,16 +9,17 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /**
- * Wall-clock 60fps staggered entrance animation for Compose cards & sections.
- * Immune to Android Animator Duration Scale = 0x and Battery Saver!
+ * Zero-recomposition GPU-layer wall-clock 60fps staggered entrance animation for Compose cards.
+ * Reads animation state strictly inside graphicsLayer{} (draw phase only) for zero frame drops,
+ * and uses System.nanoTime() so it stays smooth regardless of system Animator Duration Scale.
  */
 fun Modifier.miqatSmoothEnter(
     delayMs: Long = 0L,
-    durationMs: Long = 320L,
-    slideY: Dp = 18.dp,
-    startScale: Float = 0.965f
+    durationMs: Long = 260L,
+    slideY: Dp = 14.dp,
+    startScale: Float = 0.97f
 ): Modifier = composed {
-    var progress by remember { mutableFloatStateOf(0f) }
+    val progressState = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val originNs = System.nanoTime()
         val delayNs = delayMs * 1_000_000L
@@ -28,16 +29,17 @@ fun Modifier.miqatSmoothEnter(
             if (elapsed >= 0L) {
                 val raw = (elapsed.toFloat() / durNs).coerceIn(0f, 1f)
                 val inv = 1f - raw
-                progress = 1f - inv * inv * inv
+                progressState.floatValue = 1f - inv * inv * inv
                 if (raw >= 1f) break
             }
             delay(16L)
         }
     }
     this.graphicsLayer {
-        alpha = progress
-        translationY = (1f - progress) * slideY.toPx()
-        val sc = startScale + (1f - startScale) * progress
+        val p = progressState.floatValue
+        alpha = p
+        translationY = (1f - p) * slideY.toPx()
+        val sc = startScale + (1f - startScale) * p
         scaleX = sc
         scaleY = sc
     }
