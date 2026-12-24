@@ -1143,4 +1143,14 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("iqama_custom_path", "") ?: ""
         set(v) { prefs.edit().putString("iqama_custom_path", v.trim()).commit() }
 
+
+    // --- New Compose Onboarding Flow State ---
+    var onboardingCompleted: Boolean
+        get() = prefs.getBoolean("onboarding_completed_v2", false)
+        set(v) { prefs.edit().putBoolean("onboarding_completed_v2", v).commit() }
+
+    var userGender: String
+        get() = prefs.getString("user_gender", "male") ?: "male"
+        set(v) { prefs.edit().putString("user_gender", if (v == "female") "female" else "male").commit() }
+
 }

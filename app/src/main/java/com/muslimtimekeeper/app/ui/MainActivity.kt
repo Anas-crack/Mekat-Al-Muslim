@@ -176,7 +176,7 @@ class MainActivity : AppCompatActivity() {
         if (res.resultCode == RESULT_OK) {
             val email = res.data?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME) ?: ""
             if (email.isNotBlank()) {
-                store.googleEmail = email
+                store.googleEmail = email; onboardingEmailState.value = email
                 if (store.userName.isBlank()) {
                     store.userName = email.substringBefore("@")
                 }
@@ -940,6 +940,7 @@ class MainActivity : AppCompatActivity() {
                         store.userAvatarPath = outFile.absolutePath
                         cachedAvatarKey = ""
                         cachedAvatarBmp = null
+                        onboardingAvatarState.value = scaled
                         invalidateTabCache()
                         Toast.makeText(this, if (store.isArabic) "✅ تم حفظ صورتك الشخصية!" else "✅ Profile photo saved!", Toast.LENGTH_SHORT).show()
                         buildShell()
@@ -986,6 +987,10 @@ class MainActivity : AppCompatActivity() {
     private var cachedAiBadgeBmp: android.graphics.Bitmap? = null
     private var skipNextResumeRender: Boolean = false
     private val cachedComposeTabs = HashMap<Int, View>()
+    private val onboardingAvatarState = androidx.compose.runtime.mutableStateOf<android.graphics.Bitmap?>(null)
+    private val onboardingEmailState = androidx.compose.runtime.mutableStateOf("")
+    private val onboardingCityState = androidx.compose.runtime.mutableStateOf("")
+    private var activeOnboardingDialog: Dialog? = null
 
     private fun invalidateTabCache() {
         cachedComposeTabs.clear()
@@ -1118,12 +1123,9 @@ class MainActivity : AppCompatActivity() {
         // Sync ALL global Developer Control Panel flags (Season, Khatmah, Grand Master, Exam Visibility) via Firebase
         uiHandler.postDelayed({ syncGlobalDevConfigFromCloud(throttled = false) }, 650L)
         when {
-            !store.termsAccepted -> uiHandler.postDelayed({ showPrivacyTermsDialog() }, 250L)
-            !store.onboardingDemoDone -> uiHandler.postDelayed({ showAppDemoDialog(afterDemoContinueSetup = true) }, 250L)
-            !store.languageChosen -> uiHandler.postDelayed({ showLanguagePickerDialog(true) }, 300L)
+            !store.onboardingCompleted -> uiHandler.postDelayed({ showComposeOnboardingFlow() }, 180L)
+            !store.onboardingDemoDone -> uiHandler.postDelayed({ showAppDemoDialog(afterDemoContinueSetup = false) }, 250L)
             else -> {
-                if (store.userName.isBlank()) promptUserName()
-                else if (store.userRole.isBlank()) uiHandler.postDelayed({ promptAgeAndRole() }, 350L)
                 if (store.autoLocationEnabled) detectLocationAndCityAsync(silent = true)
                 uiHandler.postDelayed({ checkForAppUpdateOnStartup() }, 1400L)
             }
@@ -1667,119 +1669,229 @@ class MainActivity : AppCompatActivity() {
      * Actually switches the user through every real screen of the app (Home -> Adhkar -> Schedule -> Prayer -> Muslim AI -> Admin/Manage sub-tabs)
      * with a sleek bottom floating coach-mark bar so the user sees the real live UI above!
      */
+    /**
+     * Full-Screen 3-Page Jetpack Compose Onboarding Flow (Privacy & Terms -> All Languages, Location & Category -> Optional Gmail, Profile & Demo).
+     * Shown on first launch before entering the app; completing it launches the detailed Interactive Demo Tour.
+     */
+    private fun showComposeOnboardingFlow() {
+        try { activeOnboardingDialog?.dismiss() } catch (_: Exception) { }
+        onboardingAvatarState.value = loadUserAvatarBitmap()
+        onboardingEmailState.value = store.googleEmail
+        onboardingCityState.value = store.cityName
+
+        val dlg = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dlg.setCancelable(false)
+        activeOnboardingDialog = dlg
+
+        val composeView = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                MiqatTheme(
+                    darkTheme = false,
+                    isRtl = Strings.isRtl(store.appLanguage)
+                ) {
+                    com.muslimtimekeeper.app.ui.compose.screens.OnboardingComposeScreen(
+                        store = store,
+                        avatarBitmap = onboardingAvatarState.value,
+                        googleEmail = onboardingEmailState.value,
+                        cityLabel = onboardingCityState.value,
+                        onLanguageSelected = { _ ->
+                            invalidateTabCache()
+                        },
+                        onDetectLocation = {
+                            store.autoLocationEnabled = true
+                            detectLocationAndCityAsync(silent = false)
+                            uiHandler.postDelayed({
+                                onboardingCityState.value = store.cityName
+                            }, 2000L)
+                        },
+                        onPickPhoto = {
+                            avatarPickerLauncher.launch("image/*")
+                        },
+                        onGoogleSignIn = {
+                            launchGoogleAccountSignIn()
+                        },
+                        onFinishOnboarding = { startDemoNow ->
+                            store.termsAccepted = true
+                            store.languageChosen = true
+                            store.onboardingCompleted = true
+                            invalidateTabCache()
+                            try { dlg.dismiss() } catch (_: Exception) { }
+                            activeOnboardingDialog = null
+                            buildShell()
+                            renderTab(0)
+                            if (startDemoNow) {
+                                uiHandler.postDelayed({
+                                    showAppDemoDialog(afterDemoContinueSetup = false)
+                                }, 260L)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        dlg.setContentView(composeView)
+        dlg.show()
+    }
+
+    /**
+     * Comprehensive 16-Step LIVE Interactive Feature-by-Feature Guided Tour (الديمو التعليمي التفصيلي):
+     * Walks the user through every screen, sub-tab, and feature in Miqat Al-Muslim with a sleek
+     * Miqat Emerald & Gold bottom coach-mark card and an always-visible Skip button.
+     */
     private fun showAppDemoDialog(afterDemoContinueSetup: Boolean = false) {
         val ar = store.isArabic
         data class TourStep(
             val tabIdx: Int,
             val subTab: Int,
+            val adhkarCat: Int,
             val icon: String,
             val title: String,
-            val body: String,
-            val accent: String
+            val body: String
         )
         val defaultPinNoteAr = if (store.isUsingDefaultPin()) {
-            "كلمة المرور الافتراضية لأول مرة هي: (1234) — يمكنك تغييرها فوراً من الإعدادات، وبمجرد تغييرها لن تعمل 1234 ولن تظهر مرة أخرى! كما يمكنك تفعيل البصمة بالكلمة الصوتية السرية وتعمل بدون إنترنت."
+            "رمز ولي الأمر الافتراضي لأول مرة هو (1234) لحماية إعدادات القفل والتطبيقات — يمكنك تغييره فوراً من الإعدادات أو تفعيل القفل الصوتي."
         } else {
-            "لقد قمت بتغيير كلمة مرور ولي الأمر بنجاح لحماية إعداداتك، كما يمكنك تفعيل البصمة بالكلمة الصوتية السرية (تعمل بدون إنترنت عند توفر حزمة الصوت)."
+            "رمز ولي الأمر المخصص الخاص بك مفعّل لحماية إعدادات القفل والتطبيقات، مع دعم فتح الخزنة بالكلمة الصوتية السرية."
         }
         val defaultPinNoteEn = if (store.isUsingDefaultPin()) {
-            "Your first-time default Parent PIN is 1234 — change it anytime in Settings (once changed, 1234 is disabled and hidden). You can also set a Secret Voice Passphrase that supports offline use."
+            "Default first-time Parent PIN is 1234 to protect lock & app settings — change it anytime in Settings or enable Voice Unlock."
         } else {
-            "Your custom Parent PIN is active, and you can also unlock with your Secret Voice Passphrase (supports offline recognition)."
+            "Your custom Parent PIN is active to protect lock & app controls, with optional secret Voice Passphrase unlock."
         }
+
         val steps = listOf(
             TourStep(
-                0, -1, "🏠",
-                Strings.tr(store.appLanguage, "1. الشاشة الرئيسية وكارت الوسام 3D", "1. Home Screen & 3D Rank Card"),
-                Strings.tr(store.appLanguage, "تجمع كل يومك في مكان واحد: وسامك ودرعك ومستواك (1 إلى 10)، نقاط الطاعة، عدد التسبيحات، أزرار الوصول السريع، وبطاقة حالة حماية التطبيقات والإنترنت.", "Your daily hub: 3D Rank Shield (Levels 1–10), Obedience Points, Tasbeeh count, quick shortcuts, and live protection status."),
-                "#0284C7"
+                0, -1, -1, "🏠",
+                Strings.tr(store.appLanguage, "1. الواجهة الرئيسية وبطاقة الترحيب", "1. Home Dashboard & Greeting Card"),
+                Strings.tr(store.appLanguage, "تعرض بطاقة الترحيب الإسلامية اسمك الكامل مع التاريخ الهجري والميلادي وموقعك الحالي، وتحتها عداد الصلاة القادمة الذهبي بالثواني لتعرف المتبقي على الأذان بنظرة واحدة.", "Displays your full name, Hijri & Gregorian dates, current city, and the golden live countdown ring to the next prayer.")
             ),
             TourStep(
-                1, 0, "📖",
-                Strings.tr(store.appLanguage, "2. المصحف الشريف (مصحف المدينة)", "2. Holy Quran (Madinah Mushaf)"),
-                Strings.tr(store.appLanguage, "تصفح القرآن الكريم كاملاً بخط مصحف المدينة المنورة الأصلي (مجمع الملك فهد)، مع التفسير الميسر، والبحث السريع، وحفظ آخر صفحة وصلت إليها تلقائياً.", "Read the complete Holy Quran in authentic Madinah Mushaf Uthmanic script with easy Tafsir, fast search, and automatic bookmarking."),
-                "#059669"
+                0, -1, -1, "🏅",
+                Strings.tr(store.appLanguage, "2. بطاقة الإنجازات والوصول السريع والتقارير", "2. Achievements, Quick Actions & Reports"),
+                Strings.tr(store.appLanguage, "في الرئيسية تجد نقاط طاعتك ومستواك (من 1 إلى 10) وعدد تسبيحات اليوم، مع أزرار الوصول السريع للمصحف والسبحة والقبلة والجدول، وتقارير الإنجاز اليومي والأسبوعي.", "Track your obedience points, rank level (1–10), daily Tasbeeh count, quick shortcuts, and daily/weekly progress reports.")
             ),
             TourStep(
-                1, 1, "🧠",
-                Strings.tr(store.appLanguage, "3. الحفظ والتسميع وإخفاء الآيات والختمة", "3. Memorization, Audio Recitation & Khatmah"),
-                Strings.tr(store.appLanguage, "اختر السورة واكتب رقم الآية (من / إلى) مباشرة، ثم أخفِ نص الآيات مع بقاء أرقامها ظاهرة لتختبر حفظك أو تسمّع بصوتك عبر الميكروفون، وتابع ورد الختمة اليومي!", "Type From/To Ayah numbers directly, mask verse text while keeping ayah numbers visible, test yourself by voice, and track your daily Khatmah."),
-                "#10B981"
+                1, 0, -1, "📖",
+                Strings.tr(store.appLanguage, "3. المصحف الشريف (مصحف المدينة المنورة)", "3. Holy Quran (Madinah Mushaf)"),
+                Strings.tr(store.appLanguage, "اقرأ القرآن الكريم كاملاً بالرسم العثماني الأصلي مع الوضع الليلي والنهاري، والتفسير الميسر لكل آية، والبحث الفوري في السور والآيات، وحفظ آخر صفحة وصلت إليها تلقائياً.", "Read the complete Holy Quran in authentic Uthmanic script with Day/Night mode, easy Tafsir, instant search, and auto-bookmarking.")
             ),
             TourStep(
-                2, -1, "📿",
-                Strings.tr(store.appLanguage, "4. الأذكار والسبحة الحرة والدعاء وطاعتك", "4. Adhkar, Free Tasbeeh, Dua & Ta'atak"),
-                Strings.tr(store.appLanguage, "أذكار الصباح والمساء والنوم والصلاة، السبحة الإلكترونية الحرة، 5 أوراد يومية للدعاء، قسم «طاعتك» للمهام اليومية، ولوحة الأوسمة والإنجازات!", "Morning/Evening/Sleep Adhkar, Free Tasbeeh counter, 5 Daily Dua Wirds, Ta'atak daily missions, and your 10-level achievement badges."),
-                "#D97706"
+                1, 1, -1, "🧠",
+                Strings.tr(store.appLanguage, "4. الحفظ والتسميع الصوتي والختمة اليومية", "4. Memorization, Voice Recitation & Khatmah"),
+                Strings.tr(store.appLanguage, "حدد السورة والآيات (من / إلى) ثم أخفِ نص الآيات لاختبار حفظك، أو سمّع بصوتك عبر الميكروفون مع تصحيح ذكي، وتابع ورد الختمة اليومي خطوة بخطوة.", "Select any Surah & verse range, hide verse text to test memory, recite aloud via microphone, and track your daily Khatmah.")
             ),
             TourStep(
-                2, -1, "📚",
-                Strings.tr(store.appLanguage, "5. مكتبة الحديث الشريف وحدث اليوم", "5. Hadith Library & On This Day"),
-                Strings.tr(store.appLanguage, "تصفح صحيح البخاري (97 كتاباً) وصحيح مسلم (57 كتاباً) بأسماء الكتب الأصلية المرتبة، واكتشف «حدث في مثل هذا اليوم» من التاريخ الإسلامي الهجري.", "Browse Sahih al-Bukhari (97 books) and Sahih Muslim (57 books) with authentic Arabic chapter names, plus 'On This Day' in Islamic history."),
-                "#B45309"
+                2, -1, -1, "📿",
+                Strings.tr(store.appLanguage, "5. الأذكار اليومية الشاملة والأدعية", "5. Daily Adhkar & Supplications Hub"),
+                Strings.tr(store.appLanguage, "يضم أذكار الصباح والمساء والنوم والاستيقاظ وبعد الصلاة والسفر، مع عداد تفاعلي لكل ذكر يهتز برفق عند الإتمام ويحفظ تقدمك اليومي تلقائياً.", "Includes Morning, Evening, Sleep, Wake-up, Post-Prayer, and Travel Adhkar with gentle haptic counters and automatic progress saving.")
             ),
             TourStep(
-                3, -1, "📅",
-                Strings.tr(store.appLanguage, "6. الجدول اليومي ووضع الامتحانات", "6. Daily Schedule & Exam Mode"),
-                Strings.tr(store.appLanguage, "رتّب مذاكرتك وصلواتك الخمس (+5 نقاط طاعة لكل التزام)، وفعّل «وضع الامتحانات» المخصص للطلاب (20 سنة فأقل) لتنظيم المراجعة ومنع الألعاب وقت الامتحان.", "Organize study sessions and your 5 prayers (+5 pts each), and activate Exam Mode (for students age 20 or under) to stay focused."),
-                "#059669"
+                2, -1, 9, "⭕",
+                Strings.tr(store.appLanguage, "6. السبحة الإلكترونية الدائرية الحرة", "6. Circular Water-Ripple Tasbeeh"),
+                Strings.tr(store.appLanguage, "سبحة إلكترونية سلسة بموجات مائية دائرية وصوت نقر لطيف، تدعم اختيار صيغ التسبيح وأهداف (33 / 99 / مفتوح) مع احتساب إجمالي تسبيحاتك اليومية والكلية.", "Smooth circular Tasbeeh with water-ripple feedback, subtle click sound, selectable phrases, and 33/99/unlimited targets.")
             ),
             TourStep(
-                4, -1, "🕌",
-                Strings.tr(store.appLanguage, "7. مواقيت الصلاة والأذان وبوصلة القبلة", "7. Prayer Times, Adhan & Qibla Compass"),
-                Strings.tr(store.appLanguage, "مواقيت دقيقة حسب موقعك التلقائي مع سماء حية، تنبيهات الأذان والإقامة مع إسكات فوري بزر الصوت، وبوصلة قبلة إسلامية فائقة الدقة.", "Accurate location-based prayer times, live sky animation, Adhan & Iqama alerts with instant volume-key silence, and a precision Qibla compass."),
-                "#0EA5E9"
+                2, -1, -1, "📚",
+                Strings.tr(store.appLanguage, "7. مكتبة الحديث الشريف وحدث في مثل هذا اليوم", "7. Hadith Library & Islamic History"),
+                Strings.tr(store.appLanguage, "تصفح صحيح البخاري (97 كتاباً) وصحيح مسلم (57 كتاباً) بأسماء الكتب الأصلية، واكتشف أبرز أحداث التاريخ الإسلامي في قسم «حدث في مثل هذا اليوم».", "Browse Sahih al-Bukhari (97 books) and Sahih Muslim (57 books) plus daily Islamic history highlights.")
             ),
             TourStep(
-                6, -1, "✨",
-                Strings.tr(store.appLanguage, "8. المساعد الشرعي الذكي «مسلم AI»", "8. Muslim AI — Dynamic Islamic Assistant"),
-                Strings.tr(store.appLanguage, "ياخد ويدي معك في الحوار ويفهم سياق أسئلتك الشرعية وأحوالك اليومية بالأدلة من القرآن والسنة، ويعرض وقت وتاريخ كل إجابة، ويحفظ السجل بالكامل مع زر لمسحه متى شئت.", "Context-aware Islamic assistant with Quran & Sunnah proofs, exact time & date on every answer, and persistent chat history with a one-tap clear button."),
-                "#7C3AED"
+                3, -1, -1, "📅",
+                Strings.tr(store.appLanguage, "8. الجدول اليومي ومقياس الإنجاز الأسبوعي", "8. Daily Schedule & 7-Day Progress Chart"),
+                Strings.tr(store.appLanguage, "نظّم مهامك اليومية لأي يوم في الأسبوع مع تنبيه قبل الموعد (5 إلى 60 دقيقة)، وتابع صلواتك الخمس وورد الصلاة على النبي مع رسم بياني لإنجاز آخر 7 أيام.", "Plan daily tasks with 5–60 min pre-reminders, check off prayers, and monitor your 7-day completion column chart.")
             ),
             TourStep(
-                5, 0, "🛡️",
-                Strings.tr(store.appLanguage, "9. الإدارة: حجب التطبيقات والحد اليومي", "9. Admin: App Blocking & Daily Limits"),
-                Strings.tr(store.appLanguage, "تحكم في أي تطبيق على الجهاز: حدد له وقتاً يومياً محدداً، أو اقفله تلقائياً أثناء وقت الصلاة، أو احجبه بالكامل لحماية وقتك وتركيزك.", "Set daily time limits per app, automatically lock distracting apps during prayer times, or block apps completely."),
-                "#DC2626"
+                4, -1, -1, "🕌",
+                Strings.tr(store.appLanguage, "9. سماء المسجد المتحركة وبطاقات المواقيت", "9. Live Mosque Sky & Prayer Cards"),
+                Strings.tr(store.appLanguage, "استمتع بسماء مسجد متحركة تتغير ألوانها والشمس والقمر والسحب والحمام حسب وقت كل صلاة؛ واضغط على أي صلاة من البطاقات الخمس لمعاينة سمائها وموعدها.", "Dynamic animated mosque sky that shifts with each prayer time; tap any of the 5 vertical prayer cards to preview its sky and countdown.")
             ),
             TourStep(
-                5, 1, "👨‍👩‍👦",
-                Strings.tr(store.appLanguage, "10. الرقابة العائلية: QR Code والمزامنة التلقائية", "10. Family Control: QR Code & Auto-Sync"),
-                Strings.tr(store.appLanguage, "على هاتف الوالد: سجّل الدخول بجوجل (شرط للوالد فقط وليس للابن) واعرض كود العائلة أو QR Code. على هاتف الابن: امسح الـ QR Code أو أدخل الكود ليتم الربط والمزامنة التلقائية فور فتح الإنترنت!", "Parent signs in with Google (not required on child phone) to show the Family Code & QR Code. Child scans the QR Code to pair instantly—both phones auto-sync the moment internet connects!"),
-                "#0284C7"
+                4, -1, -1, "📞",
+                Strings.tr(store.appLanguage, "10. ميزة «قائمة الفجر» لإيقاظ الأصدقاء", "10. Fajr Wake-Up Auto-Call List"),
+                Strings.tr(store.appLanguage, "في تبويب الصلاة، أضف أرقام أصدقائك في «قائمة الفجر» وفعّلها ليقوم التطبيق تلقائياً بالاتصال بهم فور أذان الفجر لإيقاظهم للصلاة.", "Inside the Prayer tab, add friends to the Fajr Wake-Up List so the app automatically calls them when Fajr Adhan arrives.")
             ),
             TourStep(
-                5, 2, "⚙️",
-                Strings.tr(store.appLanguage, "11. الأمان وحماية الويب والنسخ الاحتياطي", "11. Web Safety, Backup & Auto-Update"),
-                Strings.tr(store.appLanguage, "فعّل حماية الإنترنت الآمن (Safe DNS)، تحكم بباقة الجيجات، بدّل الثيمات (ليلي/نهاري/رمضان/العيد)، صدّر نسخة احتياطية .mtk، وحدّث التطبيق تلقائياً.", "Enable Safe DNS web filtering, manage data quotas, switch themes, export/import .mtk backups, and receive automatic updates."),
-                "#059669"
+                4, -1, -1, "🧭",
+                Strings.tr(store.appLanguage, "11. بوصلة القبلة والتقويم الهجري والصامت للمسجد", "11. Qibla Compass, Hijri Calendar & Auto-Silent"),
+                Strings.tr(store.appLanguage, "حدد اتجاه القبلة بدقة عالية عبر GPS، وتصفح التقويم الهجري، وفعّل الوضع الصامت التلقائي في المسجد وقفل الصلاة وأذكار ما بعد الصلاة.", "Find exact Qibla direction via GPS, view the Hijri calendar, and enable Mosque Auto-Silent, Prayer Lock, and Post-Prayer Adhkar.")
             ),
             TourStep(
-                5, 2, "🔐",
-                Strings.tr(store.appLanguage, "12. كلمة مرور الوالد (1234) والبصمة الصوتية", "12. Parent PIN (1234) & Offline Voice"),
-                Strings.tr(store.appLanguage, defaultPinNoteAr, defaultPinNoteEn),
-                "#D97706"
+                6, -1, -1, "✨",
+                Strings.tr(store.appLanguage, "12. المساعد الشرعي الذكي «مسلم AI»", "12. Muslim AI — Multi-Chat Assistant"),
+                Strings.tr(store.appLanguage, "اسأل في الدين والعبادات والأذكار والآداب الإسلامية؛ يدعم محادثات متعددة من القائمة الجانبية (☰) مع تثبيت المحادثات وحفظها والبحث فيها.", "Ask Islamic questions anytime with full multi-conversation drawer support (☰), pinning, and persistent history.")
+            ),
+            TourStep(
+                5, 0, -1, "🎮",
+                Strings.tr(store.appLanguage, "13. التحكم بالتطبيقات والحد اليومي", "13. App Limits & Focus Blocking"),
+                Strings.tr(store.appLanguage, "راقب وقت استخدام كل تطبيق على الهاتف وحدد له حداً يومياً بالدقائق، أو فعّل قفل التطبيقات المشتتة تلقائياً وقت الصلاة لحماية تركيزك ووقتك.", "Monitor app screen time, set daily minute limits per app, and automatically block distracting apps during prayer.")
+            ),
+            TourStep(
+                5, 1, -1, "👨‍👩‍👦",
+                Strings.tr(store.appLanguage, "14. الرقابة العائلية (QR Code) وباقة الإنترنت", "14. Family QR Pairing & Data Quota"),
+                Strings.tr(store.appLanguage, "اربط هاتف الابن بمسح رمز الـ QR العائلي لمتابعة التطبيقات والإنترنت عن بُعد، وراقب استهلاك الواي فاي وبيانات الهاتف لكل تطبيق بدقة.", "Pair a child's device via Family QR Code for remote parental care, and monitor Wi-Fi & mobile data usage per app.")
+            ),
+            TourStep(
+                5, 2, -1, "🎙️",
+                Strings.tr(store.appLanguage, "15. الملف الشخصي وأصوات الأذان والإقامة", "15. Profile & Custom Adhan/Iqama Voices"),
+                Strings.tr(store.appLanguage, "من تبويب الإعدادات يمكنك تعديل اسمك وصورتك وعمرك في أي وقت، وتغيير صوت شيخ الأذان وصوت الإقامة من قائمة المؤذنين أو من ملفات هاتفك مع المعاينة الفورية.", "Edit your name, photo, and age anytime in Settings, and choose custom Adhan & Iqama reciters or pick local audio files from your phone.")
+            ),
+            TourStep(
+                5, 2, -1, "🔐",
+                Strings.tr(store.appLanguage, "16. الأمان والإنترنت الآمن والتحديث التلقائي", "16. Safety, Safe DNS & Auto-Updates"),
+                Strings.tr(store.appLanguage, "$defaultPinNoteAr كما يمكنك تفعيل فلتر الإنترنت الآمن (Safe DNS) وتصدير نسخة احتياطية .mtk وتحديث التطبيق تلقائياً.", "$defaultPinNoteEn Also enable Safe DNS filtering, .mtk backups, and one-tap in-app OTA updates.")
             )
         )
 
         var step = 0
+        val isDark = store.isDarkMode
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = solidBg(if (store.isDarkMode) "#F00F172A" else "#F5FFFFFF", 22, "#38BDF8")
+            setPadding(dp(18), dp(15), dp(18), dp(15))
+            layoutDirection = if (Strings.isRtl(store.appLanguage)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (isDark) "#F5071C16" else "#FAF8FBF9"))
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(2), Color.parseColor("#D4AF37"))
+            }
         }
         val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val iconTv = TextView(this).apply { textSize = 28f; setPadding(0, 0, dp(10), 0) }
+        val iconTv = TextView(this).apply { textSize = 26f; setPadding(0, 0, dp(10), 0) }
         val headCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
-        val badgeTv = TextView(this).apply { textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8")) }
-        val titleTv = TextView(this).apply { textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()) }
+        val badgeTv = TextView(this).apply {
+            textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (isDark) "#F5D77A" else "#B45309"))
+        }
+        val titleTv = TextView(this).apply {
+            textSize = 15.5f; setTypeface(null, Typeface.BOLD)
+            setTextColor(if (isDark) Color.WHITE else Color.parseColor("#06382B"))
+        }
         headCol.addView(badgeTv); headCol.addView(titleTv)
-        topRow.addView(iconTv); topRow.addView(headCol)
+        val topSkipTv = TextView(this).apply {
+            text = Strings.tr(store.appLanguage, "تخطي ✕", "Skip ✕")
+            textSize = 12f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (isDark) "#CBE3DA" else "#475569"))
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+        }
+        topRow.addView(iconTv); topRow.addView(headCol); topRow.addView(topSkipTv)
         card.addView(topRow)
 
+        val progBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = steps.size
+            progress = 1
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)).apply {
+                topMargin = dp(8); bottomMargin = dp(6)
+            }
+        }
+        card.addView(progBar)
+
         val bodyTv = TextView(this).apply {
-            textSize = 13f; setTextColor(textMuted())
-            setPadding(0, dp(8), 0, dp(14))
+            textSize = 13.5f
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+            setTextColor(if (isDark) Color.parseColor("#E2F2EC") else Color.parseColor("#273A34"))
+            setPadding(0, dp(4), 0, dp(14))
         }
         card.addView(bodyTv)
 
@@ -1789,20 +1901,21 @@ class MainActivity : AppCompatActivity() {
         }
         val prevBtn = Button(this).apply {
             text = Strings.tr(store.appLanguage, "السابق", "Prev")
-            textSize = 12.5f; isAllCaps = false
-            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+            textSize = 12.5f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
             setTextColor(Color.parseColor(btnNeutralFg()))
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 0.9f).apply { marginEnd = dp(6) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 0.85f).apply { marginEnd = dp(6) }
         }
         val skipBtn = Button(this).apply {
-            text = Strings.tr(store.appLanguage, "إنهاء", "Finish")
-            textSize = 12.5f; isAllCaps = false
-            background = gradientBg("#475569", "#334155", 12)
+            text = Strings.tr(store.appLanguage, "تخطي الجولة", "Skip Tour")
+            textSize = 12.5f; isAllCaps = false; setTypeface(null, Typeface.BOLD)
+            background = gradientBg("#475569", "#334155", 14)
             setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 0.85f).apply { marginEnd = dp(6) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 0.95f).apply { marginEnd = dp(6) }
         }
         val nextStepBtn = Button(this).apply {
             textSize = 13f; setTypeface(null, Typeface.BOLD); isAllCaps = false; setTextColor(Color.WHITE)
+            background = gradientBg("#064E3B", "#10B981", 14)
             layoutParams = LinearLayout.LayoutParams(0, dp(42), 1.35f)
         }
         btnRow.addView(prevBtn); btnRow.addView(skipBtn); btnRow.addView(nextStepBtn)
@@ -1816,7 +1929,7 @@ class MainActivity : AppCompatActivity() {
         val dlg = Dialog(this)
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         dlg.setContentView(wrap)
-        dlg.setCancelable(!afterDemoContinueSetup)
+        dlg.setCancelable(true)
         dlg.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -1827,38 +1940,42 @@ class MainActivity : AppCompatActivity() {
 
         fun bindLiveStep() {
             val st = steps[step]
-            // LIVE navigation into the actual app screen!
             permissionsGateSkipped = true
             if (st.tabIdx == 1 && st.subTab >= 0) quranSubTab = st.subTab
-            if (st.tabIdx == 2) adhkarMenuOpen = true
+            if (st.tabIdx == 2) {
+                if (st.adhkarCat >= 0) {
+                    adhkarCategory = st.adhkarCat
+                    adhkarMenuOpen = false
+                } else {
+                    adhkarMenuOpen = true
+                }
+            }
             if (st.tabIdx == 5 && st.subTab >= 0) manageSubTab = st.subTab
             renderTab(st.tabIdx)
 
             iconTv.text = st.icon
-            badgeTv.text = Strings.tr(store.appLanguage, "جولة تفاعلية حية • الخطوة ${step + 1} من ${steps.size}", "Live Interactive Tour • Step ${step + 1} of ${steps.size}")
+            progBar.progress = step + 1
+            badgeTv.text = Strings.tr(store.appLanguage, "الديمو التعليمي التفصيلي • ${step + 1} من ${steps.size}", "Detailed Interactive Tour • ${step + 1} of ${steps.size}")
             titleTv.text = st.title
             bodyTv.text = st.body
             prevBtn.visibility = if (step > 0) View.VISIBLE else View.GONE
-            nextStepBtn.background = gradientBg(st.accent, st.accent, 12)
-            nextStepBtn.text = if (step == steps.lastIndex) (Strings.tr(store.appLanguage, "ابدأ الاستخدام 🚀", "Start Now 🚀")) else (Strings.tr(store.appLanguage, "القسم التالي ←", "Next Section →"))
+            nextStepBtn.text = if (step == steps.lastIndex) (Strings.tr(store.appLanguage, "ابدأ الاستخدام 🚀", "Start Now 🚀")) else (Strings.tr(store.appLanguage, "الميزة التالية ←", "Next Feature →"))
         }
 
         fun finishTour() {
             store.onboardingDemoDone = true
             dlg.dismiss()
+            adhkarMenuOpen = true
             renderTab(0)
             if (afterDemoContinueSetup) {
                 if (!store.languageChosen) showLanguagePickerDialog(true)
-                else {
-                    if (store.userName.isBlank()) promptUserName()
-                    else if (store.userRole.isBlank()) promptAgeAndRole()
-                    if (store.autoLocationEnabled) detectLocationAndCityAsync(silent = true)
-                }
+                else if (store.autoLocationEnabled) detectLocationAndCityAsync(silent = true)
             }
         }
 
         prevBtn.setOnClickListener { if (step > 0) { step--; bindLiveStep() } }
         skipBtn.setOnClickListener { finishTour() }
+        topSkipTv.setOnClickListener { finishTour() }
         nextStepBtn.setOnClickListener {
             if (step < steps.lastIndex) { step++; bindLiveStep() } else finishTour()
         }
