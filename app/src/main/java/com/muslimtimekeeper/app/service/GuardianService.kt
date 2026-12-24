@@ -98,18 +98,13 @@ class GuardianService : Service() {
                     AudioAttributes.USAGE_ALARM
                 }
             }
-            val mp = MediaPlayer()
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(chosenUsage)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            val afd = resources.openRawResourceFd(rawResId)
-            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-            afd.close()
-            mp.setVolume(1.0f, 1.0f)
-            mp.prepare()
+            val isIqama = (rawResId == R.raw.iqama)
+            val mp = com.muslimtimekeeper.app.core.PrayerAudioManager.prepareMediaPlayer(
+                this, store, isIqama = isIqama, usage = chosenUsage
+            ) ?: run {
+                try { if (wl.isHeld) wl.release() } catch (_: Exception) { }
+                return
+            }
             mp.setOnCompletionListener {
                 stopAdhanAudio()
                 try { if (wl.isHeld) wl.release() } catch (_: Exception) { }
@@ -120,7 +115,40 @@ class GuardianService : Service() {
         } catch (_: Exception) { }
     }
 
+    private fun triggerFajrWakeUpCallIfNeeded(prayerName: String) {
+        if (!prayerName.equals("Fajr", ignoreCase = true)) return
+        if (!store.fajrCallListEnabled) return
+        val today = store.todayStr()
+        if (store.lastFajrAutoCallDate == today) return
+        val contacts = store.getFajrCallContacts().filter { it.enabled && it.phone.isNotBlank() }
+        if (contacts.isEmpty()) return
+        store.lastFajrAutoCallDate = today
+        val first = contacts.first()
+        val cleanPhone = first.phone.replace(Regex("[^+0-9]"), "")
+        if (cleanPhone.isBlank()) return
+        try {
+            val hasCallPerm = androidx.core.content.ContextCompat.checkSelfPermission(
+                this, android.Manifest.permission.CALL_PHONE
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val callIntent = Intent(
+                if (hasCallPerm) Intent.ACTION_CALL else Intent.ACTION_DIAL,
+                android.net.Uri.parse("tel:$cleanPhone")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(callIntent)
+        } catch (_: Exception) { }
+        val namesList = contacts.joinToString("، ") { it.name.ifBlank { it.phone } }
+        sendPreAlert(
+            "fajr_wakeup_call",
+            if (store.isArabic) "📞 قائمة الفجر: جاري الاتصال لإيقاظ ($namesList) لصلاة الفجر"
+            else "📞 Fajr Wake-Up List: Calling ($namesList) for Fajr prayer",
+            vibrate = true
+        )
+    }
+
     private fun playAdhanOnly(prayerName: String) {
+        triggerFajrWakeUpCallIfNeeded(prayerName)
         if (!store.adhanAudioEnabled) return
         val todayTag = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + "_" + prayerName
         if (store.lastAdhanPlayedKey == todayTag) return

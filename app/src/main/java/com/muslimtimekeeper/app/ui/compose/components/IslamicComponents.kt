@@ -95,6 +95,7 @@ fun IslamicArchHeader(
     userAvatarBitmap: Bitmap? = null,
     userInitial: String = "أ",
     onAvatarClick: () -> Unit = {},
+    activeSeason: String = "NORMAL",
     modifier: Modifier = Modifier
 ) {
     val extra = LocalMiqatColors.current
@@ -102,177 +103,241 @@ fun IslamicArchHeader(
     val goldLight = extra.goldLight
     val darkGreen = extra.headerDark
     val midGreen = extra.headerMid
-    val bgBelow = MaterialTheme.colorScheme.background
 
-    Box(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(166.dp)
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = darkGreen,
+        border = BorderStroke(1.2.dp, goldColor.copy(alpha = 0.58f)),
+        shadowElevation = 6.dp
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(darkGreen, midGreen, Color(0xFF0E6A51))
-                )
-            )
-
-            fun drawIslamicStar(cx: Float, cy: Float, radius: Float, alpha: Float) {
-                val starPath = Path()
-                val points = 16
-                for (i in 0 until points) {
-                    val r = if (i % 2 == 0) radius else radius * 0.56f
-                    val angle = (i * 22.5) * PI / 180.0
-                    val x = cx + (r * cos(angle)).toFloat()
-                    val y = cy + (r * sin(angle)).toFloat()
-                    if (i == 0) starPath.moveTo(x, y) else starPath.lineTo(x, y)
-                }
-                starPath.close()
-                drawPath(starPath, color = goldLight.copy(alpha = alpha), style = Stroke(width = 1.5f))
-                drawCircle(color = goldColor.copy(alpha = alpha * 0.6f), radius = radius * 0.25f, center = Offset(cx, cy), style = Stroke(width = 1.2f))
-            }
-
-            drawIslamicStar(w * 0.12f, h * 0.26f, 44f, 0.14f)
-            drawIslamicStar(w * 0.88f, h * 0.24f, 52f, 0.13f)
-            drawIslamicStar(w * 0.50f, h * 0.12f, 28f, 0.09f)
-
-            val archPath = Path().apply {
-                moveTo(w * 0.05f, h)
-                lineTo(w * 0.05f, h * 0.50f)
-                cubicTo(w * 0.14f, h * 0.22f, w * 0.34f, h * 0.12f, w * 0.50f, h * 0.06f)
-                cubicTo(w * 0.66f, h * 0.12f, w * 0.86f, h * 0.22f, w * 0.95f, h * 0.50f)
-                lineTo(w * 0.95f, h)
-            }
-            drawPath(
-                path = archPath,
-                color = goldColor.copy(alpha = 0.26f),
-                style = Stroke(width = 2.2f)
-            )
-
-            val bottomTrim = Path().apply {
-                moveTo(0f, h - 3f)
-                quadraticBezierTo(w * 0.5f, h - 18f, w, h - 3f)
-            }
-            drawPath(
-                path = bottomTrim,
-                color = goldColor.copy(alpha = 0.55f),
-                style = Stroke(width = 2.5f)
-            )
-            drawRect(
-                color = bgBelow.copy(alpha = 0.04f),
-                topLeft = Offset(0f, h - 4f),
-                size = Size(w, 4f)
-            )
-        }
-
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .fillMaxWidth()
+                .heightIn(min = 160.dp)
+                .clip(RoundedCornerShape(24.dp))
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val w = size.width
+                val h = size.height
+
+                val gradColors = when (activeSeason) {
+                    "RAMADAN" -> listOf(Color(0xFF0A1026), Color(0xFF142748), Color(0xFF0C4B3B))
+                    "EID" -> listOf(Color(0xFF074232), Color(0xFF0E664E), Color(0xFF1A8465))
+                    else -> listOf(darkGreen, midGreen, Color(0xFF0E6A51))
+                }
+                drawRect(brush = Brush.linearGradient(colors = gradColors, start = Offset(0f, 0f), end = Offset(w, h)))
+
+                // Soft golden radial glow in the upper corner
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(goldLight.copy(alpha = 0.16f), Color.Transparent),
+                        center = Offset(w * 0.85f, h * 0.18f),
+                        radius = w * 0.42f
+                    ),
+                    radius = w * 0.42f,
+                    center = Offset(w * 0.85f, h * 0.18f)
+                )
+
+                if (activeSeason == "RAMADAN") {
+                    fun drawFanous(fx: Float, cordLen: Float) {
+                        drawLine(goldLight.copy(alpha = 0.70f), Offset(fx, 0f), Offset(fx, cordLen), strokeWidth = 2f)
+                        val glowCy = cordLen + 16f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0x55F5D77A), Color.Transparent),
+                                center = Offset(fx, glowCy),
+                                radius = 26f
+                            ),
+                            radius = 26f,
+                            center = Offset(fx, glowCy)
+                        )
+                        val lp = Path().apply {
+                            moveTo(fx, cordLen)
+                            lineTo(fx + 9f, cordLen + 8f)
+                            lineTo(fx + 6f, cordLen + 23f)
+                            lineTo(fx, cordLen + 29f)
+                            lineTo(fx - 6f, cordLen + 23f)
+                            lineTo(fx - 9f, cordLen + 8f)
+                            close()
+                        }
+                        drawPath(lp, color = goldColor.copy(alpha = 0.82f))
+                        drawPath(lp, color = goldLight, style = Stroke(width = 1.4f))
+                    }
+                    drawFanous(w * 0.18f, 16f)
+                    drawFanous(w * 0.82f, 20f)
+                } else if (activeSeason == "EID") {
+                    for (i in 0 until 10) {
+                        val sx = w * (0.08f + (i * 0.09f))
+                        val sy = 16f + ((i * 27) % 62).toFloat()
+                        drawCircle(color = goldLight.copy(alpha = 0.42f), radius = if (i % 2 == 0) 3.5f else 2.2f, center = Offset(sx, sy))
+                    }
+                }
+
+                // Delicate Islamic 8-point ornamental stars
+                fun drawIslamicStar(cx: Float, cy: Float, radius: Float, alpha: Float) {
+                    val starPath = Path()
+                    val points = 16
+                    for (i in 0 until points) {
+                        val r = if (i % 2 == 0) radius else radius * 0.56f
+                        val angle = (i * 22.5) * PI / 180.0
+                        val x = cx + (r * cos(angle)).toFloat()
+                        val y = cy + (r * sin(angle)).toFloat()
+                        if (i == 0) starPath.moveTo(x, y) else starPath.lineTo(x, y)
+                    }
+                    starPath.close()
+                    drawPath(starPath, color = goldLight.copy(alpha = alpha), style = Stroke(width = 1.4f))
+                    drawCircle(color = goldColor.copy(alpha = alpha * 0.6f), radius = radius * 0.24f, center = Offset(cx, cy), style = Stroke(width = 1.1f))
+                }
+
+                drawIslamicStar(w * 0.10f, h * 0.26f, 38f, 0.14f)
+                drawIslamicStar(w * 0.90f, h * 0.24f, 46f, 0.13f)
+                drawIslamicStar(w * 0.52f, h * 0.88f, 30f, 0.09f)
+
+                // Subtle inner golden decorative border frame
+                val inset = 7.dp.toPx()
+                drawRoundRect(
+                    color = goldColor.copy(alpha = 0.18f),
+                    topLeft = Offset(inset, inset),
+                    size = Size(w - inset * 2f, h - inset * 2f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+                    style = Stroke(width = 1.1.dp.toPx())
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // User Profile Photo Avatar (circular with Gold border)
+                // Top Row: Avatar + Full Generous Space for Long Names + Hijri Date
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(1.8.dp, goldColor, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (userAvatarBitmap != null) {
+                            Image(
+                                bitmap = userAvatarBitmap.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                text = userInitial,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = goldLight
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = greeting,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 18.5.sp,
+                                lineHeight = 24.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = hijriDate,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = goldLight,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Subtle golden divider line
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .border(1.8.dp, goldColor, CircleShape)
-                        .clickable { onAvatarClick() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (userAvatarBitmap != null) {
-                        Image(
-                            bitmap = userAvatarBitmap.asImageBitmap(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, goldColor.copy(alpha = 0.45f), Color.Transparent)
+                            )
                         )
-                    } else {
-                        Text(
-                            text = userInitial,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = goldLight
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = greeting,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = hijriDate,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = goldLight,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, goldColor.copy(alpha = 0.45f)),
-                    modifier = Modifier.clickable { onLocationClick() }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LocationOn,
-                            contentDescription = null,
-                            tint = goldLight,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = locationLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 120.dp)
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = gregorianDate,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.80f)
                 )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = goldColor.copy(alpha = 0.22f),
-                    border = BorderStroke(1.dp, goldColor.copy(alpha = 0.58f))
+
+                // Bottom Row: Location Pill + Gregorian Date & App Badge (zero crowding!)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "✦ ميقات المسلم",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = goldLight,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, goldColor.copy(alpha = 0.45f)),
+                        modifier = Modifier.clickable { onLocationClick() }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocationOn,
+                                contentDescription = null,
+                                tint = goldLight,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = locationLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 140.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = gregorianDate,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.84f),
+                            maxLines = 1
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = goldColor.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, goldColor.copy(alpha = 0.58f))
+                        ) {
+                            Text(
+                                text = when (activeSeason) {
+                                    "RAMADAN" -> "🌙 رمضان كريم"
+                                    "EID" -> "🎉 عيد مبارك"
+                                    else -> "✦ ميقات المسلم"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = goldLight,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

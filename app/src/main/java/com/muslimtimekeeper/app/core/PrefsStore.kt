@@ -32,12 +32,21 @@ data class ScheduleItem(
     val statusState: String = "" // "done", "missed", or ""
 )
 
+data class FajrCallContact(
+    val id: String,
+    val name: String,
+    val phone: String,
+    val enabled: Boolean = true
+)
+
 data class DevAccount(
     val slot: Int,
     val nameAr: String,
     val nameEn: String,
     val passHash: String,
-    val enabled: Boolean
+    val enabled: Boolean,
+    val astrolabePin: String = "1448",
+    val astrolabeGesture: String = ""
 )
 
 class PrefsStore(context: Context) {
@@ -175,9 +184,6 @@ class PrefsStore(context: Context) {
         get() = prefs.getInt("active_adhkar_section_id", -2) // -2 = Hub, -1 = Free Tasbeeh, 0..6 = Section
         set(v) = prefs.edit().putInt("active_adhkar_section_id", v).apply()
 
-    private fun todayDateKey(): String =
-        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-
     fun getAdhkarSectionIndex(sectionId: Int): Int {
         val d = todayDateKey()
         if (prefs.getString("adhkar_state_date", "") != d) return 0
@@ -261,7 +267,7 @@ class PrefsStore(context: Context) {
 
     var seasonThemeOverride: String
         get() = prefs.getString("season_theme_override", "AUTO") ?: "AUTO"
-        set(v) = prefs.edit().putString("season_theme_override", v).apply()
+        set(v) { prefs.edit().putString("season_theme_override", v).commit() }
 
     var hijriOffsetDays: Int
         get() = prefs.getInt("hijri_offset_days", 0)
@@ -372,7 +378,7 @@ class PrefsStore(context: Context) {
                 put("sstate", it.statusState)
             })
         }
-        prefs.edit().putString("daily_schedule_json", arr.toString()).apply()
+        prefs.edit().putString("daily_schedule_json", arr.toString()).commit()
     }
 
     var bedtimeStartHour: Int
@@ -766,14 +772,50 @@ class PrefsStore(context: Context) {
             .joinToString("") { "%02x".format(it) }
     }
 
+    fun getDevAstrolabePin(slot: Int): String {
+        if (slot == 1) return devAstrolabePin.ifBlank { "1448" }
+        val s = slot.coerceIn(2, 3)
+        return prefs.getString("dev_${s}_astrolabe_pin", "") ?: ""
+    }
+
+    fun setDevAstrolabePin(slot: Int, pin: String) {
+        val clean = pin.filter { it.isDigit() }.take(4)
+        if (slot == 1) {
+            devAstrolabePin = clean.ifBlank { "1448" }
+            return
+        }
+        val s = slot.coerceIn(2, 3)
+        prefs.edit().putString("dev_${s}_astrolabe_pin", clean).apply()
+    }
+
+    fun getDevAstrolabeGesture(slot: Int): String {
+        if (slot == 1) return devAstrolabeGesture.trim()
+        val s = slot.coerceIn(2, 3)
+        return (prefs.getString("dev_${s}_astrolabe_gesture", "") ?: "").trim()
+    }
+
+    fun setDevAstrolabeGesture(slot: Int, pattern: String) {
+        val clean = pattern.trim()
+        if (slot == 1) {
+            devAstrolabeGesture = clean
+            return
+        }
+        val s = slot.coerceIn(2, 3)
+        prefs.edit().putString("dev_${s}_astrolabe_gesture", clean).apply()
+    }
+
     fun getDevAccount(slot: Int): DevAccount {
         if (slot == 1) {
+            val nAr = (prefs.getString("dev_1_name_ar", "أنس محمد") ?: "أنس محمد").ifBlank { "أنس محمد" }
+            val nEn = (prefs.getString("dev_1_name_en", "Anas Mohamed") ?: "Anas Mohamed").ifBlank { "Anas Mohamed" }
             return DevAccount(
                 slot = 1,
-                nameAr = "أنس محمد",
-                nameEn = "Anas Mohamed",
+                nameAr = nAr,
+                nameEn = nEn,
                 passHash = devPassHash,
-                enabled = true
+                enabled = true,
+                astrolabePin = getDevAstrolabePin(1),
+                astrolabeGesture = getDevAstrolabeGesture(1)
             )
         }
         val s = slot.coerceIn(2, 3)
@@ -781,17 +823,41 @@ class PrefsStore(context: Context) {
         val nAr = prefs.getString("dev_${s}_name_ar", "") ?: ""
         val nEn = prefs.getString("dev_${s}_name_en", "") ?: ""
         val pHash = prefs.getString("dev_${s}_pass_hash", "") ?: ""
-        return DevAccount(s, nAr, nEn, pHash, enabled && pHash.isNotBlank() && (nAr.isNotBlank() || nEn.isNotBlank()))
+        val pin = getDevAstrolabePin(s)
+        val gest = getDevAstrolabeGesture(s)
+        val active = enabled && (pin.length == 4 || gest.isNotBlank() || pHash.isNotBlank()) && (nAr.isNotBlank() || nEn.isNotBlank())
+        return DevAccount(s, nAr, nEn, pHash, active, pin, gest)
     }
 
-    fun saveBackupDevAccount(slot: Int, nameAr: String, nameEn: String, passHash: String, enabled: Boolean = true) {
-        if (slot !in 2..3) return
+    fun savePrimaryDevName(nameAr: String, nameEn: String) {
         prefs.edit()
+            .putString("dev_1_name_ar", nameAr.trim().ifBlank { "أنس محمد" })
+            .putString("dev_1_name_en", nameEn.trim().ifBlank { "Anas Mohamed" })
+            .apply()
+    }
+
+    fun saveBackupDevAccount(
+        slot: Int,
+        nameAr: String,
+        nameEn: String,
+        passHash: String,
+        enabled: Boolean = true,
+        astrolabePin: String? = null,
+        astrolabeGesture: String? = null
+    ) {
+        if (slot !in 2..3) return
+        val ed = prefs.edit()
             .putBoolean("dev_${slot}_enabled", enabled)
             .putString("dev_${slot}_name_ar", nameAr.trim())
             .putString("dev_${slot}_name_en", nameEn.trim())
             .putString("dev_${slot}_pass_hash", passHash.trim())
-            .apply()
+        if (astrolabePin != null) {
+            ed.putString("dev_${slot}_astrolabe_pin", astrolabePin.filter { it.isDigit() }.take(4))
+        }
+        if (astrolabeGesture != null) {
+            ed.putString("dev_${slot}_astrolabe_gesture", astrolabeGesture.trim())
+        }
+        ed.apply()
     }
 
     fun clearBackupDevAccount(slot: Int) {
@@ -801,6 +867,8 @@ class PrefsStore(context: Context) {
             .remove("dev_${slot}_name_ar")
             .remove("dev_${slot}_name_en")
             .remove("dev_${slot}_pass_hash")
+            .remove("dev_${slot}_astrolabe_pin")
+            .remove("dev_${slot}_astrolabe_gesture")
             .apply()
     }
 
@@ -813,7 +881,7 @@ class PrefsStore(context: Context) {
     // --- Developer-Controlled Khatmah System (نظام الختمات لموسم رمضان) ---
     var khatmahSystemEnabled: Boolean
         get() = prefs.getBoolean("khatmah_system_enabled", true)
-        set(v) = prefs.edit().putBoolean("khatmah_system_enabled", v).apply()
+        set(v) { prefs.edit().putBoolean("khatmah_system_enabled", v).commit() }
 
     var khatmahActive: Boolean
         get() = prefs.getBoolean("khatmah_active", false)
@@ -885,14 +953,14 @@ class PrefsStore(context: Context) {
     // Developer toggle for Ramadan Grand Master Levels
     var ramadanGmEnabled: Boolean
         get() = prefs.getBoolean("ramadan_gm_enabled", false)
-        set(v) = prefs.edit().putBoolean("ramadan_gm_enabled", v).apply()
+        set(v) { prefs.edit().putBoolean("ramadan_gm_enabled", v).commit() }
 
 
     // --- Exam Mode & Study Hub (وضع الامتحان والمذاكرة) ---
     // Global Developer visibility switch (synced via Firebase): controls whether Exam Mode is shown/hidden for all users
     var examFeatureEnabled: Boolean
         get() = prefs.getBoolean("exam_feature_enabled", true)
-        set(v) = prefs.edit().putBoolean("exam_feature_enabled", v).apply()
+        set(v) { prefs.edit().putBoolean("exam_feature_enabled", v).commit() }
 
     var examSetupDone: Boolean
         get() = prefs.getBoolean("exam_setup_done", false)
@@ -905,6 +973,25 @@ class PrefsStore(context: Context) {
     var examGrade: String
         get() = prefs.getString("exam_grade", "") ?: ""
         set(v) = prefs.edit().putString("exam_grade", v.trim()).apply()
+
+    // Education Track in Exam Mode: "GENERAL" (التعليم العام) vs "AZHAR" (التعليم الأزهري)
+    var examEducationTrack: String
+        get() = prefs.getString("exam_education_track", "GENERAL") ?: "GENERAL"
+        set(v) = prefs.edit().putString("exam_education_track", if (v.uppercase(Locale.US) == "AZHAR") "AZHAR" else "GENERAL").apply()
+
+    // Smart Auto-Study Schedule settings
+    var smartStudyAutoEnabled: Boolean
+        get() = prefs.getBoolean("smart_study_auto_enabled", true)
+        set(v) = prefs.edit().putBoolean("smart_study_auto_enabled", v).apply()
+
+    var smartStudyExamBoost: Boolean
+        get() = prefs.getBoolean("smart_study_exam_boost", false)
+        set(v) = prefs.edit().putBoolean("smart_study_exam_boost", v).apply()
+
+    // "NIGHT_BEFORE" (مذاكرة مواد الغد ليلاً) or "SAME_DAY" (مراجعة دروس اليوم ليلاً)
+    var smartStudyTimingMode: String
+        get() = prefs.getString("smart_study_timing_mode", "NIGHT_BEFORE") ?: "NIGHT_BEFORE"
+        set(v) = prefs.edit().putString("smart_study_timing_mode", if (v == "SAME_DAY") "SAME_DAY" else "NIGHT_BEFORE").apply()
 
     var examStartMs: Long
         get() = prefs.getLong("exam_start_ms", 0L)
@@ -970,8 +1057,90 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("muslim_ai_chat_json", "[]") ?: "[]"
         set(v) = prefs.edit().putString("muslim_ai_chat_json", v).apply()
 
+    var muslimAiSessionsJson: String
+        get() = prefs.getString("muslim_ai_sessions_json", "[]") ?: "[]"
+        set(v) { prefs.edit().putString("muslim_ai_sessions_json", v).commit() }
+
     fun clearMuslimAiChat() {
         prefs.edit().remove("muslim_ai_chat_json").apply()
     }
+
+    var muslimAiApiKey: String
+        get() = prefs.getString("muslim_ai_api_key", "") ?: ""
+        set(v) { prefs.edit().putString("muslim_ai_api_key", v.trim()).commit() }
+
+    var muslimAiDeepMode: Boolean
+        get() = prefs.getBoolean("muslim_ai_deep_mode", false)
+        set(v) { prefs.edit().putBoolean("muslim_ai_deep_mode", v).commit() }
+
+    var tasbeehBeadColorIdx: Int
+        get() = prefs.getInt("tasbeeh_bead_color_idx", 0)
+        set(v) { prefs.edit().putInt("tasbeeh_bead_color_idx", v).commit() }
+
+
+    // --- Adult Post-Study Check (Age >= 23: hide study/exam schedule features) ---
+    fun isAdultPostStudy(): Boolean = userAge >= 23
+
+    // --- Fajr Wake-Up Call List (قائمة الفجر) ---
+    var fajrCallListEnabled: Boolean
+        get() = prefs.getBoolean("fajr_call_list_enabled", false)
+        set(v) { prefs.edit().putBoolean("fajr_call_list_enabled", v).commit() }
+
+    var lastFajrAutoCallDate: String
+        get() = prefs.getString("last_fajr_auto_call_date", "") ?: ""
+        set(v) { prefs.edit().putString("last_fajr_auto_call_date", v).commit() }
+
+    fun getFajrCallContacts(): MutableList<FajrCallContact> {
+        val list = mutableListOf<FajrCallContact>()
+        try {
+            val raw = prefs.getString("fajr_call_list_json", "[]") ?: "[]"
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val phone = o.optString("phone", "").trim()
+                if (phone.isNotBlank()) {
+                    list.add(
+                        FajrCallContact(
+                            id = o.optString("id", "fc_$i"),
+                            name = o.optString("name", "").trim(),
+                            phone = phone,
+                            enabled = o.optBoolean("enabled", true)
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) { }
+        return list
+    }
+
+    fun saveFajrCallContacts(items: List<FajrCallContact>) {
+        val arr = JSONArray()
+        for (it in items) {
+            arr.put(JSONObject().apply {
+                put("id", it.id)
+                put("name", it.name)
+                put("phone", it.phone)
+                put("enabled", it.enabled)
+            })
+        }
+        prefs.edit().putString("fajr_call_list_json", arr.toString()).commit()
+    }
+
+    // --- Custom Adhan & Iqama Reciter / Audio Selection ---
+    var adhanAudioMode: String
+        get() = prefs.getString("adhan_audio_mode", "default") ?: "default"
+        set(v) { prefs.edit().putString("adhan_audio_mode", v.ifBlank { "default" }).commit() }
+
+    var adhanCustomPath: String
+        get() = prefs.getString("adhan_custom_path", "") ?: ""
+        set(v) { prefs.edit().putString("adhan_custom_path", v.trim()).commit() }
+
+    var iqamaAudioMode: String
+        get() = prefs.getString("iqama_audio_mode", "default") ?: "default"
+        set(v) { prefs.edit().putString("iqama_audio_mode", v.ifBlank { "default" }).commit() }
+
+    var iqamaCustomPath: String
+        get() = prefs.getString("iqama_custom_path", "") ?: ""
+        set(v) { prefs.edit().putString("iqama_custom_path", v.trim()).commit() }
 
 }

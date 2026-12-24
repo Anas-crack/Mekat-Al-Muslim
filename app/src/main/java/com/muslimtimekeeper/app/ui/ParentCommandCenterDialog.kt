@@ -811,12 +811,33 @@ object ParentCommandCenterDialog {
     fun showFamilyQrDialog(context: Context, store: PrefsStore, familyCode: String) {
         val dm = context.resources.displayMetrics
         fun dp(v: Int): Int = (v * dm.density).toInt()
-        val bmp = QrCodeHelper.generateFamilyQrBitmap(familyCode, dp(230).coerceAtLeast(460))
+        val isDark = store.isDarkMode
+        val ar = store.isArabic
+        val bmp = QrCodeHelper.generateFamilyQrBitmap(familyCode, dp(220).coerceAtLeast(440))
+
+        val cardBg = GradientDrawable().apply {
+            setColor(Color.parseColor(if (isDark) "#071C16" else "#F8FBF9"))
+            cornerRadius = dp(24).toFloat()
+            setStroke(dp(2), Color.parseColor("#D4AF37"))
+        }
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(18), dp(20), dp(16))
+            background = cardBg
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            layoutDirection = if (Strings.isRtl(store.appLanguage)) android.view.View.LAYOUT_DIRECTION_RTL else android.view.View.LAYOUT_DIRECTION_LTR
         }
+
+        // Modern Islamic Emerald & Gold Header Pill
+        box.addView(TextView(context).apply {
+            text = Strings.tr(store.appLanguage, "📱 رمز QR لربط هاتف الابن", "📱 Family Pairing QR Code")
+            textSize = 17f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (isDark) "#F5D77A" else "#064E3B"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        })
+
         box.addView(TextView(context).apply {
             text = Strings.tr(
                 store.appLanguage,
@@ -824,31 +845,93 @@ object ParentCommandCenterDialog {
                 "Open Miqat Al-Muslim on your child's phone, tap '📷 Scan QR Code', and scan this code:"
             )
             textSize = 13f
+            setTextColor(Color.parseColor(if (isDark) "#CBE3DA" else "#334155"))
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(14))
         })
+
         if (bmp != null) {
-            box.addView(ImageView(context).apply {
-                setImageBitmap(bmp)
-                setBackgroundColor(Color.WHITE)
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                layoutParams = LinearLayout.LayoutParams(dp(230), dp(230)).apply {
-                    bottomMargin = dp(12)
+            val qrFrame = FrameLayout(context).apply {
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(2), Color.parseColor("#D4AF37"))
                 }
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(14) }
+            }
+            qrFrame.addView(ImageView(context).apply {
+                setImageBitmap(bmp)
+                layoutParams = FrameLayout.LayoutParams(dp(215), dp(215))
             })
+            box.addView(qrFrame)
         }
-        box.addView(TextView(context).apply {
+
+        // Gold-bordered Family Code Badge
+        val codeBadge = TextView(context).apply {
             text = Strings.tr(store.appLanguage, "كود العائلة: $familyCode", "Family Code: $familyCode")
             textSize = 18f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#059669"))
+            setTextColor(Color.parseColor(if (isDark) "#34D399" else "#065F46"))
             gravity = Gravity.CENTER
-        })
-        AlertDialog.Builder(context)
-            .setTitle(Strings.tr(store.appLanguage, "📱 رمز QR لربط هاتف الابن", "📱 Family Pairing QR Code"))
-            .setView(box)
-            .setPositiveButton(Strings.tr(store.appLanguage, "إغلاق", "Close"), null)
-            .show()
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (isDark) "#0E2F26" else "#ECFDF5"))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.parseColor("#10B981"))
+            }
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+        }
+        box.addView(codeBadge)
+
+        val dlg = AlertDialog.Builder(context).setView(box).setCancelable(true).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        val btnRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val copyBtn = TextView(context).apply {
+            text = if (ar) "📋 نسخ الكود" else "📋 Copy Code"
+            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#B45309"), Color.parseColor("#D4AF37"))
+            ).apply { cornerRadius = dp(14).toFloat() }
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+            setOnClickListener {
+                try {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Family Code", familyCode))
+                    Toast.makeText(context, if (ar) "✅ تم نسخ كود العائلة: $familyCode" else "✅ Copied: $familyCode", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) { }
+            }
+        }
+        val closeBtn = TextView(context).apply {
+            text = Strings.tr(store.appLanguage, "إغلاق", "Close")
+            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#064E3B"), Color.parseColor("#10B981"))
+            ).apply { cornerRadius = dp(14).toFloat() }
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) }
+            setOnClickListener { dlg.dismiss() }
+        }
+        btnRow.addView(copyBtn)
+        btnRow.addView(closeBtn)
+        box.addView(btnRow)
+        dlg.show()
     }
 
 }

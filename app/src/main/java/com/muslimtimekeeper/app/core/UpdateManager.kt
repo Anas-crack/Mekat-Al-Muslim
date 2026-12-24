@@ -1,5 +1,6 @@
 package com.muslimtimekeeper.app.core
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -8,6 +9,8 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -16,7 +19,8 @@ import java.net.URL
 data class ReleaseInfo(
     val versionTag: String,
     val apkDownloadUrl: String,
-    val releaseNotes: String
+    val releaseNotes: String,
+    val apkSizeBytes: Long = -1L
 )
 
 data class UpdateCheckResult(
@@ -66,30 +70,33 @@ object UpdateManager {
         if (bestTag.isEmpty()) return null
         val assets = json.optJSONArray("assets") ?: return null
         var apkUrl = ""
+        var apkSize = -1L
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
             val name = a.optString("name", "")
             if (name.endsWith(".apk", ignoreCase = true)) {
                 apkUrl = a.optString("browser_download_url", "")
+                val sz = a.optLong("size", -1L)
+                if (sz > 0L) apkSize = sz
                 break
             }
         }
         if (apkUrl.isEmpty()) return null
-        return ReleaseInfo(bestTag, apkUrl, json.optString("body", ""))
+        return ReleaseInfo(bestTag, apkUrl, json.optString("body", ""), apkSize)
     }
 
-    private fun fetchJsonText(urlStr: String): Pair<Int, String?> {
+    private fun fetchText(urlStr: String, acceptHeader: String = "application/vnd.github+json"): Pair<Int, String?> {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = true
                 useCaches = false
-                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Accept", acceptHeader)
                 setRequestProperty("Cache-Control", "no-cache")
-                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/3.9")
-                connectTimeout = 8000
-                readTimeout = 10000
+                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/5.4")
+                connectTimeout = 9000
+                readTimeout = 12000
             }
             val code = conn.responseCode
             val txt = if (code in 200..299) conn.inputStream.bufferedReader().readText() else null
@@ -102,8 +109,8 @@ object UpdateManager {
     }
 
     /**
-     * Lightning-fast, zero-rate-limit check using GitHub's /releases/latest HTTP 302 redirect!
-     * Works on EVERY phone/IP even when api.github.com is rate-limited or slow.
+     * Fast zero-rate-limit check using GitHub's /releases/latest HTTP 302 redirect,
+     * enriched with exact APK asset URL + byte size from GitHub API or expanded_assets HTML.
      */
     private fun checkViaWebRedirect(cleanRepo: String): ReleaseInfo? {
         var conn: HttpURLConnection? = null
@@ -112,18 +119,31 @@ object UpdateManager {
                 requestMethod = "HEAD"
                 instanceFollowRedirects = false
                 useCaches = false
-                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/3.9")
-                connectTimeout = 7000
-                readTimeout = 7000
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/5.4")
+                connectTimeout = 8000
+                readTimeout = 8000
             }
             val code = conn.responseCode
             val loc = conn.getHeaderField("Location") ?: ""
             if (code in 300..399 && loc.contains("/releases/tag/")) {
                 val tag = loc.substringAfter("/releases/tag/").substringBefore("?").trim()
                 if (tag.isNotEmpty()) {
-                    var apkUrl = "https://github.com/$cleanRepo/releases/download/$tag/app-debug.apk"
+                    // Try tag API first to get exact browser_download_url, byte size & release notes
                     try {
-                        val (_, assetsHtml) = fetchJsonText("https://github.com/$cleanRepo/releases/expanded_assets/$tag")
+                        val (apiCode, apiBody) = fetchText("https://api.github.com/repos/$cleanRepo/releases/tags/$tag")
+                        if (apiCode == 200 && !apiBody.isNullOrBlank()) {
+                            extractCandidate(JSONObject(apiBody))?.let { return it }
+                        }
+                    } catch (_: Exception) { }
+
+                    // Fallback: parse expanded_assets HTML with text/html Accept header
+                    var apkUrl = "https://github.com/$cleanRepo/releases/download/$tag/app-release.apk"
+                    try {
+                        val (_, assetsHtml) = fetchText(
+                            "https://github.com/$cleanRepo/releases/expanded_assets/$tag",
+                            acceptHeader = "text/html,application/xhtml+xml,*/*"
+                        )
                         if (!assetsHtml.isNullOrBlank()) {
                             val m = Regex("href=\"(/[^\"]+\\.apk)\"").find(assetsHtml)
                             if (m != null) {
@@ -131,7 +151,7 @@ object UpdateManager {
                             }
                         }
                     } catch (_: Exception) { }
-                    ReleaseInfo(tag, apkUrl, "")
+                    ReleaseInfo(tag, apkUrl, "", -1L)
                 } else null
             } else null
         } catch (_: Exception) {
@@ -162,12 +182,12 @@ object UpdateManager {
 
         // 2. Fallback to GitHub API /releases/latest + /releases
         val candidates = mutableListOf<ReleaseInfo>()
-        val (code1, body1) = fetchJsonText("https://api.github.com/repos/$cleanRepo/releases/latest")
+        val (code1, body1) = fetchText("https://api.github.com/repos/$cleanRepo/releases/latest")
         if (code1 == 200 && body1 != null) {
             try { extractCandidate(JSONObject(body1))?.let { candidates.add(it) } } catch (_: Exception) { }
         }
         if (candidates.isEmpty()) {
-            val (codeList, bodyList) = fetchJsonText("https://api.github.com/repos/$cleanRepo/releases?per_page=8")
+            val (codeList, bodyList) = fetchText("https://api.github.com/repos/$cleanRepo/releases?per_page=8")
             if (codeList == 200 && bodyList != null) {
                 try {
                     val arr = JSONArray(bodyList)
@@ -195,14 +215,16 @@ object UpdateManager {
 
     private fun openWithRedirects(startUrl: String): HttpURLConnection {
         var currentUrl = startUrl
-        for (hop in 0..6) {
+        for (hop in 0..9) {
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 useCaches = false
-                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/3.9")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/5.4")
                 setRequestProperty("Accept", "application/octet-stream, */*")
-                connectTimeout = 15000
-                readTimeout = 90000
+                setRequestProperty("Accept-Encoding", "identity")
+                setRequestProperty("Connection", "keep-alive")
+                connectTimeout = 20000
+                readTimeout = 120000
             }
             val code = conn.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {
@@ -230,23 +252,83 @@ object UpdateManager {
         }
     }
 
-    fun downloadAndInstallApk(context: Context, apkUrl: String): Pair<Boolean, String?> {
+    fun downloadAndInstallApk(
+        context: Context,
+        apkUrl: String,
+        expectedTotalBytes: Long = -1L,
+        cancelCheck: (() -> Boolean)? = null,
+        onProgress: ((downloadedBytes: Long, totalBytes: Long, speedBytesPerSec: Long) -> Unit)? = null
+    ): Pair<Boolean, String?> {
         return try {
-            val outFile = File(context.cacheDir, "mtk_update_latest.apk")
-            if (outFile.exists()) outFile.delete()
+            // Clean up any stale cached APKs to avoid lock/parse conflicts
+            try {
+                context.cacheDir.listFiles()?.forEach { f ->
+                    if (f.isFile && f.name.endsWith(".apk", ignoreCase = true)) {
+                        f.delete()
+                    }
+                }
+            } catch (_: Exception) { }
+
+            val outFile = File(context.cacheDir, "miqat_update_${System.currentTimeMillis()}.apk")
             val conn = openWithRedirects(apkUrl)
             if (conn.responseCode !in 200..299) {
                 val c = conn.responseCode
                 conn.disconnect()
                 return Pair(false, "HTTP $c")
             }
-            conn.inputStream.use { input ->
-                FileOutputStream(outFile).use { output ->
-                    input.copyTo(output)
+            val headerTotal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                conn.contentLengthLong
+            } else {
+                conn.contentLength.toLong()
+            }
+            val totalBytes = when {
+                headerTotal > 0L -> headerTotal
+                expectedTotalBytes > 0L -> expectedTotalBytes
+                else -> -1L
+            }
+            onProgress?.invoke(0L, totalBytes, 0L)
+            val startMs = System.currentTimeMillis()
+            var lastEmitMs = startMs
+            var lastEmitBytes = 0L
+            var smoothedSpeed = 0L
+            var downloaded = 0L
+            val buf = ByteArray(64 * 1024)
+            BufferedInputStream(conn.inputStream, 64 * 1024).use { input ->
+                BufferedOutputStream(FileOutputStream(outFile), 64 * 1024).use { output ->
+                    while (true) {
+                        if (cancelCheck?.invoke() == true) {
+                            try { conn.disconnect() } catch (_: Exception) { }
+                            try { outFile.delete() } catch (_: Exception) { }
+                            return Pair(false, "Cancelled")
+                        }
+                        val read = input.read(buf)
+                        if (read == -1) break
+                        output.write(buf, 0, read)
+                        downloaded += read
+                        val now = System.currentTimeMillis()
+                        val dtMs = now - lastEmitMs
+                        if (dtMs >= 120L) {
+                            val instSpeed = (((downloaded - lastEmitBytes) * 1000.0) / dtMs.coerceAtLeast(1L)).toLong()
+                            val avgSec = ((now - startMs).coerceAtLeast(150L)) / 1000.0
+                            val avgSpeed = (downloaded / avgSec).toLong()
+                            smoothedSpeed = if (smoothedSpeed <= 0L) {
+                                maxOf(instSpeed, avgSpeed, 1L)
+                            } else {
+                                ((smoothedSpeed * 0.45) + (instSpeed * 0.40) + (avgSpeed * 0.15)).toLong().coerceAtLeast(1L)
+                            }
+                            onProgress?.invoke(downloaded, totalBytes, smoothedSpeed)
+                            lastEmitMs = now
+                            lastEmitBytes = downloaded
+                        }
+                    }
                     output.flush()
                 }
             }
+            val finalTotal = if (totalBytes > 0L) totalBytes else downloaded
+            val totalSec = ((System.currentTimeMillis() - startMs).coerceAtLeast(150L)) / 1000.0
+            onProgress?.invoke(downloaded, finalTotal, (downloaded / totalSec).toLong().coerceAtLeast(1L))
             conn.disconnect()
+
             val isValidApk = outFile.exists() && outFile.length() >= 200_000L && run {
                 try {
                     val hdr = ByteArray(2)
@@ -255,7 +337,6 @@ object UpdateManager {
                 } catch (_: Exception) { false }
             }
             if (!isValidApk) {
-                // Automatic browser fallback so updates NEVER get stuck!
                 try {
                     val bIntent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -269,6 +350,7 @@ object UpdateManager {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
+                clipData = ClipData.newRawUri("", uri)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(intent)

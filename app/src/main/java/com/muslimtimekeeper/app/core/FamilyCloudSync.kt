@@ -66,12 +66,19 @@ object FamilyCloudSync {
     private fun httpJson(urlStr: String, method: String = "GET", body: String? = null): String? {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            val finalUrl = if (method == "GET") {
+                val sep = if (urlStr.contains("?")) "&" else "?"
+                "$urlStr${sep}_cb=${System.currentTimeMillis()}"
+            } else urlStr
+            conn = (URL(finalUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 9000
-                readTimeout = 10000
+                useCaches = false
+                connectTimeout = 10000
+                readTimeout = 12000
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("User-Agent", "MuslimTimeKeeper/4.3.3")
+                setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                setRequestProperty("Pragma", "no-cache")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper/5.4.1")
                 if (body != null) {
                     doOutput = true
                     OutputStreamWriter(outputStream, Charsets.UTF_8).use { it.write(body) }
@@ -178,7 +185,10 @@ object FamilyCloudSync {
             put("exam_feature_enabled", examFeatureEnabled)
             put("updatedAt", System.currentTimeMillis())
         }
-        return httpJson("$RTDB_BASE/app_config.json", "PUT", obj.toString()) != null
+        val payload = obj.toString()
+        if (httpJson("$RTDB_BASE/app_config.json", "PUT", payload) != null) return true
+        // Retry once on transient network hiccup
+        return httpJson("$RTDB_BASE/app_config.json", "PUT", payload) != null
     }
 
     /**

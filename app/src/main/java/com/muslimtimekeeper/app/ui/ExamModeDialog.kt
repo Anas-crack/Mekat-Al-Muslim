@@ -464,6 +464,38 @@ object ExamModeDialog {
             gradeSpinner.setSelection(prevIdx)
             infoCard.addView(gradeSpinner)
 
+            // Education Track Selector: General (التعليم العام) vs Al-Azhar (التعليم الأزهري)
+            infoCard.addView(TextView(context).apply {
+                text = Strings.tr(store.appLanguage, "🕌 نظام التعليم (عام / أزهر):", "🕌 Education Track (General / Azhar):")
+                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(0, 0, 0, dp(4))
+            })
+            val setupTrackRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            }
+            val btnSetupGen = TextView(context).apply {
+                text = Strings.tr(store.appLanguage, "🏫 التعليم العام", "🏫 General")
+                textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER; setPadding(dp(8), dp(9), dp(8), dp(9))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+            }
+            val btnSetupAzhar = TextView(context).apply {
+                text = Strings.tr(store.appLanguage, "🕌 التعليم الأزهري (أزهر)", "🕌 Al-Azhar")
+                textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER; setPadding(dp(8), dp(9), dp(8), dp(9))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            fun styleSetupTrack() {
+                val isAz = (store.examEducationTrack == "AZHAR")
+                btnSetupGen.background = if (!isAz) btnBg("#059669", "#10B981", 12) else inputBg()
+                btnSetupGen.setTextColor(if (!isAz) Color.WHITE else Color.parseColor("#CBD5E1"))
+                btnSetupAzhar.background = if (isAz) btnBg("#B45309", "#D4AF37", 12) else inputBg()
+                btnSetupAzhar.setTextColor(if (isAz) Color.WHITE else Color.parseColor("#CBD5E1"))
+            }
+            btnSetupGen.setOnClickListener { store.examEducationTrack = "GENERAL"; styleSetupTrack() }
+            btnSetupAzhar.setOnClickListener { store.examEducationTrack = "AZHAR"; styleSetupTrack() }
+            styleSetupTrack()
+            setupTrackRow.addView(btnSetupGen); setupTrackRow.addView(btnSetupAzhar)
+            infoCard.addView(setupTrackRow)
+
             infoCard.addView(TextView(context).apply {
                 text = Strings.tr(store.appLanguage, "🎂 العمر (بالسنوات):", "🎂 Age:")
                 textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(0, 0, 0, dp(4))
@@ -948,16 +980,63 @@ object ExamModeDialog {
                 styleTerms()
                 termRow.addView(t1Btn); termRow.addView(t2Btn)
 
+                // Live General vs Azhar Track Toggle inside Video/Lesson Search
+                val trackRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                }
+                val trGenBtn = TextView(context).apply {
+                    text = Strings.tr(store.appLanguage, "🏫 تعليم عام", "🏫 General")
+                    textSize = 12f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                }
+                val trAzharBtn = TextView(context).apply {
+                    text = Strings.tr(store.appLanguage, "🕌 تعليم أزهري (أزهر)", "🕌 Al-Azhar")
+                    textSize = 12f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val trackHintTv = TextView(context).apply {
+                    textSize = 11.5f; setTypeface(null, Typeface.BOLD); setPadding(0, 0, 0, dp(6))
+                }
+                fun styleSearchTrack() {
+                    val isAz = (store.examEducationTrack == "AZHAR")
+                    trGenBtn.background = if (!isAz) btnBg("#059669", "#10B981", 12) else inputBg()
+                    trGenBtn.setTextColor(if (!isAz) Color.WHITE else Color.parseColor("#CBD5E1"))
+                    trAzharBtn.background = if (isAz) btnBg("#B45309", "#D4AF37", 12) else inputBg()
+                    trAzharBtn.setTextColor(if (isAz) Color.WHITE else Color.parseColor("#CBD5E1"))
+                    trackHintTv.setTextColor(if (isAz) Color.parseColor("#F5D77A") else Color.parseColor("#93C5FD"))
+                    trackHintTv.text = if (isAz) {
+                        if (ar) "🕌 وضع الأزهر نشط: سيتم إضافة «أزهر» تلقائياً بعد اسم كل مادة (مثال: عربي أزهر $selectedTerm)"
+                        else "🕌 Al-Azhar Mode Active: «أزهر» is added automatically to every search"
+                    } else {
+                        if (ar) "🏫 وضع التعليم العام نشط: يبحث باسم المادة والصف والترم مباشرة"
+                        else "🏫 General Education Mode Active"
+                    }
+                }
+                trGenBtn.setOnClickListener { store.examEducationTrack = "GENERAL"; styleSearchTrack() }
+                trAzharBtn.setOnClickListener { store.examEducationTrack = "AZHAR"; styleSearchTrack() }
+                styleSearchTrack()
+                trackRow.addView(trGenBtn); trackRow.addView(trAzharBtn)
+
                 vidCard.addView(TextView(context).apply {
-                    text = if (ar) "🎓 الصف: ${store.examGrade.ifBlank { "غير محدد" }}" else "🎓 Grade: ${store.examGrade}"
+                    val trLbl = if (store.examEducationTrack == "AZHAR") (if (ar) "أزهر" else "Azhar") else (if (ar) "عام" else "General")
+                    text = if (ar) "🎓 الصف: ${store.examGrade.ifBlank { "غير محدد" }} ($trLbl)" else "🎓 Grade: ${store.examGrade} ($trLbl)"
                     textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A")); setPadding(0, 0, 0, dp(6))
                 })
+                vidCard.addView(trackRow)
+                vidCard.addView(trackHintTv)
                 vidCard.addView(subjIn)
                 vidCard.addView(lessonIn)
                 vidCard.addView(termRow)
 
-                // Quick subject chips from schedule
-                val allSubs = scheduleList.flatMap { it.subjects.split("،", ",", "+", "/") }.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                // Quick subject chips (schedule subjects + Azhar/General curated chips)
+                val schedSubs = scheduleList.flatMap { it.subjects.split("،", ",", "+", "/") }.map { it.trim() }.filter { it.isNotBlank() }
+                val defaultTrackSubs = if (store.examEducationTrack == "AZHAR") {
+                    listOf("عربي", "فقه", "توحيد", "تفسير", "حديث", "نحو", "صرف", "قرآن كريم", "إنجليزي", "رياضيات", "علوم")
+                } else {
+                    listOf("عربي", "إنجليزي", "رياضيات", "علوم", "دراسات")
+                }
+                val allSubs = (schedSubs + defaultTrackSubs).distinct()
                 if (allSubs.isNotEmpty()) {
                     val chipScroll = HorizontalScrollView(context).apply {
                         isHorizontalScrollBarEnabled = false
@@ -981,7 +1060,11 @@ object ExamModeDialog {
                 fun buildQuery(): String {
                     val sub = subjIn.text.toString().trim()
                     val les = lessonIn.text.toString().trim()
-                    return listOf("شرح", sub, store.examGrade, selectedTerm, les).filter { it.isNotBlank() }.joinToString(" ")
+                    val isAzhar = (store.examEducationTrack == "AZHAR")
+                    val azharTag = if (isAzhar && !sub.contains("أزهر") && !sub.contains("ازهر") && !store.examGrade.contains("أزهر")) "أزهر" else ""
+                    return listOf("شرح", sub, azharTag, store.examGrade, selectedTerm, les)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
                 }
 
                 val searchRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1157,7 +1240,8 @@ object ExamModeDialog {
                     examAiHistory.add(Triple(true, q, ""))
                     addBubble(true, q)
                     sendBtn.isEnabled = false; sendBtn.alpha = 0.6f
-                    val fullGradeCtx = "${store.examGrade} $currentTerm".trim()
+                    val trackTag = if (store.examEducationTrack == "AZHAR") "الأزهر الشريف" else "التعليم العام"
+                    val fullGradeCtx = "${store.examGrade} ($trackTag) $currentTerm".trim()
                     val googleQ = "$q $fullGradeCtx المنهج المصري".trim()
                     Thread {
                         val ans = MuslimAiEngine.answerExamQuestion(q, fullGradeCtx, subjHint, ar)

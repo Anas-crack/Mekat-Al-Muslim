@@ -49,20 +49,20 @@ jobs:
           echo "tag=$TAG" >> $GITHUB_OUTPUT
           echo "Resolved release tag: $TAG"
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Build Release APK (High-Performance, Uncompressed)
+        run: gradle assembleRelease
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Mekat-Al-Muslim-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
 
       - name: Publish Release for In-App Auto-Update
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.ver.outputs.tag }}
-          APK_PATH: app/build/outputs/apk/debug/app-debug.apk
+          APK_PATH: app/build/outputs/apk/release/app-release.apk
         run: |
           set +e
           TITLE="ميقات المسلم ${TAG}"

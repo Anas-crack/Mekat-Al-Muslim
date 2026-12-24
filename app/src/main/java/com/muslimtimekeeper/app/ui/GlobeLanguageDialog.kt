@@ -255,7 +255,11 @@ object GlobeLanguageDialog {
                 val pitchRad = Math.toRadians(rotLatDeg)
                 val cosP = cos(pitchRad).toFloat()
                 val sinP = sin(pitchRad).toFloat()
-                val lonShift = Math.toRadians(-rotLonDeg).toFloat()
+                // Always normalize rotLonDeg into [-180, 180] to prevent UV wrap glitch in either spin direction!
+                val normRotLon = (((rotLonDeg % 360.0) + 540.0) % 360.0) - 180.0
+                val lonShift = Math.toRadians(-normRotLon).toFloat()
+                val twoPi = (2.0 * Math.PI).toFloat()
+                val piF = Math.PI.toFloat()
                 val invTwoPi = (1.0 / (2.0 * Math.PI)).toFloat()
                 val invPi = (1.0 / Math.PI).toFloat()
 
@@ -273,13 +277,13 @@ object GlobeLanguageDialog {
                     val z1 = -ny * sinP + nz * cosP
 
                     val lat = asin(y1)
-                    var lon = atan2(nx, z1) + lonShift
-                    // Wrap lon into [-PI, PI]
-                    if (lon > Math.PI.toFloat()) lon -= (2.0 * Math.PI).toFloat()
-                    else if (lon < -Math.PI.toFloat()) lon += (2.0 * Math.PI).toFloat()
+                    val lon = atan2(nx, z1) + lonShift
+                    // Exact periodic wrap u into [0, 1) — zero polar/seam smearing at any rotation angle!
+                    val uRaw = (lon + piF) * invTwoPi
+                    val uWrap = uRaw - kotlin.math.floor(uRaw.toDouble()).toFloat()
 
                     // Fast 2x2 bilinear texture sampling for crisp, smooth medium-HD continents
-                    val uf = (((lon + Math.PI.toFloat()) * invTwoPi) * (tw - 1)).coerceIn(0f, (tw - 1).toFloat())
+                    val uf = (uWrap * (tw - 1)).coerceIn(0f, (tw - 1).toFloat())
                     val vf = (((Math.PI.toFloat() * 0.5f - lat) * invPi) * (th - 1)).coerceIn(0f, (th - 1).toFloat())
                     val u0 = uf.toInt()
                     val v0 = vf.toInt()
@@ -319,12 +323,12 @@ object GlobeLanguageDialog {
             private val autoSpinRunnable = object : Runnable {
                 override fun run() {
                     if (!isUserDragging) {
-                        rotLonDeg -= 0.24
-                        if (rotLonDeg < -180.0) rotLonDeg += 360.0
+                        rotLonDeg -= 0.56
+                        rotLonDeg = (((rotLonDeg % 360.0) + 540.0) % 360.0) - 180.0
                         dirtySphere = true
                         invalidate()
                     }
-                    postDelayed(this, 36L)
+                    postDelayed(this, 26L)
                 }
             }
 

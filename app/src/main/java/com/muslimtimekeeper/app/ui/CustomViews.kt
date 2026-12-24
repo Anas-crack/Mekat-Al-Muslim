@@ -267,6 +267,8 @@ class BeadTasbeehView(context: Context) : View(context) {
             1 -> intArrayOf(Color.parseColor("#BAE6FD"), Color.parseColor("#0284C7"), Color.parseColor("#082F49"))
             2 -> intArrayOf(Color.parseColor("#A7F3D0"), Color.parseColor("#059669"), Color.parseColor("#064E3B"))
             3 -> intArrayOf(Color.parseColor("#FEF08A"), Color.parseColor("#D97706"), Color.parseColor("#78350F"))
+            4 -> intArrayOf(Color.parseColor("#FECACA"), Color.parseColor("#DC2626"), Color.parseColor("#6B1111"))
+            5 -> intArrayOf(Color.parseColor("#A1A1AA"), Color.parseColor("#27272A"), Color.parseColor("#09090B"))
             else -> intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#E8E2D9"), Color.parseColor("#B6ACA0"))
         }
         beadPaint.shader = RadialGradient(

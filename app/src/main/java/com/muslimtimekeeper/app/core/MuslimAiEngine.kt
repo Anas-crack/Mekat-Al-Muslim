@@ -1,5 +1,6 @@
 package com.muslimtimekeeper.app.core
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -34,11 +35,72 @@ enum class ChatTopic {
  * مسلم AI (Muslim AI) v4 — Dynamic Conversational Islamic Assistant.
  * 1. Multi-turn topic memory & Egyptian/Modern Arabic conversational understanding ("ياخد ويدي").
  * 2. Instant offline authentic Fiqh, Halal/Haram, Worship, Aqeedah, Seerah & Hadith Knowledge Base.
- * 3. Live Dorar.net Hadith Encyclopedia API & IslamQA/IslamWeb lookup with STRICT keyword relevance gating
+ * 3. Real AI Model integration (Gemini / ChatGPT / Groq / OpenRouter) + clean Dar al-Ifta, BinBaz & Dorar.net synthesis
  *    (never dumps off-topic hadiths or unrelated fatwas).
  * 4. Strictly NO Wikipedia definitions for religious rulings.
  */
 object MuslimAiEngine {
+
+    @Volatile
+    private var customApiKey: String = ""
+
+    fun setApiKey(key: String) {
+        customApiKey = key.trim()
+    }
+
+    fun hasCustomApiKey(): Boolean = customApiKey.isNotBlank()
+
+    fun activeProviderLabel(isAr: Boolean): String {
+        val k = customApiKey
+        return when {
+            k.startsWith("AIza") -> if (isAr) "Gemini AI متصل ✨" else "Gemini AI Connected ✨"
+            k.startsWith("gsk_") -> if (isAr) "Groq AI متصل ✨" else "Groq AI Connected ✨"
+            k.startsWith("sk-or-") -> if (isAr) "OpenRouter AI متصل ✨" else "OpenRouter Connected ✨"
+            k.startsWith("sk-") -> if (isAr) "ChatGPT متصل ✨" else "ChatGPT Connected ✨"
+            else -> if (isAr) "ذكاء شرعي فوري ✨" else "Smart Islamic AI ✨"
+        }
+    }
+
+    private fun httpPostJson(
+        urlStr: String,
+        jsonBody: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Int = 18000
+    ): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "MiqatAlMuslim/5.3")
+                for ((hk, hv) in headers) setRequestProperty(hk, hv)
+            }
+            conn.outputStream.use { os ->
+                os.write(jsonBody.toByteArray(Charsets.UTF_8))
+                os.flush()
+            }
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+            } else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+    }
+
+    private fun cleanAiOutput(raw: String): String {
+        return raw
+            .replace("", "")
+            .replace(Regex("(?m)^#{1,6}\\s*"), "")
+            .replace("`", "")
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
+    }
 
     private fun normalize(text: String): String {
         val sb = StringBuilder()
@@ -214,14 +276,14 @@ object MuslimAiEngine {
             if (isStudyOrLesson) {
                 return if (isAr) {
                     "📚 حكم تأخير الصلاة بسبب الدرس أو المحاضرة (حسب حالتك بالضبط):\n\n" +
-                        "1️⃣ إذا كان الدرس ينتهي **قبل خروج وقت الصلاة** (مثلاً أذّن العصر وأنت في الدرس، وانتهى الدرس قبل المغرب بوقت يكفي للوضوء والصلاة):\n" +
+                        "1️⃣ إذا كان الدرس ينتهي قبل خروج وقت الصلاة (مثلاً أذّن العصر وأنت في الدرس، وانتهى الدرس قبل المغرب بوقت يكفي للوضوء والصلاة):\n" +
                         "• صلاتك صحيحة ولا إثم عليك في تأخيرها عن أول الوقت، لأن الوقت كله وقت أداء، وإن كان الأفضل دائماً الصلاة في أول الوقت.\n\n" +
-                        "2️⃣ إذا كان **وقت الصلاة سيخرج تماماً** وأنت ما زلت داخل الدرس (مثلاً أذّن الظهر وسيدخل العصر قبل انتهاء الدرس):\n" +
+                        "2️⃣ إذا كان وقت الصلاة سيخرج تماماً وأنت ما زلت داخل الدرس (مثلاً أذّن الظهر وسيدخل العصر قبل انتهاء الدرس):\n" +
                         "• لا يجوز إخراج الصلاة عن وقتها اختياراً بسبب الدرس؛ لقوله تعالى: ﴿إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا﴾ [النساء: 103].\n\n" +
                         "💡 الحلول العملية والشرعية لحالتك:\n" +
-                        "• اذهب للدرس وأنت **متوضئ مسبقاً** حتى لا تضيع وقتاً في الوضوء.\n" +
+                        "• اذهب للدرس وأنت متوضئ مسبقاً حتى لا تضيع وقتاً في الوضوء.\n" +
                         "• استأذن المدرس بأدب لمدة 5 دقائق فقط لأداء الفرض في أي مكان طاهر قريب (ومعظم المدرسين يقدّرون ذلك).\n" +
-                        "• في **الامتحانات الرسمية** أو الظرف القهري الذي يستحيل فيه الخروج وتخشى خروج وقت الظهر أو المغرب: رخّص بعض العلماء للحاجة الشديدة غير المعتادة بالجمع بين الظهر والعصر أو المغرب والعشاء (بدون قصر)، استناداً لحديث ابن عباس في صحيح مسلم: «جمع رسول الله ﷺ بالمدينة من غير خوف ولا مطر — أراد ألا يُحرج أمته»، بشرط ألا يصبح ذلك عادة يومية.\n" +
+                        "• في الامتحانات الرسمية أو الظرف القهري الذي يستحيل فيه الخروج وتخشى خروج وقت الظهر أو المغرب: رخّص بعض العلماء للحاجة الشديدة غير المعتادة بالجمع بين الظهر والعصر أو المغرب والعشاء (بدون قصر)، استناداً لحديث ابن عباس في صحيح مسلم: «جمع رسول الله ﷺ بالمدينة من غير خوف ولا مطر — أراد ألا يُحرج أمته»، بشرط ألا يصبح ذلك عادة يومية.\n" +
                         "• وإذا فاتتك بالفعل، صلّها فور خروجك من الدرس مع الاستغفار، وحاول مستقبلاً اختيار مواعيد دروس لا تتعارض مع خروج وقت الصلاة.\n\n" +
                         "💬 هل ده بيحصل معاك في صلاة معينة (زي الظهر أو العصر) ولا وقت الامتحانات بس؟ قولّي عشان أساعدك بأفضل ترتيب عملي."
                 } else {
@@ -280,10 +342,10 @@ object MuslimAiEngine {
             if (isLazinessOrConsistency) {
                 return if (isAr) {
                     "💪 خطوات عملية مجرّبة للمواظبة على الصلاة والتغلب على الكسل:\n\n" +
-                        "1) **قاعدة الـ 5 دقائق**: لا تقل «لسه هقوم أتوضأ وأصلي»، فقط قم وتوضأ فور سماع الأذان، وبمجرد الوضوء ستجد نفسك تصلي بسهولة.\n" +
-                        "2) **ابدأ بالفرائض فقط** أولاً حتى يثبت قلبك وتعتاد عليها، ثم أضف السنن تدريجياً.\n" +
-                        "3) **ادعُ بدعاء نبي الله إبراهيم عليه السلام**: ﴿رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِن ذُرِّيَّتِي ۚ رَبَّنَا وَتَقَبَّلْ دُعَاءِ﴾ [إبراهيم: 40].\n" +
-                        "4) **لا تستسلم إذا قصّرت في فرض**: الشيطان يريد أن يقول لك «أنت فوتّ الظهر فسيب العصر كمان»، بل صلّ العصر فوراً وارجع، فالحسنات يذهبن السيئات.\n\n" +
+                        "1) قاعدة الـ 5 دقائق: لا تقل «لسه هقوم أتوضأ وأصلي»، فقط قم وتوضأ فور سماع الأذان، وبمجرد الوضوء ستجد نفسك تصلي بسهولة.\n" +
+                        "2) ابدأ بالفرائض فقط أولاً حتى يثبت قلبك وتعتاد عليها، ثم أضف السنن تدريجياً.\n" +
+                        "3) ادعُ بدعاء نبي الله إبراهيم عليه السلام: ﴿رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِن ذُرِّيَّتِي ۚ رَبَّنَا وَتَقَبَّلْ دُعَاءِ﴾ [إبراهيم: 40].\n" +
+                        "4) لا تستسلم إذا قصّرت في فرض: الشيطان يريد أن يقول لك «أنت فوتّ الظهر فسيب العصر كمان»، بل صلّ العصر فوراً وارجع، فالحسنات يذهبن السيئات.\n\n" +
                         "💬 إيه أكتر وقت بتحس فيه بالكسل عن الصلاة عشان نركز عليه سوا؟"
                 } else {
                     "💪 Practical Steps to Stay Consistent in Prayer:\n\n" +
@@ -296,7 +358,7 @@ object MuslimAiEngine {
                 return if (isAr) {
                     "🧠 علاج الوسواس والشك في الصلاة:\n\n" +
                         "• إذا كان الشك نادراً: ابْنِ على اليقين (العدد الأقل) وأتمّ صلاتك ثم اسجد سجدتين للسهو قبل السلام (رواه مسلم).\n" +
-                        "• أما إذا كان الشك **كثيراً ومتكرراً (وسواس)**: فالعلاج الشرعي والنبوي هو **الإعراض التام عنه وعدم الالتفات إليه** وعدم إعادة الصلاة أو الوضوء أبداً، لأن الاستجابة للوسواس تزيده قوة؛ وقد أرشدنا النبي ﷺ للاستعاذة بالله من الشيطان والنفث عن اليسار ثلاثاً عند الوسوسة في الصلاة (رواه مسلم).\n\n" +
+                        "• أما إذا كان الشك كثيراً ومتكرراً (وسواس): فالعلاج الشرعي والنبوي هو الإعراض التام عنه وعدم الالتفات إليه وعدم إعادة الصلاة أو الوضوء أبداً، لأن الاستجابة للوسواس تزيده قوة؛ وقد أرشدنا النبي ﷺ للاستعاذة بالله من الشيطان والنفث عن اليسار ثلاثاً عند الوسوسة في الصلاة (رواه مسلم).\n\n" +
                         "💬 هل الوسواس عندك في عدد الركعات ولا في النية وتكبيرة الإحرام؟"
                 } else {
                     "🧠 Dealing with Waswas (Doubts) in Prayer:\n\n" +
@@ -308,9 +370,9 @@ object MuslimAiEngine {
             if (isDelayOrMiss) {
                 return if (isAr) {
                     "⏰ حكم تأخير الصلاة:\n\n" +
-                        "• **التأخير داخل وقت الصلاة** (قبل دخول وقت الصلاة التالية): الصلاة صحيحة ولا إثم فيه، لكن الأفضل والأعظم أجراً أداؤها في أول وقتها (ما عدا صلاة العشاء فيُستحب تأخيرها قليلاً ما لم يشق).\n" +
-                        "• **تأخير الصلاة حتى يخرج وقتها عمداً بلا عذر شرعي**: حرام ومن كبائر الذنوب؛ لقوله تعالى: ﴿فَوَيْلٌ لِّلْمُصَلِّينَ * الَّذِينَ هُمْ عَن صَلَاتِهِمْ سَاهُونَ﴾ [الماعون: 4-5].\n" +
-                        "• **الأعذار المعتبرة**: النوم غير المتعمد، النسيان، الإغماء أو المرض الشديد، أو الضرورة القصوى كالامتحان أو الجراحة التي يجوز فيها الجمع عند الحاجة.\n\n" +
+                        "• التأخير داخل وقت الصلاة (قبل دخول وقت الصلاة التالية): الصلاة صحيحة ولا إثم فيه، لكن الأفضل والأعظم أجراً أداؤها في أول وقتها (ما عدا صلاة العشاء فيُستحب تأخيرها قليلاً ما لم يشق).\n" +
+                        "• تأخير الصلاة حتى يخرج وقتها عمداً بلا عذر شرعي: حرام ومن كبائر الذنوب؛ لقوله تعالى: ﴿فَوَيْلٌ لِّلْمُصَلِّينَ * الَّذِينَ هُمْ عَن صَلَاتِهِمْ سَاهُونَ﴾ [الماعون: 4-5].\n" +
+                        "• الأعذار المعتبرة: النوم غير المتعمد، النسيان، الإغماء أو المرض الشديد، أو الضرورة القصوى كالامتحان أو الجراحة التي يجوز فيها الجمع عند الحاجة.\n\n" +
                         "💬 لو حابب تشرح لي السبب أو الظرف اللي بيخليك تتأخر عنها، قولّي وهجاوبك بحكم حالتك بالتفصيل."
                 } else {
                     "⏰ Delaying Prayer:\n\n" +
@@ -325,7 +387,7 @@ object MuslimAiEngine {
                 "🤍 إذا تبت ثم ضعفت وعدت للذنب — لا تيأس أبداً من رحمة الله:\n\n" +
                     "• كلما وقعت في الذنب بادر بتجديد التوبة فوراً، فالله تعالى لا يملّ من المغفرة حتى يملّ العبد من الاستغفار.\n" +
                     "📖 في الحديث القدسي الصحيح (متفق عليه): «أذنب عبدٌ ذنباً فقال: اللهم اغفر لي ذنبي، فقال الله: أذنب عبدي ذنباً فعلم أن له رباً يغفر الذنب ويأخذ بالذنب... قد غفرتُ لعبدي» — وتكرر ذلك ثلاث مرات!\n" +
-                    "• أهم خطوة عملية لعدم العودة: ابتعد عن **أسباب وبيئة الذنب** (المكان، التطبيقات، أو أوقات الفراغ والخلوة)، واستبدلها بصحبة صالحة وورد يومي.\n\n" +
+                    "• أهم خطوة عملية لعدم العودة: ابتعد عن أسباب وبيئة الذنب (المكان، التطبيقات، أو أوقات الفراغ والخلوة)، واستبدلها بصحبة صالحة وورد يومي.\n\n" +
                     "💬 تذكر دائماً: ﴿إِنَّ اللَّهَ يَغْفِرُ الذُّنُوبَ جَمِيعًا﴾ [الزمر: 53]. هل تحتاج خطوات عملية للثبات على التوبة؟"
             } else {
                 "🤍 Returning to a Sin After Repenting:\n\n" +
@@ -700,7 +762,7 @@ object MuslimAiEngine {
             ChatTopic.SEERAH,
             listOf(listOf("اول", "اسلم", "الرجال"), listOf("first man", "islam")),
             "📜 أول من أسلم من الرجال الأحرار:\n\n" +
-                "• هو الصحابي الجليل **أبو بكر الصديق** رضي الله عنه (عبد الله بن أبي قحافة)، رفيق النبي ﷺ في الهجرة وأول الخلفاء الراشدين.\n" +
+                "• هو الصحابي الجليل أبو بكر الصديق رضي الله عنه (عبد الله بن أبي قحافة)، رفيق النبي ﷺ في الهجرة وأول الخلفاء الراشدين.\n" +
                 "• قال النبي ﷺ فيه: «ما دعوتُ أحداً إلى الإسلام إلا كانت له كبوةٌ وترددٌ ونظر، إلا أبا بكر؛ ما عَكَمَ عنه حين ذكرتُه له، وما تردد فيه».",
             "📜 First Adult Free Man to Accept Islam:\n\n" +
                 "Abu Bakr as-Siddiq (may Allah be pleased with him), the Prophet's ﷺ closest companion and the first Caliph."
@@ -710,7 +772,7 @@ object MuslimAiEngine {
             ChatTopic.SEERAH,
             listOf(listOf("اول", "اسلم", "النساء"), listOf("first woman", "islam")),
             "📜 أول من أسلم من النساء (وعلى الإطلاق):\n\n" +
-                "• هي أم المؤمنين **خديجة بنت خويلد** رضي الله عنها، زوجة النبي ﷺ التي آمنت به حين كذّبه الناس، وواسته بنفسها ومالها، وبشّرها الله ببيتٍ في الجنة من قصب لا صخب فيه ولا نصب (متفق عليه).",
+                "• هي أم المؤمنين خديجة بنت خويلد رضي الله عنها، زوجة النبي ﷺ التي آمنت به حين كذّبه الناس، وواسته بنفسها ومالها، وبشّرها الله ببيتٍ في الجنة من قصب لا صخب فيه ولا نصب (متفق عليه).",
             "📜 First Woman (and First Person Overall) to Accept Islam:\n\n" +
                 "Khadijah bint Khuwaylid (may Allah be pleased with her), Mother of the Believers."
         ),
@@ -719,7 +781,7 @@ object MuslimAiEngine {
             ChatTopic.SEERAH,
             listOf(listOf("اول", "اسلم", "الصبيان"), listOf("اول", "اسلم", "الاطفال")),
             "📜 أول من أسلم من الصبيان:\n\n" +
-                "• هو **علي بن أبي طالب** رضي الله عنه، ابن عم النبي ﷺ ورابع الخلفاء الراشدين، وأسلم وهو ابن عشر سنين تقريباً.",
+                "• هو علي بن أبي طالب رضي الله عنه، ابن عم النبي ﷺ ورابع الخلفاء الراشدين، وأسلم وهو ابن عشر سنين تقريباً.",
             "📜 First Youth to Accept Islam:\n\n" +
                 "Ali ibn Abi Talib (may Allah be pleased with him), cousin of the Prophet ﷺ."
         ),
@@ -728,9 +790,9 @@ object MuslimAiEngine {
             ChatTopic.HADITH,
             listOf(listOf("اطلبوا", "العلم", "الصين"), listOf("العلم", "ولو", "بالصين")),
             "📚 التحقق من حديث: «اطلبوا العلم ولو بالصين»:\n\n" +
-                "• **الحكم على الحديث**: حديث **ضعيف جداً / باطل لا يصح عن النبي ﷺ**.\n" +
-                "• قال ابن حبان: «باطل لا أصل له»، وحكم عليه ابن الجوزي والألباني بأنه **موضوع (مكذوب على النبي ﷺ)**، وقال العقيلي والبيهقي: «متنه مشهور وأسانيده ضعيفة».\n\n" +
-                "✅ **البديل الصحيح الثابت**:\n" +
+                "• الحكم على الحديث: حديث ضعيف جداً / باطل لا يصح عن النبي ﷺ.\n" +
+                "• قال ابن حبان: «باطل لا أصل له»، وحكم عليه ابن الجوزي والألباني بأنه موضوع (مكذوب على النبي ﷺ)، وقال العقيلي والبيهقي: «متنه مشهور وأسانيده ضعيفة».\n\n" +
+                "✅ البديل الصحيح الثابت:\n" +
                 "• قال النبي ﷺ: «طَلَبُ الْعِلْمِ فَرِيضَةٌ عَلَى كُلِّ مُسْلِمٍ» (رواه ابن ماجه وصححه الألباني لغيره).\n" +
                 "• وفي صحيح مسلم: «مَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا، سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ».",
             "📚 Hadith Verification: \"Seek knowledge even in China\":\n\n" +
@@ -762,11 +824,334 @@ object MuslimAiEngine {
         return markers.any { norm.contains(it) }
     }
 
-    private fun searchDorarHadith(query: String): String? {
+    private fun decodeHtmlEntities(s: String): String {
+        return s
+            .replace("&nbsp;", " ")
+            .replace("&quot;", "\"")
+            .replace("&amp;", "&")
+            .replace("&#39;", "'")
+            .replace("&#039;", "'")
+            .replace("&laquo;", "«")
+            .replace("&raquo;", "»")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace(Regex("&#(\\d+);")) { m ->
+                m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: ""
+            }
+    }
+
+    private fun buildSystemPrompt(isAr: Boolean, deepMode: Boolean): String {
+        return if (isAr) {
+            if (deepMode) {
+                "أنت «مسلم AI» في وضع البحث العميق داخل تطبيق «ميقات المسلم». " +
+                    "قدّم إجابة شرعية علمية شاملة وموثقة وواثقة بأسلوب جيميناي وتشات جي بي تي، مرتبة بالعناوين التالية بوضوح:\n" +
+                    "1) الحكم الشرعي والخلاصة المباشرة.\n" +
+                    "2) الأدلة من القرآن الكريم (بذكر الآية الكريمة واسم السورة).\n" +
+                    "3) الأدلة من السنة النبوية الصحيحة (بذكر نص الحديث وراويه وتخريجه).\n" +
+                    "4) الأدلة الفقهية وأقوال المذاهب الأربعة (الحنفية والمالكية والشافعية والحنابلة) وكبار العلماء والمجامع الفقهية والأزهر ودار الإفتاء.\n" +
+                    "5) الخلاصة العملية والتطبيق.\n" +
+                    "لا تعتمد على موقع إسلام سؤال وجواب ولا تضع روابط أو قوائم مواقع مكررة، ولا تستخدم رموز ** أو ###."
+            } else {
+                "أنت «مسلم AI» في الوضع السريع داخل تطبيق «ميقات المسلم»، تتحدث بأسلوب واضح وواثق ومباشر وسلس مثل جيميناي وتشات جي بي تي. " +
+                    "اعتمد في المسائل الشرعية على القرآن الكريم والسنة النبوية الصحيحة والمذاهب الأربعة والأزهر ودار الإفتاء وكبار العلماء. " +
+                    "أعطِ الخلاصة والحكم مباشرة بوضوح وإيجاز مع الدليل الأساسي بدون إطالة. " +
+                    "لا تعتمد على موقع إسلام سؤال وجواب ولا تذكر قوائم مصادر متكررة في آخر الإجابة، ولا تستخدم رموز ** أو ###. " +
+                    "تفاعل بدفء وطبيعية في السلام والمدح والنقد والفضفضة والأسئلة اليومية."
+            }
+        } else {
+            if (deepMode) {
+                "You are Muslim AI in Deep Research Mode inside Miqat Al-Muslim. Give a thorough, authoritative, well-structured Islamic answer covering: " +
+                    "1) Clear Shariah ruling summary, 2) Quranic verses with Surah names, 3) Authentic Sunnah Hadiths with narrators, 4) Fiqh evidences and views of the four Sunni Madhhabs and major scholarly councils (Al-Azhar, Dar al-Ifta), 5) Practical takeaway. " +
+                    "Write cleanly without raw markdown (** or ###) and without repetitive source lists."
+            } else {
+                "You are Muslim AI in Fast Mode inside Miqat Al-Muslim. Answer clearly, confidently, and concisely like Gemini or ChatGPT, grounded in the Quran, authentic Sunnah, and mainstream Sunni Fiqh. " +
+                    "No raw markdown (** or ###) and no repetitive source lists."
+            }
+        }
+    }
+
+    private fun callGeminiApi(
+        apiKey: String,
+        question: String,
+        history: List<Pair<Boolean, String>>,
+        isAr: Boolean,
+        deepMode: Boolean
+    ): String? {
+        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash")
+        val sysObj = JSONObject().put(
+            "parts",
+            JSONArray().put(JSONObject().put("text", buildSystemPrompt(isAr, deepMode)))
+        )
+        val contents = JSONArray()
+        for ((isUser, txt) in history.takeLast(8)) {
+            if (txt.isBlank()) continue
+            val role = if (isUser) "user" else "model"
+            contents.put(
+                JSONObject()
+                    .put("role", role)
+                    .put("parts", JSONArray().put(JSONObject().put("text", txt.take(1200))))
+            )
+        }
+        contents.put(
+            JSONObject()
+                .put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", question)))
+        )
+        val maxTok = if (deepMode) 2048 else 650
+        val body = JSONObject()
+            .put("systemInstruction", sysObj)
+            .put("contents", contents)
+            .put("generationConfig", JSONObject().put("temperature", if (deepMode) 0.35 else 0.5).put("maxOutputTokens", maxTok))
+            .toString()
+
+        val timeout = if (deepMode) 28000 else 18000
+        for (model in models) {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${URLEncoder.encode(apiKey, "UTF-8")}"
+            val raw = httpPostJson(url, body, timeoutMs = timeout) ?: continue
+            val text = try {
+                val root = JSONObject(raw)
+                val cands = root.optJSONArray("candidates") ?: continue
+                if (cands.length() == 0) continue
+                val parts = cands.getJSONObject(0).optJSONObject("content")?.optJSONArray("parts") ?: continue
+                val sb = StringBuilder()
+                for (i in 0 until parts.length()) {
+                    val p = parts.getJSONObject(i).optString("text", "")
+                    if (p.isNotBlank()) sb.append(p)
+                }
+                sb.toString().trim()
+            } catch (_: Exception) {
+                ""
+            }
+            if (text.length >= 4) return cleanAiOutput(text)
+        }
+        return null
+    }
+
+    private fun callOpenAiCompatible(
+        endpoint: String,
+        model: String,
+        apiKey: String?,
+        question: String,
+        history: List<Pair<Boolean, String>>,
+        isAr: Boolean,
+        deepMode: Boolean,
+        timeoutMs: Int = 18000
+    ): String? {
+        val messages = JSONArray()
+        messages.put(JSONObject().put("role", "system").put("content", buildSystemPrompt(isAr, deepMode)))
+        for ((isUser, txt) in history.takeLast(6)) {
+            if (txt.isBlank()) continue
+            messages.put(
+                JSONObject()
+                    .put("role", if (isUser) "user" else "assistant")
+                    .put("content", txt.take(1000))
+            )
+        }
+        messages.put(JSONObject().put("role", "user").put("content", question))
+
+        val payload = JSONObject()
+            .put("model", model)
+            .put("messages", messages)
+            .put("temperature", if (deepMode) 0.35 else 0.5)
+            .toString()
+
+        val headers = mutableMapOf<String, String>()
+        if (!apiKey.isNullOrBlank()) {
+            headers["Authorization"] = "Bearer $apiKey"
+        }
+        val raw = httpPostJson(endpoint, payload, headers, timeoutMs) ?: return null
+        return try {
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("{")) {
+                val root = JSONObject(trimmed)
+                val choices = root.optJSONArray("choices")
+                val content = choices?.optJSONObject(0)?.optJSONObject("message")?.optString("content", "")?.trim().orEmpty()
+                if (content.length >= 4 && !content.contains("rate limit", true) && !content.contains("API key", true)) {
+                    cleanAiOutput(content)
+                } else null
+            } else if (trimmed.length >= 10 && !trimmed.startsWith("<") && !trimmed.contains("Unauthorized", true)) {
+                cleanAiOutput(trimmed)
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun callRealAiModel(
+        question: String,
+        history: List<Pair<Boolean, String>>,
+        isAr: Boolean,
+        deepMode: Boolean
+    ): String? {
+        val key = customApiKey
+        val timeout = if (deepMode) 26000 else 16000
+        if (key.isNotBlank()) {
+            return when {
+                key.startsWith("AIza") -> callGeminiApi(key, question, history, isAr, deepMode)
+                key.startsWith("gsk_") -> callOpenAiCompatible(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    "llama-3.3-70b-versatile",
+                    key, question, history, isAr, deepMode, timeout
+                )
+                key.startsWith("sk-or-") -> callOpenAiCompatible(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    "google/gemini-2.0-flash-exp:free",
+                    key, question, history, isAr, deepMode, timeout
+                )
+                else -> callOpenAiCompatible(
+                    "https://api.openai.com/v1/chat/completions",
+                    "gpt-4o-mini",
+                    key, question, history, isAr, deepMode, timeout
+                )
+            }
+        }
+        return callOpenAiCompatible(
+            "https://text.pollinations.ai/openai",
+            "openai",
+            null, question, history, isAr, deepMode,
+            timeoutMs = if (deepMode) 11000 else 7000
+        )
+    }
+
+    private fun handleSocialAndConversational(norm: String, isAr: Boolean): String? {
+        val greetings = listOf(
+            "السلام عليكم", "سلام عليكم", "اهلا", "مرحبا", "ازيك", "عامل ايه", "اخبارك", "اخبارك ايه",
+            "صباح الخير", "مساء الخير", "هاي", "هلو", "hi", "hello", "salam", "assalamu alaikum", "how are you"
+        )
+        if (greetings.any { norm == it || (norm.length <= 28 && norm.startsWith(it)) }) {
+            return if (isAr) {
+                "وعليكم السلام ورحمة الله وبركاته! أهلاً بك يا صديقي في مسلم AI 🌙\nاسألني في أي مسألة فقهية أو شرعية أو حديث أو دردشة عامة — ويمكنك التبديل بالأعلى بين «⚡ السريع» و«🔬 البحث العميق» حسب حاجتك."
+            } else {
+                "Wa Alaikum Assalam! Welcome to Muslim AI 🌙 Ask me any Fiqh, Hadith, or everyday question — switch between Fast and Deep Research modes at the top anytime."
+            }
+        }
+
+        val praiseWords = listOf(
+            "ممتاز", "رائع", "جامد", "عبقري", "شاطر", "برافو", "احسنت", "بحبك", "تسلم ايدك", "تسلم",
+            "عاش", "فخم", "جميل جدا", "حلو اوي", "مبدع", "اسطوره", "بطل", "ذكي", "كفو", "الله ينور",
+            "awesome", "amazing", "great job", "love you", "smart", "brilliant", "good bot", "well done"
+        )
+        if (norm.length <= 55 && praiseWords.any { norm.contains(it) }) {
+            return if (isAr) {
+                "جزاك الله خيراً وبارك فيك! 🤍 كلامك يسعدني جداً، وتحت أمرك دائماً في أي سؤال."
+            } else {
+                "JazakAllahu Khayran! 🤍 Thank you for the kind words — I'm always here to help."
+            }
+        }
+
+        val criticismWords = listOf(
+            "وحش", "سيئ", "غبي", "مش فاهم", "مابتفهمش", "زفت", "غلط", "اجابتك غلط", "كلام فاضي",
+            "فاشل", "رخم", "بارد", "مش عاجبني", "مبتجاوبش", "حافظ", "مش ذكي", "ممل", "تعبان اوي",
+            "bad", "stupid", "wrong", "useless", "terrible", "dumb", "trash", "annoying"
+        )
+        if (norm.length <= 75 && criticismWords.any { norm.contains(it) }) {
+            return if (isAr) {
+                "حقك عليّ! أعتذر لو إجابتي لم تكن واضحة بالقدر الكافي 🙏\nاكتب سؤالك من جديد أو فعّل وضع «🔬 البحث العميق» بالأعلى وسأعطيك إجابة مفصّلة وواضحة بالأدلة بإذن الله."
+            } else {
+                "I apologize if my answer wasn't clear enough! 🙏 Please ask again or switch to Deep Research mode at the top for a thorough answer with full evidences."
+            }
+        }
+
+        val emotionWords = listOf(
+            "مخنوق", "حزين", "مكتئب", "زهقان", "متضايق", "مهموم", "قلقان", "تعبان نفسيا", "حاسس بضيق",
+            "مضغوط", "مكسور", "مش قادر", "sad", "depressed", "anxious", "stressed", "lonely", "tired of life"
+        )
+        if (norm.length <= 80 && emotionWords.any { norm.contains(it) }) {
+            return if (isAr) {
+                "هوّن على نفسك يا صديقي، الله معك ولن يضيعك أبداً 🤍\n" +
+                    "قال الله تعالى: ﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾، وقال: ﴿فَإِنَّ مَعَ الْعُسْرِ يُسْرًا﴾.\n\n" +
+                    "ردد الآن بقلب مطمئن:\n" +
+                    "«لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ»\n" +
+                    "«يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ أَصْلِحْ لِي شَأْنِي كُلَّهُ وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ»\n\n" +
+                    "ولو حابب تحكي لي إيه اللي مضايقك، أنا سامعك."
+            } else {
+                "Take a deep breath — Allah is with you 🤍 «Verily, with hardship comes ease» (Quran 94:6). Say: «Ya Hayyu Ya Qayyum, bi-rahmatika astaghith». Feel free to share what's on your mind."
+            }
+        }
+
+        val metaWords = listOf("انت مين", "اسمك ايه", "مين عملك", "بتعرف تعمل ايه", "who are you", "what is your name", "what can you do")
+        if (metaWords.any { norm.contains(it) }) {
+            return if (isAr) {
+                "أنا مسلم AI 🌙، مساعدك الذكي داخل تطبيق ميقات المسلم.\nأجيبك بوضوح وثقة في الأحكام الفقهية والتحقق من الأحاديث النبوية، بوضعين: «⚡ السريع» للإجابات الفورية، و«🔬 البحث العميق» لتفصيل الأدلة من القرآن والسنة وأقوال الفقهاء."
+            } else {
+                "I'm Muslim AI 🌙 inside Miqat Al-Muslim. I provide clear Fiqh rulings and Hadith verification in both Fast Mode and Deep Research Mode."
+            }
+        }
+
+        return null
+    }
+
+    private fun matchExtendedFiqhTopics(norm: String, isAr: Boolean): String? {
+        if (norm.contains("مسجد") && (norm.contains("هدم") || norm.contains("نقل") || norm.contains("تجديد") || norm.contains("مغصوب"))) {
+            return if (isAr) {
+                "⚖️ حكم هدم المسجد في الشريعة الإسلامية:\n\n" +
+                    "الأصل في المسجد أنه وقفٌ لله تعالى، فلا يجوز هدمه أو الاعتداء عليه أو تحويله لغير غرضه بغير مصلحة شرعية راجحة؛ لقوله تعالى: ﴿وَمَنْ أَظْلَمُ مِمَّن مَّنَعَ مَسَاجِدَ اللَّهِ أَن يُذْكَرَ فِيهَا اسْمُهُ وَسَعَىٰ فِي خَرَابِهَا﴾ [البقرة: 114].\n\n" +
+                    "أما الحالات التي يجوز فيها هدم المسجد عند الفقهاء فهي:\n" +
+                    "• التجديد والتوسعة: يجوز هدم المسجد القديم لإعادة بنائه بشكل أوسع أو أمتن أو لإصلاحه إذا تضرر وتهالك، تحقيقاً لمصلحة المصلين.\n" +
+                    "• المسجد المبني على أرض مغصوبة: لا يجوز أصلاً بناء مسجد على أرض مملوكة للغير بغير إذنه؛ فإن بُني عليها فلصاحب الأرض حق استرداد أرضه وإزالة البناء، أو أخذ قيمتها بالتراضي.\n" +
+                    "• المصلحة العامة الضرورية: إذا تطلّبت ضرورة عامة معتبرة (مثل توسعة طريق رئيسي لا بديل له) إزالة مسجد، فيجوز ذلك بشرط بناء مسجد بديل مناسب في أقرب مكان يخدم أهل الحي."
+            } else {
+                "⚖️ Ruling on Demolishing a Mosque:\n\n" +
+                    "A mosque is a permanent Waqf (endowment) for Allah, so demolishing it without a valid Shariah necessity is prohibited. However, it is permissible to demolish an old or damaged mosque to rebuild, expand, or renovate it for the benefit of worshippers, or if it was unlawfully built on usurped land without the owner's consent."
+            }
+        }
+        return null
+    }
+
+    private fun searchBinBazClean(query: String, deepMode: Boolean = false): String? {
+        return try {
+            val enc = URLEncoder.encode(query.trim(), "UTF-8")
+            val html = httpGet("https://binbaz.org.sa/search?q=$enc", timeoutMs = 7500) ?: return null
+            val itemRegex = Regex("href=\"(https?://binbaz\\.org\\.sa/fatwas/\\d+/[^\"]*)\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+            val first = itemRegex.findAll(html).mapNotNull { m ->
+                val url = m.groupValues[1]
+                val title = decodeHtmlEntities(stripHtml(m.groupValues[2])).trim()
+                if (title.length >= 10) url to title else null
+            }.firstOrNull() ?: return null
+
+            val detailHtml = httpGet(first.first, timeoutMs = 7000) ?: return null
+            val art = Regex("<div[^>]*class=\"[^\"]*article-content[^\"]*\"[^>]*>(.*?)</div>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                .find(detailHtml) ?: return null
+            val clean = cleanAiOutput(decodeHtmlEntities(stripHtml(art.groupValues[1])))
+                .replace(Regex("^الجواب\\s*:?\\s*"), "")
+                .trim()
+            if (clean.length < 45) return null
+            val maxLen = if (deepMode) 1400 else 650
+            val summary = if (clean.length > maxLen) clean.take(maxLen).substringBeforeLast(".") + "." else clean
+            "⚖️ ${first.second}\n\n$summary"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun searchDarAlIftaClean(query: String, deepMode: Boolean = false): String? {
+        return try {
+            val enc = URLEncoder.encode(query.trim(), "UTF-8")
+            val html = httpGet("https://www.dar-alifta.org/ar/fatawa?q=$enc", timeoutMs = 7500) ?: return null
+            val linkRegex = Regex("href=\"(/ar/fatawa/\\d+/[^\"]+)\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+            val first = linkRegex.findAll(html).mapNotNull { m ->
+                val url = "https://www.dar-alifta.org${m.groupValues[1]}"
+                val title = decodeHtmlEntities(stripHtml(m.groupValues[2])).trim()
+                if (title.length >= 10) url to title else null
+            }.firstOrNull() ?: return null
+
+            val detailHtml = httpGet(first.first, timeoutMs = 7000) ?: return null
+            val bodyMatch = Regex("<div[^>]*class=\"[^\"]*(?:fatwa-answer|answer|article-body|content)[^\"]*\"[^>]*>(.*?)</div>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                .find(detailHtml) ?: return null
+            val clean = cleanAiOutput(decodeHtmlEntities(stripHtml(bodyMatch.groupValues[1]))).trim()
+            if (clean.length < 45) return null
+            val maxLen = if (deepMode) 1400 else 650
+            val summary = if (clean.length > maxLen) clean.take(maxLen).substringBeforeLast(".") + "." else clean
+            "⚖️ ${first.second}\n\n$summary"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun searchDorarHadith(query: String, maxItems: Int = 2): String? {
         return try {
             val stop = Regex("(ما حكم|هل اللعب|هل يجوز|هل حرام|ما صحة|هل صح|تحقق من|دليل|حديث|صحة حديث|في الاسلام|حرام|حلال)")
             val cleanQ = query.replace(stop, " ").replace(Regex("\\s+"), " ").trim().ifBlank { query }
-            // Keep Dorar query focused (max 6 meaningful words so Dorar doesn't match random filler words)
             val focusedWords = extractContentKeywords(cleanQ).take(6)
             val searchKey = if (focusedWords.isNotEmpty()) focusedWords.joinToString(" ") else cleanQ
             val encoded = URLEncoder.encode(searchKey, "UTF-8")
@@ -775,130 +1160,130 @@ object MuslimAiEngine {
             if (html.isBlank()) return null
 
             val blocks = Regex("<div class=\"hadith\"[^>]*>(.*?)</div>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-                .findAll(html).map { stripHtml(it.groupValues[1]) }.filter { it.length > 15 }.toList()
+                .findAll(html).map { decodeHtmlEntities(stripHtml(it.groupValues[1])) }.filter { it.length > 15 }.toList()
             val infos = Regex("<div class=\"hadith-info\"[^>]*>(.*?)</div>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-                .findAll(html).map { stripHtml(it.groupValues[1]) }.toList()
-
+                .findAll(html).map { decodeHtmlEntities(stripHtml(it.groupValues[1])) }.toList()
             if (blocks.isEmpty()) return null
 
-            // STRICT RELEVANCE FILTER: never return off-topic hadiths!
+            val kws = extractContentKeywords(searchKey)
             val relevantPairs = blocks.mapIndexed { idx, txt -> txt to infos.getOrNull(idx).orEmpty() }
-                .filter { (txt, _) -> isRelevantResult(searchKey, txt) }
-                .take(3)
-
+                .filter { (txt, _) ->
+                    val nt = normalize(txt)
+                    kws.isEmpty() || kws.any { kw -> nt.contains(kw) || (kw.length >= 4 && nt.contains(kw.take(kw.length - 1))) }
+                }
+                .take(maxItems)
             if (relevantPairs.isEmpty()) return null
 
-            val sb = StringBuilder()
-            sb.append("📚 نتائج التحقق من الموسوعة الحديثية (الدرر السنية):\n\n")
+            val sb = StringBuilder("📜 من الأدلة الحديثية الموثّقة:\n\n")
             for ((txt, info) in relevantPairs) {
-                sb.append("• $txt\n")
-                if (info.isNotBlank()) {
-                    sb.append("  📌 $info\n")
-                }
+                sb.append("«$txt»\n")
+                if (info.isNotBlank()) sb.append("• $info\n")
                 sb.append("\n")
             }
-            sb.toString().trim()
+            cleanAiOutput(sb.toString())
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun searchIslamicFatwaWeb(query: String): String? {
+    private fun searchWikipediaGeneral(query: String, isAr: Boolean): String? {
         return try {
-            val focusedWords = extractContentKeywords(query).take(7)
-            val cleanQuery = if (focusedWords.isNotEmpty()) focusedWords.joinToString(" ") else query
-            val q = URLEncoder.encode("site:islamqa.info OR site:islamweb.net $cleanQuery", "UTF-8")
-            val html = httpGet("https://html.duckduckgo.com/html/?q=$q", timeoutMs = 7500) ?: return null
-            val titles = Regex("class=\"result__a\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-                .findAll(html).map { stripHtml(it.groupValues[1]) }.toList()
-            val snippets = Regex("class=\"result__snippet\"[^>]*>(.*?)</a>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-                .findAll(html).map { stripHtml(it.groupValues[1]) }.toList()
-            if (snippets.isEmpty()) return null
+            val lang = if (isAr) "ar" else "en"
+            val enc = URLEncoder.encode(query.trim(), "UTF-8")
+            val raw = httpGet(
+                "https://$lang.wikipedia.org/w/api.php?action=query&list=search&srsearch=$enc&utf8=1&format=json&srlimit=2",
+                timeoutMs = 7000
+            ) ?: return null
+            val arr = JSONObject(raw).optJSONObject("query")?.optJSONArray("search") ?: return null
+            if (arr.length() == 0) return null
+            val title = arr.getJSONObject(0).optString("title", "").trim()
+            if (title.isBlank()) return null
 
-            // STRICT RELEVANCE FILTER: reject off-topic fatwa snippets!
-            val relevant = snippets.mapIndexed { idx, snip ->
-                val title = titles.getOrNull(idx).orEmpty()
-                title to snip
-            }.filter { (title, snip) ->
-                isRelevantResult(cleanQuery, "$title $snip")
-            }.take(3)
-
-            if (relevant.isEmpty()) return null
-
-            val sb = StringBuilder("🕌 ملخص الفتاوى الشرعية الموثوقة (إسلام سؤال وجواب / إسلام ويب):\n\n")
-            for ((t, s) in relevant) {
-                if (t.isNotBlank()) sb.append("• $t\n")
-                sb.append("  $s\n\n")
-            }
-            sb.toString().trim()
+            val sumRaw = httpGet(
+                "https://$lang.wikipedia.org/api/rest_v1/page/summary/${URLEncoder.encode(title.replace(" ", "_"), "UTF-8")}",
+                timeoutMs = 6000
+            ) ?: return null
+            val extract = JSONObject(sumRaw).optString("extract", "").trim()
+            if (extract.length < 35) return null
+            val trimmedBody = if (extract.length > 650) extract.take(650).substringBeforeLast(".") + "." else extract
+            cleanAiOutput("$title\n\n$trimmedBody")
         } catch (_: Exception) {
             null
         }
     }
 
-    fun answer(question: String, isAr: Boolean): String = answerWithHistory(question, emptyList(), isAr)
+    fun answer(question: String, isAr: Boolean): String = answerWithHistory(question, emptyList(), isAr, false)
 
     fun answerOnline(question: String, isAr: Boolean): String = answer(question, isAr)
 
-    fun answerWithHistory(question: String, history: List<Pair<Boolean, String>>, isAr: Boolean): String {
+    fun answerWithHistory(
+        question: String,
+        history: List<Pair<Boolean, String>>,
+        isAr: Boolean,
+        deepMode: Boolean = false
+    ): String {
         val q = question.trim()
         if (q.isEmpty()) {
-            return if (isAr) "السلام عليكم! اسألني أي سؤال شرعي أو حديثي وسأجيبك بالدليل من القرآن والسنة الصحيحة 🕌"
-            else "Assalamu Alaikum! Ask any Islamic question for an answer with Quran & Hadith evidence 🕌"
+            return if (isAr) "السلام عليكم! اسألني أي سؤال شرعي أو فقهي أو عام وسأجيبك بوضوح وثقة 🕌"
+            else "Assalamu Alaikum! Ask any Islamic or general question and I'll give you a clear, confident answer 🕌"
         }
 
         val norm = normalize(q)
 
-        // 1. Greetings
-        if (norm in listOf("السلام عليكم", "سلام عليكم", "اهلا", "مرحبا", "ازيك", "عامل ايه", "صباح الخير", "مساء الخير", "hi", "hello", "salam")) {
-            return if (isAr) {
-                "وعليكم السلام ورحمة الله وبركاته! أهلاً بك في مسلم AI 🌙\nاسألني في الأحكام الفقهية، الحلال والحرام، صحة الأحاديث، العبادات، أو أي ظرف شخصي يواجهك وسآخذ وأعطي معك في الإجابة بالدليل."
-            } else {
-                "Wa Alaikum Assalam! Welcome to Muslim AI 🌙 Ask me about Islamic rulings, Hadith authenticity, worship, or any follow-up situation."
+        // 1. Real AI Model (Gemini / ChatGPT / Groq / OpenRouter) if configured by Developer
+        if (hasCustomApiKey()) {
+            callRealAiModel(q, history, isAr, deepMode)?.let { return cleanAiOutput(it) }
+        }
+
+        // 2. Warm conversational layer (instant)
+        handleSocialAndConversational(norm, isAr)?.let { return cleanAiOutput(it) }
+
+        // 3. Free public AI model attempt
+        callRealAiModel(q, history, isAr, deepMode)?.let { return cleanAiOutput(it) }
+
+        // 4. Deep Research multi-source aggregation when deepMode is active
+        if (deepMode && isAr) {
+            val parts = mutableListOf<String>()
+            resolveDynamicConversation(q, history, true)?.let { parts.add(it) }
+            matchExtendedFiqhTopics(norm, true)?.let { parts.add(it) }
+            matchLocalKnowledge(q, true)?.let { parts.add(it) }
+            searchDarAlIftaClean(q, deepMode = true)?.let { parts.add(it) }
+            if (parts.size < 2) searchBinBazClean(q, deepMode = true)?.let { parts.add(it) }
+            searchDorarHadith(q, maxItems = 3)?.let { parts.add(it) }
+            if (parts.isNotEmpty()) {
+                return cleanAiOutput("🔬 نتائج البحث العميق والأدلة الشرعية:\n\n" + parts.distinct().joinToString("\n\n"))
             }
         }
 
-        // 2. Dynamic Multi-Turn Conversational & Real-Life Excuse Engine (checks active topic & follow-up intent FIRST!)
-        resolveDynamicConversation(q, history, isAr)?.let { return it }
+        // 5. Fast verified local & multi-turn Fiqh knowledge
+        resolveDynamicConversation(q, history, isAr)?.let { return cleanAiOutput(it) }
+        matchExtendedFiqhTopics(norm, isAr)?.let { return cleanAiOutput(it) }
+        matchLocalKnowledge(q, isAr)?.let { return cleanAiOutput(it) }
 
-        // 3. Instant Verified Offline Fiqh, Seerah & Hadith Knowledge Base
-        matchLocalKnowledge(q, isAr)?.let { return it }
-
-        // 4. Explicit Hadith verification -> Dorar.net with strict relevance filter
+        // 6. Explicit Hadith verification via Dorar.net
         val isHadithQ = norm.contains("حديث") || norm.contains("صحه") || norm.contains("راوي") || norm.contains("hadith")
         if (isHadithQ) {
-            searchDorarHadith(q)?.let { return it }
+            searchDorarHadith(q, maxItems = if (deepMode) 3 else 2)?.let { return cleanAiOutput(it) }
         }
 
-        // 5. Religious ruling query -> relevance-gated IslamQA/IslamWeb + Dorar.net
+        // 7. Clean authoritative Fatwa extraction (Dar al-Ifta -> BinBaz -> Dorar)
         val activeTopic = inferConversationTopic(norm, history)
-        if (isReligiousRulingQuery(norm) || activeTopic != ChatTopic.GENERAL) {
-            val fatwa = searchIslamicFatwaWeb(q)
-            val dorar = if (isHadithQ) searchDorarHadith(q) else null
-            if (!fatwa.isNullOrBlank() && !dorar.isNullOrBlank()) {
-                return "$fatwa\n\n$dorar"
-            }
-            if (!fatwa.isNullOrBlank()) return fatwa
-            if (!dorar.isNullOrBlank()) return dorar
-
-            return if (isAr) {
-                "⚖️ فهمت سؤالك، وحتى أعطيك حكماً شرعياً دقيقاً بدون تخمين:\n\n" +
-                    "• هل يمكنك توضيح السؤال بجملة محددة (مثال: «ما حكم كذا في الصلاة/الصيام/المعاملات» أو «ما صحة حديث كذا»)؟\n" +
-                    "• وللحالات الشخصية الدقيقة والخاصة، يُنصح دائماً بالتواصل مع دار الإفتاء أو أحد العلماء الثقات."
-            } else {
-                "⚖️ To give you an accurate, evidence-based Islamic ruling without guessing, could you state your question in one clear phrase? For detailed personal cases, consulting a qualified scholar is always best."
-            }
+        val isRel = isReligiousRulingQuery(norm) || activeTopic != ChatTopic.GENERAL
+        if (isRel && isAr) {
+            searchDarAlIftaClean(q, deepMode)?.let { return cleanAiOutput(it) }
+            searchBinBazClean(q, deepMode)?.let { return cleanAiOutput(it) }
+            searchDorarHadith(q, maxItems = 2)?.let { return cleanAiOutput(it) }
         }
 
-        // 6. General fallback (strictly relevance-gated so unrelated junk is NEVER returned)
-        searchIslamicFatwaWeb(q)?.let { return it }
-        searchDorarHadith(q)?.let { return it }
+        // 8. General knowledge clean summary (non-fatwa)
+        if (!isRel) {
+            searchWikipediaGeneral(q, isAr)?.let { return cleanAiOutput(it) }
+        }
 
         return if (isAr) {
-            "🌙 أنا مسلم AI — أساعدك في الأسئلة الشرعية، الأحكام الفقهية، العبادات، صحة الأحاديث، والمواقف اليومية.\n" +
-                "وضّح لي سؤالك أو الموقف الذي تقصده وسأجيبك بدقة وبالدليل إن شاء الله."
+            "تعذّر الوصول لنتيجة فورية الآن. تأكد من اتصال الإنترنت أو أعد صياغة السؤال في جملة واضحة (مثل: «ما حكم كذا...» أو «ما صحة حديث كذا...») وسأجيبك فوراً بإذن الله 🤍"
         } else {
-            "🌙 I'm Muslim AI — specialized in authentic Islamic rulings, worship, Hadith, and everyday guidance. Share your question clearly and I'll answer with evidence."
+            "Couldn't reach live results right now. Please check your internet connection or rephrase your question clearly 🤍"
         }
     }
 
@@ -957,8 +1342,7 @@ object MuslimAiEngine {
         if (curated != null) {
             return if (isAr) "📜 حدث في مثل هذا اليوم ($h):\n\n$curated" else "📜 Islamic History ($h):\n\n$curated"
         }
-        val fatwa = searchIslamicFatwaWeb("حدث في مثل هذا اليوم الهجري $h")
-        if (!fatwa.isNullOrBlank()) return fatwa
+
         return if (isAr) {
             "📅 التاريخ الهجري اليوم: $h\n\nتذكّر أن كل يوم في حياة المسلم فرصة للذكر وتلاوة القرآن وصلة الرحم والصدقة."
         } else {

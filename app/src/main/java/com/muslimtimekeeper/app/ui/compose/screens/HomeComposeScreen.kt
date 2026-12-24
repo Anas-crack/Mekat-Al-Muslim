@@ -38,8 +38,13 @@ import com.muslimtimekeeper.app.core.RanksManager
 import com.muslimtimekeeper.app.ui.compose.components.CircularPrayerCountdownCard
 import com.muslimtimekeeper.app.ui.compose.components.IslamicArchHeader
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.components.miqatSmoothEnter
 import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -57,6 +62,7 @@ fun HomeComposeScreen(
     store: PrefsStore,
     userAvatarBitmap: Bitmap? = null,
     onAvatarClick: () -> Unit = {},
+    activeSeason: String = "NORMAL",
     onOpenQuran: () -> Unit,
     onOpenAdhkar: () -> Unit,
     onOpenTasbeeh: () -> Unit,
@@ -66,7 +72,9 @@ fun HomeComposeScreen(
     onOpenMuslimAi: () -> Unit,
     onOpenBadges: () -> Unit,
     onOpenManage: () -> Unit,
-    onOpenDemoTour: () -> Unit
+    onOpenDemoTour: () -> Unit,
+    onOpenDailyReport: () -> Unit = {},
+    onOpenWeeklyReport: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isAr = store.isArabic
@@ -197,12 +205,67 @@ fun HomeComposeScreen(
             onLocationClick = onOpenPrayerTab,
             userAvatarBitmap = userAvatarBitmap,
             userInitial = store.userName.trim().firstOrNull()?.toString() ?: "أ",
-            onAvatarClick = onAvatarClick
+            onAvatarClick = onAvatarClick,
+            activeSeason = activeSeason
         )
 
         Spacer(modifier = Modifier.height(14.dp))
 
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            // Seasonal Ramadan / Eid Hero Banner (styled in Modern Islamic Minimalism)
+            if (activeSeason == "RAMADAN" || activeSeason == "EID") {
+                val isRamadan = activeSeason == "RAMADAN"
+                val todayMap = remember(store.latitude, store.longitude, store.timezoneOffset) {
+                    PrayerCalculator.calculateToday(store.latitude, store.longitude, store.timezoneOffset)
+                }
+                val tFmt = remember { SimpleDateFormat("hh:mm a", Locale.US) }
+                val fajrStr = todayMap["Fajr"]?.let { tFmt.format(it.time) } ?: "--:--"
+                val maghribStr = todayMap["Maghrib"]?.let { tFmt.format(it.time) } ?: "--:--"
+
+                MiqatSurfaceCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    cornerRadius = 22.dp,
+                    containerColor = if (isRamadan) Color(0xFF10203A) else extra.warmCardBg,
+                    borderColor = extra.gold.copy(alpha = 0.80f),
+                    borderWidth = 1.4.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = if (isRamadan) "🏮" else "🎉", fontSize = 28.sp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isRamadan) {
+                                    if (isAr) "رمضان كريم — مبارك عليكم الشهر 🌙" else "Ramadan Kareem 🌙"
+                                } else {
+                                    if (isAr) "عيد مبارك — تقبل الله منا ومنكم ✨" else "Eid Mubarak ✨"
+                                },
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isRamadan) Color(0xFFF5D77A) else MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = if (isRamadan) {
+                                    if (isAr) "السحور (الفجر): $fajrStr  •  الإفطار (المغرب): $maghribStr"
+                                    else "Fajr: $fajrStr  •  Iftar: $maghribStr"
+                                } else {
+                                    if (isAr) "كل عام وأنتم بخير، أدام الله عليكم الفرح والطاعة"
+                                    else "Wishing you joy, peace, and blessings"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isRamadan) Color.White.copy(alpha = 0.85f) else extra.subtleText
+                            )
+                        }
+                    }
+                }
+            }
+
             // 2. TOP HERO CARD 1: Real Rank Shield Image + Level + Obedience Points + Golden Progress
             Surface(
                 modifier = Modifier
@@ -452,6 +515,7 @@ fun HomeComposeScreen(
                         MiqatSurfaceCard(
                             modifier = Modifier
                                 .weight(1f)
+                                .miqatSmoothEnter(delayMs = (rowIdx * 4 + colIdx) * 32L + 40L)
                                 .clickable { action.onClick() },
                             cornerRadius = 18.dp
                         ) {
@@ -492,9 +556,21 @@ fun HomeComposeScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // 5.5. Restored Daily & Weekly App Usage Card (الاستهلاك اليومي والأسبوعي بالستايل الجديد)
+            HomeDailyWeeklyUsageCard(
+                store = store,
+                isAr = isAr,
+                onOpenDailyReport = onOpenDailyReport,
+                onOpenWeeklyReport = onOpenWeeklyReport
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             // 6. Daily Islamic Fact Card (معلومة اليوم — Warm Cream + Gold Accent)
             MiqatSurfaceCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .miqatSmoothEnter(delayMs = 190L),
                 cornerRadius = 22.dp,
                 containerColor = extra.warmCardBg,
                 borderColor = extra.gold.copy(alpha = 0.65f),
@@ -558,6 +634,374 @@ fun HomeComposeScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
+                }
+            }
+        }
+    }
+}
+
+
+private data class HomeAppUsageEntry(
+    val packageName: String,
+    val appName: String,
+    val durationMs: Long
+)
+
+private data class HomeUsageSnapshot(
+    val totalMs: Long,
+    val totalAppsCount: Int,
+    val topApps: List<HomeAppUsageEntry>
+)
+
+private fun formatHomeUsageDuration(ms: Long, isAr: Boolean): String {
+    val totalMin = (ms / 60_000L).toInt().coerceAtLeast(0)
+    val hrs = totalMin / 60
+    val mins = totalMin % 60
+    return if (isAr) {
+        when {
+            hrs > 0 && mins > 0 -> "$hrs س $mins د"
+            hrs > 0 -> "$hrs ساعة"
+            else -> "$mins دقيقة"
+        }
+    } else {
+        when {
+            hrs > 0 && mins > 0 -> "${hrs}h ${mins}m"
+            hrs > 0 -> "${hrs}h"
+            else -> "${mins}m"
+        }
+    }
+}
+
+@Composable
+private fun HomeDailyWeeklyUsageCard(
+    store: PrefsStore,
+    isAr: Boolean,
+    onOpenDailyReport: () -> Unit,
+    onOpenWeeklyReport: () -> Unit
+) {
+    val context = LocalContext.current
+    val extra = LocalMiqatColors.current
+    // 0 = Daily (اليوم), 1 = Weekly (آخر 7 أيام)
+    var selectedPeriod by remember { mutableIntStateOf(0) }
+    var snapshot by remember { mutableStateOf<HomeUsageSnapshot?>(null) }
+
+    LaunchedEffect(selectedPeriod) {
+        snapshot = withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            val appMap = mutableMapOf<String, Long>()
+            var totalMs = 0L
+            try {
+                if (usm != null) {
+                    if (selectedPeriod == 0) {
+                        val startOfDay = Calendar.getInstance().apply {
+                            set(Calendar.HOUR_OF_DAY, 0)
+                            set(Calendar.MINUTE, 0)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        val fromMs = maxOf(startOfDay, store.dailyResetMillis)
+                        val agg = usm.queryAndAggregateUsageStats(fromMs, now) ?: emptyMap()
+                        for ((pkg, u) in agg) {
+                            if (u.totalTimeInForeground > 15_000L && pkg != context.packageName) {
+                                appMap[pkg] = u.totalTimeInForeground
+                                totalMs += u.totalTimeInForeground
+                            }
+                        }
+                    } else {
+                        val dayMs = 24L * 60L * 60L * 1000L
+                        val wkFrom = maxOf(now - 7L * dayMs, store.weeklyResetMillis)
+                        val curStats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, wkFrom, now) ?: emptyList()
+                        for (u in curStats) {
+                            if (u.totalTimeInForeground > 15_000L && u.packageName != context.packageName) {
+                                appMap[u.packageName] = (appMap[u.packageName] ?: 0L) + u.totalTimeInForeground
+                                totalMs += u.totalTimeInForeground
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            if (selectedPeriod == 0) {
+                val prefMs = store.phoneSecondsUsedToday.toLong() * 1000L
+                if (prefMs > totalMs) totalMs = prefMs
+            }
+
+            val pm = context.packageManager
+            val topEntries = appMap.entries
+                .sortedByDescending { it.value }
+                .take(5)
+                .map { (pkg, ms) ->
+                    val label = try {
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    } catch (_: Exception) {
+                        pkg.substringAfterLast('.')
+                    }
+                    HomeAppUsageEntry(pkg, label, ms)
+                }
+
+            HomeUsageSnapshot(
+                totalMs = totalMs,
+                totalAppsCount = appMap.size,
+                topApps = topEntries
+            )
+        }
+    }
+
+    MiqatSurfaceCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 22.dp,
+        borderColor = extra.gold.copy(alpha = 0.48f),
+        borderWidth = 1.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            // Header Row + Detailed Report Action
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BarChart,
+                            contentDescription = null,
+                            tint = extra.gold,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = if (isAr) "الاستهلاك اليومي والأسبوعي" else "Daily & Weekly Usage",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isAr) "وقت الشاشة وأكثر التطبيقات استخداماً" else "Screen time & top used apps",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = extra.subtleText
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = {
+                        if (selectedPeriod == 0) onOpenDailyReport() else onOpenWeeklyReport()
+                    },
+                    shape = RoundedCornerShape(50),
+                    color = extra.gold.copy(alpha = 0.16f),
+                    border = BorderStroke(0.8.dp, extra.gold.copy(alpha = 0.5f))
+                ) {
+                    Text(
+                        text = if (isAr) "التقرير الكامل" else "Full Report",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Daily vs Weekly Toggle Pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val tabs = listOf(
+                    0 to (if (isAr) "📅 الاستهلاك اليومي" else "📅 Daily Usage"),
+                    1 to (if (isAr) "📆 الاستهلاك الأسبوعي" else "📆 Weekly Usage")
+                )
+                for ((idx, lbl) in tabs) {
+                    val active = selectedPeriod == idx
+                    Surface(
+                        onClick = { selectedPeriod = idx },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(11.dp),
+                        color = if (active) MaterialTheme.colorScheme.primary else Color.Transparent
+                    ) {
+                        Text(
+                            text = lbl,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 12.sp
+                            ),
+                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val snap = snapshot
+            if (snap == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = extra.gold,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            } else {
+                // Summary Banner
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                    extra.gold.copy(alpha = 0.12f)
+                                )
+                            )
+                        )
+                        .border(0.8.dp, extra.gold.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = if (selectedPeriod == 0) {
+                                if (isAr) "إجمالي استخدام الهاتف اليوم" else "Total Screen Time Today"
+                            } else {
+                                if (isAr) "إجمالي استخدام الهاتف هذا الأسبوع" else "Total Screen Time (7 Days)"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = extra.subtleText
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = formatHomeUsageDuration(snap.totalMs, isAr),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 18.sp
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        border = BorderStroke(0.8.dp, extra.gold.copy(alpha = 0.4f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "${snap.totalAppsCount}",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = extra.gold
+                            )
+                            Text(
+                                text = if (isAr) "تطبيق نشط" else "Active Apps",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = extra.subtleText
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (snap.topApps.isEmpty()) {
+                    Text(
+                        text = if (isAr) "لا يوجد استهلاك تطبيقات مسجّل لهذه الفترة بعد (تأكد من تفعيل صلاحية الوصول للاستخدام)."
+                        else "No app usage recorded for this period yet (ensure Usage Access permission is granted).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.subtleText,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                    )
+                } else {
+                    val maxAppMs = snap.topApps.first().durationMs.coerceAtLeast(1L)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((idx, item) in snap.topApps.withIndex()) {
+                            val frac = (item.durationMs.toFloat() / maxAppMs.toFloat()).coerceIn(0.06f, 1f)
+                            val pct = if (snap.totalMs > 0L) ((item.durationMs * 100L) / snap.totalMs).toInt().coerceIn(1, 100) else 0
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}.",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = extra.gold
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = item.appName,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "${formatHomeUsageDuration(item.durationMs, isAr)} ($pct%)",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(frac)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(50))
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(MaterialTheme.colorScheme.primary, extra.gold)
+                                                )
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

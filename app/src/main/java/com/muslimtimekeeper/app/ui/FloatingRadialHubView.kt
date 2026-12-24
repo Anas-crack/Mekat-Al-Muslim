@@ -290,41 +290,53 @@ class FloatingRadialHubView(
         val cx = (width - centerOrbContainer.width) / 2f
         val cy = (height - centerOrbContainer.height) / 2f
 
-        // Collapse all orbs back into the center
+        // Collapse all orbs back into the center (Always-on 60fps SmoothFrameAnim)
         val oldOrbs = orbViews.toList()
         orbViews.clear()
         for (v in oldOrbs) {
-            v.animate()
-                .translationX(0f)
-                .translationY(0f)
-                .scaleX(0.15f)
-                .scaleY(0.15f)
-                .alpha(0f)
-                .setDuration(200L)
-                .setInterpolator(AccelerateInterpolator())
-                .setListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        removeView(v)
-                    }
-                })
-                .start()
+            val sx = v.translationX; val sy = v.translationY
+            val sSc = v.scaleX; val sAl = v.alpha
+            SmoothFrameAnim.run(v, 210L, onUpdate = { raw ->
+                val e = SmoothFrameAnim.easeInCubic(raw)
+                v.translationX = sx * (1f - e)
+                v.translationY = sy * (1f - e)
+                val sc = sSc + (0.15f - sSc) * e
+                v.scaleX = sc; v.scaleY = sc
+                v.alpha = sAl * (1f - e)
+            }, onEnd = { removeView(v) })
         }
 
-        // Fade out scrim, halo, header
-        scrimView.animate().alpha(0f).setDuration(220L).withEndAction { scrimView.visibility = View.GONE }.start()
-        radialHaloView.animate().alpha(0f).scaleX(0.25f).scaleY(0.25f).setDuration(220L).withEndAction { radialHaloView.visibility = View.GONE }.start()
-        sectionHeaderTv.animate().alpha(0f).setDuration(180L).withEndAction { sectionHeaderTv.visibility = View.GONE }.start()
+        // Fade out scrim, halo, header smoothly
+        val sScrim = scrimView.alpha
+        SmoothFrameAnim.run(scrimView, 220L, onUpdate = { raw ->
+            scrimView.alpha = sScrim * (1f - SmoothFrameAnim.easeOutCubic(raw))
+        }, onEnd = { scrimView.visibility = View.GONE })
+
+        val sHaloA = radialHaloView.alpha; val sHaloS = radialHaloView.scaleX
+        SmoothFrameAnim.run(radialHaloView, 220L, onUpdate = { raw ->
+            val e = SmoothFrameAnim.easeOutCubic(raw)
+            radialHaloView.alpha = sHaloA * (1f - e)
+            val sc = sHaloS + (0.25f - sHaloS) * e
+            radialHaloView.scaleX = sc; radialHaloView.scaleY = sc
+        }, onEnd = { radialHaloView.visibility = View.GONE })
+
+        val sHdrA = sectionHeaderTv.alpha
+        SmoothFrameAnim.run(sectionHeaderTv, 180L, onUpdate = { raw ->
+            sectionHeaderTv.alpha = sHdrA * (1f - SmoothFrameAnim.easeOutCubic(raw))
+        }, onEnd = { sectionHeaderTv.visibility = View.GONE })
 
         // Morph center button back to ✦ and glide back to resting spot
-        centerOrbBtn.animate().rotation(0f).setDuration(260L).start()
+        centerOrbBtn.rotation = 0f
         centerOrbBtn.text = "✦"
         centerOrbBtn.textSize = 22f
-        centerOrbContainer.animate()
-            .x(if (restingX >= 0f) restingX else cx)
-            .y(if (restingY >= 0f) restingY else cy)
-            .setDuration(280L)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+        val startX = centerOrbContainer.x; val startY = centerOrbContainer.y
+        val endX = if (restingX >= 0f) restingX else cx
+        val endY = if (restingY >= 0f) restingY else cy
+        SmoothFrameAnim.run(centerOrbContainer, 280L, onUpdate = { raw ->
+            val e = SmoothFrameAnim.easeOutCubic(raw)
+            centerOrbContainer.x = startX + (endX - startX) * e
+            centerOrbContainer.y = startY + (endY - startY) * e
+        })
     }
 
     private fun expandMenu(parent: RadialActionItem?) {
@@ -334,24 +346,30 @@ class FloatingRadialHubView(
         val cx = (width - centerOrbContainer.width) / 2f
         val cy = (height - centerOrbContainer.height) / 2f
 
-        // Show scrim + frosted halo ring
+        // Show scrim + frosted halo ring (Always-on 60fps SmoothFrameAnim)
         scrimView.visibility = View.VISIBLE
-        scrimView.animate().alpha(1f).setDuration(220L).start()
+        scrimView.alpha = 0f
+        SmoothFrameAnim.run(scrimView, 220L, onUpdate = { raw ->
+            scrimView.alpha = SmoothFrameAnim.easeOutCubic(raw)
+        })
 
         radialHaloView.visibility = View.VISIBLE
-        radialHaloView.animate()
-            .alpha(1f).scaleX(1f).scaleY(1f)
-            .setDuration(300L)
-            .setInterpolator(OvershootInterpolator(1.1f))
-            .start()
+        radialHaloView.alpha = 0f; radialHaloView.scaleX = 0.25f; radialHaloView.scaleY = 0.25f
+        SmoothFrameAnim.run(radialHaloView, 300L, onUpdate = { raw ->
+            val e = SmoothFrameAnim.easeOutBack(raw, 1.1f)
+            radialHaloView.alpha = SmoothFrameAnim.easeOutCubic(raw)
+            val sc = 0.25f + 0.75f * e
+            radialHaloView.scaleX = sc; radialHaloView.scaleY = sc
+        })
 
-        // Glide center button to middle of screen and rotate into ✕
+        // Glide center button to middle of screen smoothly
         centerOrbContainer.bringToFront()
-        centerOrbContainer.animate()
-            .x(cx).y(cy)
-            .setDuration(260L)
-            .setInterpolator(OvershootInterpolator(1.1f))
-            .start()
+        val sX = centerOrbContainer.x; val sY = centerOrbContainer.y
+        SmoothFrameAnim.run(centerOrbContainer, 270L, onUpdate = { raw ->
+            val e = SmoothFrameAnim.easeOutBack(raw, 0.9f)
+            centerOrbContainer.x = sX + (cx - sX) * e
+            centerOrbContainer.y = sY + (cy - sY) * e
+        })
 
         if (onCenterExamClick != null) {
             if (onCenterExamClick != null) {
@@ -479,16 +497,20 @@ class FloatingRadialHubView(
             addView(orbHolder, lp)
             orbViews.add(orbHolder)
 
-            orbHolder.animate()
-                .translationX(tx)
-                .translationY(ty)
-                .scaleX(1f)
-                .scaleY(1f)
-                .alpha(1f)
-                .setStartDelay(idx * 32L)
-                .setDuration(300L)
-                .setInterpolator(OvershootInterpolator(1.35f))
-                .start()
+            orbHolder.translationX = 0f
+            orbHolder.translationY = 0f
+            orbHolder.scaleX = 0.18f
+            orbHolder.scaleY = 0.18f
+            orbHolder.alpha = 0f
+            SmoothFrameAnim.run(orbHolder, 310L, delayMs = idx * 32L, onUpdate = { raw ->
+                val e = SmoothFrameAnim.easeOutBack(raw, 1.35f)
+                val a = SmoothFrameAnim.easeOutCubic(raw)
+                orbHolder.translationX = tx * e
+                orbHolder.translationY = ty * e
+                val sc = 0.18f + 0.82f * e
+                orbHolder.scaleX = sc; orbHolder.scaleY = sc
+                orbHolder.alpha = a
+            })
         }
         centerOrbContainer.bringToFront()
     }
