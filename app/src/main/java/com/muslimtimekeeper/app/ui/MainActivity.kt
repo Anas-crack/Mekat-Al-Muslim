@@ -61,6 +61,9 @@ import com.muslimtimekeeper.app.R
 import com.muslimtimekeeper.app.core.AdhkarData
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.muslimtimekeeper.app.ui.compose.theme.MiqatTheme
 import com.muslimtimekeeper.app.ui.compose.components.MiqatBottomNavBar
@@ -1682,10 +1685,19 @@ class MainActivity : AppCompatActivity() {
         val dlg = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         dlg.setCancelable(false)
+        dlg.window?.apply {
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            decorView.setViewTreeLifecycleOwner(this@MainActivity)
+            decorView.setViewTreeSavedStateRegistryOwner(this@MainActivity)
+            decorView.setViewTreeViewModelStoreOwner(this@MainActivity)
+        }
         activeOnboardingDialog = dlg
 
         val composeView = ComposeView(this).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewTreeLifecycleOwner(this@MainActivity)
+            setViewTreeSavedStateRegistryOwner(this@MainActivity)
+            setViewTreeViewModelStoreOwner(this@MainActivity)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 MiqatTheme(
                     darkTheme = false,

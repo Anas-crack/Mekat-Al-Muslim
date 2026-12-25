@@ -11,8 +11,8 @@ android {
         applicationId "com.muslimtimekeeper.app"
         minSdk 26
         targetSdk 34
-        versionCode 128
-        versionName "5.4.6"
+        versionCode 129
+        versionName "5.4.7"
     }
 
     signingConfigs {
