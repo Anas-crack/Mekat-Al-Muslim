@@ -731,7 +731,6 @@ private fun HomeDailyWeeklyUsageCard(
             val pm = context.packageManager
             val topEntries = appMap.entries
                 .sortedByDescending { it.value }
-                .take(5)
                 .map { (pkg, ms) ->
                     val label = try {
                         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
@@ -943,9 +942,12 @@ private fun HomeDailyWeeklyUsageCard(
                             .padding(vertical = 8.dp)
                     )
                 } else {
+                    var showAllApps by remember(selectedPeriod) { mutableStateOf(false) }
+                    val visibleApps = if (showAllApps) snap.topApps else snap.topApps.take(5)
+                    val remainingCount = (snap.topApps.size - 5).coerceAtLeast(0)
                     val maxAppMs = snap.topApps.first().durationMs.coerceAtLeast(1L)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((idx, item) in snap.topApps.withIndex()) {
+                        for ((idx, item) in visibleApps.withIndex()) {
                             val frac = (item.durationMs.toFloat() / maxAppMs.toFloat()).coerceIn(0.06f, 1f)
                             val pct = if (snap.totalMs > 0L) ((item.durationMs * 100L) / snap.totalMs).toInt().coerceIn(1, 100) else 0
                             Column(modifier = Modifier.fillMaxWidth()) {
@@ -997,6 +999,45 @@ private fun HomeDailyWeeklyUsageCard(
                                                     listOf(MaterialTheme.colorScheme.primary, extra.gold)
                                                 )
                                             )
+                                    )
+                                }
+                            }
+                        }
+
+                        if (remainingCount > 0) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Surface(
+                                onClick = { showAllApps = !showAllApps },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = extra.gold.copy(alpha = 0.14f),
+                                border = BorderStroke(0.9.dp, extra.gold.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (showAllApps) {
+                                            if (isAr) "إخفاء باقي التطبيقات (أعلى 5 فقط)" else "Show Less (Top 5 Only)"
+                                        } else {
+                                            if (isAr) "عرض باقي التطبيقات ($remainingCount)" else "Show Remaining Apps ($remainingCount)"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        imageVector = if (showAllApps) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = extra.gold,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }

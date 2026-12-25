@@ -58,10 +58,208 @@ private val EmeraldPrimary = Color(0xFF0C5944)
 private val EmeraldDark = Color(0xFF06382B)
 private val GoldPrimary = Color(0xFFD4AF37)
 private val GoldLight = Color(0xFFF3E5AB)
-private val WarmOvalGold = Color(0xFFEDD9A3)
 private val CardWhite = Color(0xFFFFFFFF)
 private val InkDark = Color(0xFF14241E)
 private val InkMuted = Color(0xFF536860)
+
+/**
+ * Full 14-language native localization dictionary for Onboarding UI controls & headings.
+ */
+private fun obText(lang: String, key: String): String {
+    val map: Map<String, Map<String, String>> = mapOf(
+        "app_name" to mapOf(
+            "ar" to "ميقات المسلم", "en" to "Miqat Al-Muslim", "fr" to "Miqat Al-Muslim",
+            "tr" to "Mikat-ül Müslim", "id" to "Miqat Al-Muslim", "ur" to "میقات المسلم",
+            "ms" to "Miqat Al-Muslim", "bn" to "মিকাত আল-মুসলিম", "fa" to "میقات المسلم",
+            "es" to "Miqat Al-Muslim", "de" to "Miqat Al-Muslim", "ru" to "Микат Аль-Муслим",
+            "hi" to "मीक़ात अल-मुस्लिम", "zh" to "穆斯林礼拜时光"
+        ),
+        "app_sub" to mapOf(
+            "ar" to "تطبيق مواقيت الصلاة وإدارة الأبناء",
+            "en" to "Prayer Times & Family Care App",
+            "fr" to "Horaires de prière et suivi familial",
+            "tr" to "Namaz Vakitleri ve Aile Takibi",
+            "id" to "Jadwal Sholat & Manajemen Keluarga",
+            "ur" to "نماز کے اوقات اور فیملی کیئر ایپ",
+            "ms" to "Waktu Solat & Penjagaan Keluarga",
+            "bn" to "নামাজের সময় ও পরিবার পরিচালনা",
+            "fa" to "اوقات شرعی و مدیریت خانواده",
+            "es" to "Horarios de oración y cuidado familiar",
+            "de" to "Gebetszeiten & Familienbetreuung",
+            "ru" to "Время намаза и забота о семье",
+            "hi" to "नमाज़ का समय और परिवार देखभाल",
+            "zh" to "礼拜时间与家庭关怀应用"
+        ),
+        "privacy_title" to mapOf(
+            "ar" to "سياسة الخصوصية والشروط", "en" to "Privacy Policy & Terms",
+            "fr" to "Confidentialité et conditions", "tr" to "Gizlilik Politikası ve Şartlar",
+            "id" to "Kebijakan Privasi & Ketentuan", "ur" to "رازداری کی پالیسی اور شرائط",
+            "ms" to "Dasar Privasi & Terma", "bn" to "গোপনীয়তা নীতি ও শর্তাবলী",
+            "fa" to "حریم خصوصی و قوانین", "es" to "Política de privacidad y términos",
+            "de" to "Datenschutz & Bedingungen", "ru" to "Политика конфиденциальности",
+            "hi" to "गोपनीयता नीति और शर्तें", "zh" to "隐私政策与条款"
+        ),
+        "scroll_hint" to mapOf(
+            "ar" to "مرر للأسفل لقراءة كافة مهام التطبيق والأذونات بالتفصيل ↓",
+            "en" to "Scroll down to read all app features & permissions in detail ↓",
+            "fr" to "Faites défiler pour lire toutes les fonctions et autorisations ↓",
+            "tr" to "Tüm özellikleri ve izinleri okumak için aşağı kaydırın ↓",
+            "id" to "Gulir ke bawah untuk membaca semua fitur & izin aplikasi ↓",
+            "ur" to "ایپ کی تمام خصوصیات اور اجازتیں پڑھنے کے لیے نیچے سکرول کریں ↓",
+            "ms" to "Tatal ke bawah untuk membaca semua ciri & kebenaran aplikasi ↓",
+            "bn" to "সব বৈশিষ্ট্য ও অনুমতি পড়তে নিচে স্ক্রল করুন ↓",
+            "fa" to "برای مطالعه کامل امکانات و دسترسی‌ها به پایین بروید ↓",
+            "es" to "Desliza hacia abajo para leer funciones y permisos ↓",
+            "de" to "Nach unten scrollen für alle Funktionen & Berechtigungen ↓",
+            "ru" to "Прокрутите вниз, чтобы прочитать функции и разрешения ↓",
+            "hi" to "सभी सुविधाएँ और अनुमतियाँ पढ़ने के लिए नीचे स्क्रॉल करें ↓",
+            "zh" to "向下滚动查看所有应用功能和权限说明 ↓"
+        ),
+        "agree_cb" to mapOf(
+            "ar" to "أوافق على سياسة الخصوصية وقراءة الشروط",
+            "en" to "I agree to the Privacy Policy & Terms",
+            "fr" to "J'accepte la politique de confidentialité et les conditions",
+            "tr" to "Gizlilik Politikasını ve Şartları kabul ediyorum",
+            "id" to "Saya menyetujui Kebijakan Privasi & Ketentuan",
+            "ur" to "میں رازداری کی پالیسی اور شرائط سے متفق ہوں",
+            "ms" to "Saya bersetuju dengan Dasar Privasi & Terma",
+            "bn" to "আমি গোপনীয়তা নীতি ও শর্তাবলীতে সম্মত",
+            "fa" to "با حریم خصوصی و قوانین موافقم",
+            "es" to "Acepto la Política de privacidad y los Términos",
+            "de" to "Ich stimme Datenschutz & Bedingungen zu",
+            "ru" to "Я согласен с политикой и условиями",
+            "hi" to "मैं गोपनीयता नीति और शर्तों से सहमत हूँ",
+            "zh" to "我同意隐私政策与服务条款"
+        ),
+        "continue_btn" to mapOf(
+            "ar" to "متابعة", "en" to "Continue", "fr" to "Continuer", "tr" to "Devam Et",
+            "id" to "Lanjutkan", "ur" to "جاری رکھیں", "ms" to "Teruskan", "bn" to "চালিয়ে যান",
+            "fa" to "ادامه", "es" to "Continuar", "de" to "Weiter", "ru" to "Продолжить",
+            "hi" to "जारी रखें", "zh" to "继续"
+        ),
+        "choose_lang" to mapOf(
+            "ar" to "اختر اللغة", "en" to "Choose Language", "fr" to "Choisir la langue",
+            "tr" to "Dil Seçin", "id" to "Pilih Bahasa", "ur" to "زبان منتخب کریں",
+            "ms" to "Pilih Bahasa", "bn" to "ভাষা নির্বাচন করুন", "fa" to "انتخاب زبان",
+            "es" to "Elige el idioma", "de" to "Sprache wählen", "ru" to "Выберите язык",
+            "hi" to "भाषा चुनें", "zh" to "选择语言"
+        ),
+        "location_title" to mapOf(
+            "ar" to "تحديد الموقع", "en" to "Location", "fr" to "Localisation",
+            "tr" to "Konum Belirle", "id" to "Tentukan Lokasi", "ur" to "مقام کا تعین",
+            "ms" to "Tentukan Lokasi", "bn" to "অবস্থান নির্ধারণ", "fa" to "تعیین موقعیت",
+            "es" to "Ubicación", "de" to "Standort", "ru" to "Местоположение",
+            "hi" to "स्थान चुनें", "zh" to "设置位置"
+        ),
+        "city_not_set" to mapOf(
+            "ar" to "لم يتم تحديد المدينة بعد", "en" to "City not detected yet",
+            "fr" to "Ville non détectée", "tr" to "Şehir henüz belirlenmedi",
+            "id" to "Kota belum terdeteksi", "ur" to "شہر ابھی متعین نہیں ہوا",
+            "ms" to "Bandar belum dikesan", "bn" to "শহর এখনো নির্ধারিত হয়নি",
+            "fa" to "شهر هنوز مشخص نشده", "es" to "Ciudad aún no detectada",
+            "de" to "Stadt noch nicht erkannt", "ru" to "Город ещё не определён",
+            "hi" to "शहर अभी निर्धारित नहीं है", "zh" to "尚未检测到城市"
+        ),
+        "auto_loc" to mapOf(
+            "ar" to "تحديد الموقع تلقائياً", "en" to "Auto-Detect Location",
+            "fr" to "Détecter automatiquement", "tr" to "Konumu Otomatik Bul",
+            "id" to "Deteksi Lokasi Otomatis", "ur" to "مقام خودکار معلوم کریں",
+            "ms" to "Kesan Lokasi Automatik", "bn" to "স্বয়ংক্রিয় অবস্থান নির্ণয়",
+            "fa" to "تشخیص خودکار موقعیت", "es" to "Detectar ubicación automáticamente",
+            "de" to "Standort automatisch erkennen", "ru" to "Определить автоматически",
+            "hi" to "स्थान स्वतः पहचानें", "zh" to "自动检测位置"
+        ),
+        "choose_cat" to mapOf(
+            "ar" to "اختر الفئة", "en" to "Choose Category", "fr" to "Choisir la catégorie",
+            "tr" to "Kategori Seçin", "id" to "Pilih Kategori", "ur" to "زمرہ منتخب کریں",
+            "ms" to "Pilih Kategori", "bn" to "বিভাগ নির্বাচন করুন", "fa" to "انتخاب دسته‌بندی",
+            "es" to "Elige categoría", "de" to "Kategorie wählen", "ru" to "Выберите категорию",
+            "hi" to "श्रेणी चुनें", "zh" to "选择类别"
+        ),
+        "muslim" to mapOf(
+            "ar" to "مسلم", "en" to "Muslim", "fr" to "Musulman", "tr" to "Müslüman (Erkek)",
+            "id" to "Muslim", "ur" to "مسلم", "ms" to "Muslim", "bn" to "মুসলিম",
+            "fa" to "مسلمان (آقا)", "es" to "Musulmán", "de" to "Muslim", "ru" to "Мусульманин",
+            "hi" to "मुस्लिम", "zh" to "穆斯林（男）"
+        ),
+        "muslimah" to mapOf(
+            "ar" to "مسلمة", "en" to "Muslimah", "fr" to "Musulmane", "tr" to "Müslüman (Kadın)",
+            "id" to "Muslimah", "ur" to "مسلمہ", "ms" to "Muslimah", "bn" to "মুসলিমা",
+            "fa" to "مسلمان (بانو)", "es" to "Musulmana", "de" to "Muslima", "ru" to "Мусульманка",
+            "hi" to "मुस्लिमा", "zh" to "穆斯林（女）"
+        ),
+        "next_btn" to mapOf(
+            "ar" to "التالي", "en" to "Next", "fr" to "Suivant", "tr" to "İleri",
+            "id" to "Berikutnya", "ur" to "اگلا", "ms" to "Seterusnya", "bn" to "পরবর্তী",
+            "fa" to "بعدی", "es" to "Siguiente", "de" to "Weiter", "ru" to "Далее",
+            "hi" to "आगे", "zh" to "下一步"
+        ),
+        "signin_opt" to mapOf(
+            "ar" to "تسجيل الدخول (اختياري)", "en" to "Sign In (Optional)",
+            "fr" to "Connexion (Facultatif)", "tr" to "Giriş Yap (İsteğe Bağlı)",
+            "id" to "Masuk (Opsional)", "ur" to "سائن ان (اختیاری)",
+            "ms" to "Log Masuk (Pilihan)", "bn" to "সাইন ইন (ঐচ্ছিক)",
+            "fa" to "ورود به حساب (اختیاری)", "es" to "Iniciar sesión (Opcional)",
+            "de" to "Anmelden (Optional)", "ru" to "Вход (необязательно)",
+            "hi" to "साइन इन (वैकल्पिक)", "zh" to "登录（可选）"
+        ),
+        "gmail_btn" to mapOf(
+            "ar" to "المتابعة عبر جيميل", "en" to "Continue with Gmail",
+            "fr" to "Continuer avec Gmail", "tr" to "Gmail ile Devam Et",
+            "id" to "Lanjutkan dengan Gmail", "ur" to "جی میل کے ساتھ جاری رکھیں",
+            "ms" to "Teruskan dengan Gmail", "bn" to "জিমেইল দিয়ে চালিয়ে যান",
+            "fa" to "ادامه با جیمیل", "es" to "Continuar con Gmail",
+            "de" to "Mit Gmail fortfahren", "ru" to "Продолжить через Gmail",
+            "hi" to "Gmail के साथ जारी रखें", "zh" to "使用 Gmail 继续"
+        ),
+        "skip_btn" to mapOf(
+            "ar" to "تخطي", "en" to "Skip", "fr" to "Ignorer", "tr" to "Atla",
+            "id" to "Lewati", "ur" to "چھوڑیں", "ms" to "Langkau", "bn" to "এড়িয়ে যান",
+            "fa" to "رد کردن", "es" to "Omitir", "de" to "Überspringen", "ru" to "Пропустить",
+            "hi" to "छोड़ें", "zh" to "跳过"
+        ),
+        "profile_title" to mapOf(
+            "ar" to "ملفك الشخصي", "en" to "Your Profile", "fr" to "Votre profil",
+            "tr" to "Profiliniz", "id" to "Profil Anda", "ur" to "آپ کا پروفائل",
+            "ms" to "Profil Anda", "bn" to "আপনার প্রোফাইল", "fa" to "پروفایل شما",
+            "es" to "Tu perfil", "de" to "Dein Profil", "ru" to "Ваш профиль",
+            "hi" to "आपकी प्रोफ़ाइल", "zh" to "个人资料"
+        ),
+        "add_photo" to mapOf(
+            "ar" to "إضافة صورة (اختياري)", "en" to "Add Photo (Optional)",
+            "fr" to "Ajouter une photo (Facultatif)", "tr" to "Fotoğraf Ekle (İsteğe Bağlı)",
+            "id" to "Tambah Foto (Opsional)", "ur" to "تصویر شامل کریں (اختیاری)",
+            "ms" to "Tambah Foto (Pilihan)", "bn" to "ছবি যোগ করুন (ঐচ্ছিক)",
+            "fa" to "افزودن تصویر (اختیاری)", "es" to "Añadir foto (Opcional)",
+            "de" to "Foto hinzufügen (Optional)", "ru" to "Добавить фото (необязательно)",
+            "hi" to "फ़ोटो जोड़ें (वैकल्पिक)", "zh" to "添加头像（可选）"
+        ),
+        "name_label" to mapOf(
+            "ar" to "الاسم", "en" to "Name", "fr" to "Nom", "tr" to "İsim",
+            "id" to "Nama", "ur" to "نام", "ms" to "Nama", "bn" to "নাম",
+            "fa" to "نام", "es" to "Nombre", "de" to "Name", "ru" to "Имя",
+            "hi" to "नाम", "zh" to "姓名"
+        ),
+        "demo_banner" to mapOf(
+            "ar" to "الديمو التعريفي للتطبيق", "en" to "Interactive App Demo Tour",
+            "fr" to "Visite guidée de l'application", "tr" to "Uygulama Tanıtım Turu",
+            "id" to "Tur Demo Interaktif Aplikasi", "ur" to "ایپ کا تعارفی ڈیمو ٹور",
+            "ms" to "Lawatan Demo Interaktif", "bn" to "ইন্টারেক্টিভ অ্যাপ ডেমো",
+            "fa" to "تور آموزشی معرفی برنامه", "es" to "Tour interactivo de la app",
+            "de" to "Interaktive App-Tour", "ru" to "Интерактивный обзор приложения",
+            "hi" to "इंटरैक्टिव ऐप डेमो टूर", "zh" to "互动功能导览"
+        ),
+        "start_now" to mapOf(
+            "ar" to "ابدأ الآن", "en" to "Start Now", "fr" to "Commencer",
+            "tr" to "Şimdi Başla", "id" to "Mulai Sekarang", "ur" to "ابھی شروع کریں",
+            "ms" to "Mula Sekarang", "bn" to "এখনই শুরু করুন", "fa" to "شروع کنید",
+            "es" to "Empezar ahora", "de" to "Jetzt starten", "ru" to "Начать сейчас",
+            "hi" to "अभी शुरू करें", "zh" to "立即开始"
+        )
+    )
+    val entry = map[key] ?: return key
+    return entry[lang] ?: entry["en"] ?: key
+}
 
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
@@ -83,7 +281,6 @@ fun OnboardingComposeScreen(
     var nameText by remember { mutableStateOf(store.userName) }
 
     val isRtl = Strings.isRtl(selectedLang)
-    val ar = (selectedLang == "ar")
 
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -93,7 +290,6 @@ fun OnboardingComposeScreen(
                 .fillMaxSize()
                 .background(CreamBg)
         ) {
-            // Subtle translucent Islamic geometric pattern in corners
             OnboardingIslamicBackdrop(modifier = Modifier.fillMaxSize())
 
             AnimatedContent(
@@ -108,7 +304,7 @@ fun OnboardingComposeScreen(
             ) { targetPage ->
                 when (targetPage) {
                     0 -> PrivacyTermsOnboardingPage(
-                        ar = ar,
+                        lang = selectedLang,
                         agreed = privacyAgreed,
                         onAgreedChange = { privacyAgreed = it },
                         onContinue = {
@@ -117,8 +313,7 @@ fun OnboardingComposeScreen(
                         }
                     )
                     1 -> LanguageLocationCategoryPage(
-                        ar = ar,
-                        selectedLang = selectedLang,
+                        lang = selectedLang,
                         cityLabel = cityLabel,
                         selectedGender = selectedGender,
                         onSelectLang = { code ->
@@ -139,7 +334,7 @@ fun OnboardingComposeScreen(
                         }
                     )
                     else -> ProfileAndSignInOnboardingPage(
-                        ar = ar,
+                        lang = selectedLang,
                         avatarBitmap = avatarBitmap,
                         googleEmail = googleEmail,
                         nameText = nameText,
@@ -229,9 +424,6 @@ private fun OnboardingStepDots(currentStep: Int) {
     }
 }
 
-/**
- * Golden Crescent embracing Emerald Mosque Dome emblem for Onboarding Page 3 (matching reference 32770.jpg).
- */
 @Composable
 private fun GoldenCrescentDomeEmblem(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
@@ -240,7 +432,6 @@ private fun GoldenCrescentDomeEmblem(modifier: Modifier = Modifier) {
         val cx = w * 0.50f
         val cy = h * 0.54f
 
-        // Golden crescent wrapping around the left & bottom
         val outerR = w * 0.42f
         val innerR = w * 0.34f
         drawCircle(
@@ -254,7 +445,6 @@ private fun GoldenCrescentDomeEmblem(modifier: Modifier = Modifier) {
             center = Offset(cx + w * 0.09f, cy - h * 0.10f)
         )
 
-        // Emerald Mosque Dome tucked cleanly inside the crescent
         val domeCx = cx + w * 0.06f
         val baseY = cy + h * 0.18f
         val topY = cy - h * 0.22f
@@ -272,7 +462,6 @@ private fun GoldenCrescentDomeEmblem(modifier: Modifier = Modifier) {
         )
         drawPath(dome, color = GoldPrimary, style = Stroke(width = 1.4.dp.toPx()))
 
-        // Mosque facade strip with 3 tiny golden arches
         val facadeTop = baseY
         val facadeH = h * 0.14f
         drawRoundRect(
@@ -297,7 +486,6 @@ private fun GoldenCrescentDomeEmblem(modifier: Modifier = Modifier) {
             )
         }
 
-        // Tiny golden finial crescent on top of the dome
         drawLine(
             color = GoldPrimary,
             start = Offset(domeCx, topY),
@@ -320,7 +508,7 @@ private data class PrivacySection(
 // =========================================================================
 @Composable
 private fun PrivacyTermsOnboardingPage(
-    ar: Boolean,
+    lang: String,
     agreed: Boolean,
     onAgreedChange: (Boolean) -> Unit,
     onContinue: () -> Unit
@@ -329,7 +517,6 @@ private fun PrivacyTermsOnboardingPage(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Ornate Scalloped Emerald Islamic Arch Header (matching 32768.jpg) + Real App Logo
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -339,7 +526,6 @@ private fun PrivacyTermsOnboardingPage(
                 val w = size.width
                 val h = size.height
 
-                // Outer Emerald Scalloped Arch Fill
                 val outerArch = Path().apply {
                     moveTo(0f, 0f)
                     lineTo(w, 0f)
@@ -355,7 +541,6 @@ private fun PrivacyTermsOnboardingPage(
                     brush = Brush.verticalGradient(listOf(EmeraldDark, EmeraldPrimary, Color(0xFF073E2F)))
                 )
 
-                // Upper Scalloped Decorative Islamic Arch Frame (like 32768.jpg)
                 val innerTopArch = Path().apply {
                     moveTo(0f, h * 0.48f)
                     cubicTo(w * 0.08f, h * 0.44f, w * 0.10f, h * 0.33f, w * 0.18f, h * 0.30f)
@@ -374,7 +559,6 @@ private fun PrivacyTermsOnboardingPage(
                 }
                 drawPath(innerTopArchSecond, color = GoldLight.copy(alpha = 0.42f), style = Stroke(width = 1.2.dp.toPx()))
 
-                // Bottom Golden Scalloped Trim
                 val bottomGoldTrim = Path().apply {
                     moveTo(0f, h * 0.80f)
                     cubicTo(w * 0.10f, h * 0.86f, w * 0.20f, h * 0.87f, w * 0.28f, h * 0.89f)
@@ -392,16 +576,15 @@ private fun PrivacyTermsOnboardingPage(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // REAL APP LOGO (R.drawable.app_logo — exact 8-point golden star emblem)
                 Image(
                     painter = painterResource(id = R.drawable.app_logo),
-                    contentDescription = if (ar) "شعار ميقات المسلم" else "Miqat Al-Muslim Logo",
+                    contentDescription = obText(lang, "app_name"),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.size(118.dp)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (ar) "ميقات المسلم" else "Miqat Al-Muslim",
+                    text = obText(lang, "app_name"),
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 25.sp
@@ -410,7 +593,7 @@ private fun PrivacyTermsOnboardingPage(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = if (ar) "تطبيق مواقيت الصلاة وإدارة الأبناء" else "Prayer Times & Family Care App",
+                    text = obText(lang, "app_sub"),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                     color = Color.White.copy(alpha = 0.92f)
                 )
@@ -419,7 +602,6 @@ private fun PrivacyTermsOnboardingPage(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Comprehensive, Readable, Scrollable Privacy & Terms Card
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -448,7 +630,7 @@ private fun PrivacyTermsOnboardingPage(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (ar) "سياسة الخصوصية والشروط" else "Privacy Policy & Terms",
+                        text = obText(lang, "privacy_title"),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 17.5.sp
@@ -470,8 +652,7 @@ private fun PrivacyTermsOnboardingPage(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (ar) "مرر للأسفل لقراءة كافة مهام التطبيق والأذونات بالتفصيل ↓"
-                           else "Scroll down to read all app features & permissions in detail ↓",
+                    text = obText(lang, "scroll_hint"),
                     style = MaterialTheme.typography.labelSmall,
                     color = EmeraldPrimary,
                     textAlign = TextAlign.Center,
@@ -479,84 +660,43 @@ private fun PrivacyTermsOnboardingPage(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                val sections = if (ar) {
-                    listOf(
-                        PrivacySection(
-                            title = "1. خصوصية بياناتك وسريتها",
-                            bullets = listOf(
-                                "جميع بياناتك الشخصية وإعداداتك وجدول مهامك تُحفظ محلياً على جهازك فقط.",
-                                "لا نقوم ببيع أو مشاركة أو نقل بياناتك أو موقعك أو جهات اتصالك لأي أطراف خارجية أو شبكات إعلانية.",
-                                "تسجيل الدخول عبر جيميل أو إضافة صورة الملف الشخصي اختياريان بالكامل ويمكنك استخدام التطبيق بدونهما."
-                            )
-                        ),
-                        PrivacySection(
-                            title = "2. مهام التطبيق الأساسية",
-                            bullets = listOf(
-                                "حساب مواقيت الصلاة بدقة فلكية عالية واتجاه القبلة بالبوصلة، مع تنبيهات الأذان والإقامة بأصوات قابلة للتخصيص.",
-                                "المصحف الشريف بالتلاوة والتفسير والبحث الصوتي، والأذكار اليومية، والمسبحة التفاعلية.",
-                                "منظم ذكي للمهام اليومية والجدول الدراسي (للمراحل الدراسية) والعبادات والعادات.",
-                                "ميزة «قائمة الفجر» الاختيارية لإيقاظ الأصدقاء وقت صلاة الفجر.",
-                                "نظام الرقابة الأبوية الاختياري لتنظيم وقت الشاشة وقفل التطبيقات وقت الصلاة وحماية الأبناء."
-                            )
-                        ),
-                        PrivacySection(
-                            title = "3. الأذونات التي يحتاجها التطبيق ولماذا",
-                            bullets = listOf(
-                                "الموقع الجغرافي (GPS): يُستخدم حصرياً لتحديد مدينتك وحساب مواقيت الصلاة الدقيقة واتجاه القبلة.",
-                                "الإشعارات والمنبهات الدقيقة (Exact Alarms): لضمان تشغيل الأذان والإقامة وتنبيهات الجدول في وقتها بالثانية دون تأخير من النظام.",
-                                "جهات الاتصال والاتصال الهاتفي (اختياري): يُطلب فقط عند إضافتك لأصدقاء في «قائمة الفجر» لاختيار الرقم بسهولة وإجراء مكالمة الإيقاظ تلقائياً عند تفعيلك للميزة.",
-                                "إحصاءات الاستخدام والظهور فوق التطبيقات (اختياري): لتشغيل شاشة قفل وقت الصلاة ومراقبة وقت الشاشة والرقابة الأبوية عند تفعيلها.",
-                                "إذن عدم الإزعاج (اختياري): لوضع الهاتف في الوضع الصامت تلقائياً أثناء تواجدك في المسجد أو وقت الصلاة.",
-                                "الكاميرا والميكروفون والملفات (اختياري): لمسح رمز QR للربط العائلي، والبحث الصوتي في القرآن، واختيار صورة شخصية أو صوت أذان من هاتفك."
-                            )
-                        ),
-                        PrivacySection(
-                            title = "4. شروط الاستخدام والتحكم الكامل",
-                            bullets = listOf(
-                                "لك كامل الحق في تفعيل أو تعطيل أي ميزة أو سحب أي إذن في أي وقت من إعدادات الهاتف أو إعدادات التطبيق.",
-                                "بالموافقة والمتابعة، فإنك تقر بقراءة وفهم كيفية عمل التطبيق والأذونات اللازمة لتقديم خدماته بأعلى دقة."
-                            )
+                val sections = listOf(
+                    PrivacySection(
+                        title = Strings.tr(lang, "1. خصوصية بياناتك وسريتها", "1. Data Privacy & Security"),
+                        bullets = listOf(
+                            Strings.tr(lang, "جميع بياناتك الشخصية وإعداداتك وجدول مهامك تُحفظ محلياً على جهازك فقط.", "All personal settings, schedules, and profile preferences are stored locally on your device."),
+                            Strings.tr(lang, "لا نقوم ببيع أو مشاركة أو نقل بياناتك أو موقعك أو جهات اتصالك لأي أطراف خارجية أو شبكات إعلانية.", "We never sell, share, or transmit your personal data, location, or contacts to third parties or advertisers."),
+                            Strings.tr(lang, "تسجيل الدخول عبر جيميل أو إضافة صورة الملف الشخصي اختياريان بالكامل ويمكنك استخدام التطبيق بدونهما.", "Gmail sign-in and profile photo are completely optional.")
+                        )
+                    ),
+                    PrivacySection(
+                        title = Strings.tr(lang, "2. مهام التطبيق الأساسية", "2. Core App Features"),
+                        bullets = listOf(
+                            Strings.tr(lang, "حساب مواقيت الصلاة بدقة فلكية عالية واتجاه القبلة بالبوصلة، مع تنبيهات الأذان والإقامة بأصوات قابلة للتخصيص.", "Accurate astronomical prayer times, Qibla compass, and customizable Adhan & Iqama audio alerts."),
+                            Strings.tr(lang, "المصحف الشريف بالتلاوة والتفسير والبحث الصوتي، والأذكار اليومية، والمسبحة التفاعلية.", "Full Holy Quran with recitation, Tafsir, voice search, daily Adhkar, and interactive Tasbeeh."),
+                            Strings.tr(lang, "منظم ذكي للمهام اليومية والجدول الدراسي (للمراحل الدراسية) والعبادات والعادات.", "Smart daily task & schedule organizer, habits tracker, and optional Fajr Wake-Up Call List."),
+                            Strings.tr(lang, "ميزة «قائمة الفجر» الاختيارية لإيقاظ الأصدقاء وقت صلاة الفجر، ونظام الرقابة الأبوية الاختياري.", "Optional Family & Parental Control tools for screen-time balance and prayer-time focus.")
+                        )
+                    ),
+                    PrivacySection(
+                        title = Strings.tr(lang, "3. الأذونات التي يحتاجها التطبيق ولماذا", "3. Permissions & Why They Are Used"),
+                        bullets = listOf(
+                            Strings.tr(lang, "الموقع الجغرافي (GPS): يُستخدم حصرياً لتحديد مدينتك وحساب مواقيت الصلاة الدقيقة واتجاه القبلة.", "Location (GPS): Used strictly to determine your city for accurate prayer times and Qibla direction."),
+                            Strings.tr(lang, "الإشعارات والمنبهات الدقيقة (Exact Alarms): لضمان تشغيل الأذان والإقامة وتنبيهات الجدول في وقتها دون تأخير.", "Notifications & Exact Alarms: Ensures Adhan, Iqama, and schedule reminders fire right on time."),
+                            Strings.tr(lang, "جهات الاتصال والاتصال الهاتفي (اختياري): يُطلب فقط عند إضافتك لأصدقاء في «قائمة الفجر» لاختيار الرقم وإجراء مكالمة الإيقاظ وقت الفجر.", "Contacts & Phone Calls (Optional): Used only if you add friends to the Fajr Wake-Up List so you can pick numbers from contacts and place wake-up calls at Fajr."),
+                            Strings.tr(lang, "إحصاءات الاستخدام والظهور فوق التطبيقات (اختياري): لتشغيل شاشة قفل وقت الصلاة ومراقبة وقت الشاشة والرقابة الأبوية.", "Usage Access & Display Over Apps (Optional): Powers prayer-time lock screen and parental screen-time controls when enabled."),
+                            Strings.tr(lang, "إذن عدم الإزعاج (اختياري): لوضع الهاتف في الوضع الصامت تلقائياً داخل المسجد أو وقت الصلاة.", "Do Not Disturb (Optional): Automatically silences your phone during prayer or inside the mosque."),
+                            Strings.tr(lang, "الكاميرا والميكروفون والملفات (اختياري): لمسح رمز QR للربط العائلي، والبحث الصوتي في القرآن، واختيار صورة شخصية أو صوت أذان.", "Camera, Microphone & Media (Optional): For Family QR pairing, Quran voice search, and choosing a profile photo or custom Adhan audio.")
+                        )
+                    ),
+                    PrivacySection(
+                        title = Strings.tr(lang, "4. شروط الاستخدام والتحكم الكامل", "4. Terms & User Control"),
+                        bullets = listOf(
+                            Strings.tr(lang, "لك كامل الحق في تفعيل أو تعطيل أي ميزة أو سحب أي إذن في أي وقت من الإعدادات.", "You remain in full control and can enable, disable, or revoke any permission or feature at any time."),
+                            Strings.tr(lang, "بالموافقة والمتابعة، فإنك تقر بقراءة وفهم كيفية عمل التطبيق والأذونات اللازمة لتقديم خدماته.", "By continuing, you acknowledge understanding how the app works and how each permission supports its features.")
                         )
                     )
-                } else {
-                    listOf(
-                        PrivacySection(
-                            title = "1. Data Privacy & Security",
-                            bullets = listOf(
-                                "All personal settings, schedules, and profile preferences are stored locally on your device.",
-                                "We never sell, share, or transmit your personal data, location, or contacts to third parties or advertisers.",
-                                "Gmail sign-in and profile photo are completely optional."
-                            )
-                        ),
-                        PrivacySection(
-                            title = "2. Core App Features",
-                            bullets = listOf(
-                                "Accurate astronomical prayer times, Qibla compass, and customizable Adhan & Iqama audio alerts.",
-                                "Full Holy Quran with recitation, Tafsir, voice search, daily Adhkar, and interactive Tasbeeh.",
-                                "Smart daily task & schedule organizer, habits tracker, and optional Fajr Wake-Up Call List.",
-                                "Optional Family & Parental Control tools for screen-time balance and prayer-time focus."
-                            )
-                        ),
-                        PrivacySection(
-                            title = "3. Permissions & Why They Are Used",
-                            bullets = listOf(
-                                "Location (GPS): Used strictly to determine your city for accurate prayer times and Qibla direction.",
-                                "Notifications & Exact Alarms: Ensures Adhan, Iqama, and schedule reminders fire right on time.",
-                                "Contacts & Phone Calls (Optional): Used only if you add friends to the Fajr Wake-Up List so you can pick numbers from contacts and place wake-up calls at Fajr.",
-                                "Usage Access & Display Over Apps (Optional): Powers prayer-time lock screen and parental screen-time controls when enabled.",
-                                "Do Not Disturb (Optional): Automatically silences your phone during prayer or inside the mosque.",
-                                "Camera, Microphone & Media (Optional): For Family QR pairing, Quran voice search, and choosing a profile photo or custom Adhan audio."
-                            )
-                        ),
-                        PrivacySection(
-                            title = "4. Terms & User Control",
-                            bullets = listOf(
-                                "You remain in full control and can enable, disable, or revoke any permission or feature at any time.",
-                                "By continuing, you acknowledge understanding how the app works and how each permission supports its features."
-                            )
-                        )
-                    )
-                }
+                )
 
                 Column(
                     modifier = Modifier
@@ -603,7 +743,6 @@ private fun PrivacyTermsOnboardingPage(
             }
         }
 
-        // Checkbox + Primary Continue Button
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -629,7 +768,7 @@ private fun PrivacyTermsOnboardingPage(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = if (ar) "أوافق على سياسة الخصوصية وقراءة الشروط" else "I agree to the Privacy Policy & Terms",
+                    text = obText(lang, "agree_cb"),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.5.sp
@@ -656,7 +795,7 @@ private fun PrivacyTermsOnboardingPage(
                 border = BorderStroke(1.4.dp, if (agreed) GoldPrimary else GoldPrimary.copy(alpha = 0.35f))
             ) {
                 Text(
-                    text = if (ar) "متابعة" else "Continue",
+                    text = obText(lang, "continue_btn"),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
@@ -668,12 +807,11 @@ private fun PrivacyTermsOnboardingPage(
 }
 
 // =========================================================================
-// PAGE 2: Language (All Supported Languages), Location & Category (32769.jpg)
+// PAGE 2: Language (All 14 Languages), Location & Category (Exact 32769.jpg Icons)
 // =========================================================================
 @Composable
 private fun LanguageLocationCategoryPage(
-    ar: Boolean,
-    selectedLang: String,
+    lang: String,
     cityLabel: String,
     selectedGender: String,
     onSelectLang: (String) -> Unit,
@@ -688,16 +826,15 @@ private fun LanguageLocationCategoryPage(
             .padding(horizontal = 18.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Real App Logo stacked above App Name + Step Dots (exact match to 32769.jpg)
         Image(
             painter = painterResource(id = R.drawable.app_logo),
-            contentDescription = if (ar) "شعار ميقات المسلم" else "Miqat Al-Muslim Logo",
+            contentDescription = obText(lang, "app_name"),
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(64.dp)
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = if (ar) "ميقات المسلم" else "Miqat Al-Muslim",
+            text = obText(lang, "app_name"),
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 21.sp
@@ -708,9 +845,9 @@ private fun LanguageLocationCategoryPage(
         OnboardingStepDots(currentStep = 1)
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 1. Language Selection Section (ALL supported languages from Strings.kt)
+        // 1. Language Selection Section (ALL supported languages)
         Text(
-            text = if (ar) "اختر اللغة" else "Choose Language",
+            text = obText(lang, "choose_lang"),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = EmeraldDark,
             modifier = Modifier.fillMaxWidth()
@@ -725,7 +862,7 @@ private fun LanguageLocationCategoryPage(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     pair.forEach { (code, label, flag) ->
-                        val active = (selectedLang == code)
+                        val active = (lang == code)
                         Surface(
                             onClick = { onSelectLang(code) },
                             modifier = Modifier
@@ -779,7 +916,7 @@ private fun LanguageLocationCategoryPage(
 
         // 2. Location Section
         Text(
-            text = if (ar) "تحديد الموقع" else "Location",
+            text = obText(lang, "location_title"),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = EmeraldDark,
             modifier = Modifier.fillMaxWidth()
@@ -812,7 +949,7 @@ private fun LanguageLocationCategoryPage(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = cityLabel.ifBlank { if (ar) "لم يتم تحديد المدينة بعد" else "City not detected yet" },
+                        text = cityLabel.ifBlank { obText(lang, "city_not_set") },
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                         color = InkDark,
                         maxLines = 1,
@@ -839,7 +976,7 @@ private fun LanguageLocationCategoryPage(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (ar) "تحديد الموقع تلقائياً" else "Auto-Detect Location",
+                        text = obText(lang, "auto_loc"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 }
@@ -848,9 +985,9 @@ private fun LanguageLocationCategoryPage(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 3. Category Selection ("مسلم" vs "مسلمة" — minimalist faceless bust Canvas with warm golden oval)
+        // 3. Category Selection ("مسلم" vs "مسلمة" — crisp studio illustrations from reference 32769.jpg)
         Text(
-            text = if (ar) "اختر الفئة" else "Choose Category",
+            text = obText(lang, "choose_cat"),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = EmeraldDark,
             modifier = Modifier.fillMaxWidth()
@@ -862,14 +999,14 @@ private fun LanguageLocationCategoryPage(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             CategoryBustCard(
-                label = if (ar) "مسلم" else "Muslim",
+                label = obText(lang, "muslim"),
                 isFemale = false,
                 selected = selectedGender == "male",
                 onClick = { onSelectGender("male") },
                 modifier = Modifier.weight(1f)
             )
             CategoryBustCard(
-                label = if (ar) "مسلمة" else "Muslimah",
+                label = obText(lang, "muslimah"),
                 isFemale = true,
                 selected = selectedGender == "female",
                 onClick = { onSelectGender("female") },
@@ -892,7 +1029,7 @@ private fun LanguageLocationCategoryPage(
             border = BorderStroke(1.4.dp, GoldPrimary)
         ) {
             Text(
-                text = if (ar) "التالي" else "Next",
+                text = obText(lang, "next_btn"),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
@@ -912,7 +1049,7 @@ private fun CategoryBustCard(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.height(152.dp),
+        modifier = modifier.height(160.dp),
         shape = RoundedCornerShape(20.dp),
         color = if (selected) Color(0xFFEAF6F1) else CardWhite,
         border = BorderStroke(
@@ -936,103 +1073,18 @@ private fun CategoryBustCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(12.dp),
+                    .padding(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // Minimalist Faceless Upper-Body Silhouette (NO facial features, warm golden oval backdrop like 32769.jpg)
-                Canvas(modifier = Modifier.size(88.dp)) {
-                    val w = size.width
-                    val h = size.height
-                    val cx = w / 2f
-                    val skinTone = Color(0xFFF2CBA8)
-
-                    // Warm golden oval backdrop (matching 32769.jpg)
-                    drawOval(
-                        color = WarmOvalGold.copy(alpha = 0.72f),
-                        topLeft = Offset(w * 0.08f, h * 0.24f),
-                        size = Size(w * 0.84f, h * 0.62f)
-                    )
-
-                    if (!isFemale) {
-                        // MALE ("مسلم"): White Thobe shoulders & chest + emerald collar trim + blank head + white Taqiyah
-                        val shoulders = Path().apply {
-                            moveTo(w * 0.16f, h * 0.92f)
-                            cubicTo(w * 0.17f, h * 0.67f, w * 0.30f, h * 0.60f, cx, h * 0.60f)
-                            cubicTo(w * 0.70f, h * 0.60f, w * 0.83f, h * 0.67f, w * 0.84f, h * 0.92f)
-                            close()
-                        }
-                        drawPath(shoulders, color = Color(0xFFFAF9F5))
-                        drawPath(shoulders, color = EmeraldDark, style = Stroke(width = 1.8.dp.toPx()))
-                        // Emerald collar & center placket trim
-                        drawLine(
-                            color = EmeraldPrimary,
-                            start = Offset(cx, h * 0.61f),
-                            end = Offset(cx, h * 0.86f),
-                            strokeWidth = 3.2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        // Neck
-                        drawRoundRect(
-                            color = skinTone,
-                            topLeft = Offset(cx - w * 0.08f, h * 0.50f),
-                            size = Size(w * 0.16f, h * 0.12f),
-                            cornerRadius = CornerRadius(6f, 6f)
-                        )
-                        // Blank faceless head oval (NO eyes, nose, or mouth)
-                        drawOval(
-                            color = skinTone,
-                            topLeft = Offset(cx - w * 0.17f, h * 0.22f),
-                            size = Size(w * 0.34f, h * 0.34f)
-                        )
-                        drawOval(
-                            color = EmeraldDark.copy(alpha = 0.75f),
-                            topLeft = Offset(cx - w * 0.17f, h * 0.22f),
-                            size = Size(w * 0.34f, h * 0.34f),
-                            style = Stroke(width = 1.4.dp.toPx())
-                        )
-                        // White Taqiyah cap
-                        val cap = Path().apply {
-                            moveTo(cx - w * 0.175f, h * 0.30f)
-                            cubicTo(cx - w * 0.16f, h * 0.13f, cx + w * 0.16f, h * 0.13f, cx + w * 0.175f, h * 0.30f)
-                            close()
-                        }
-                        drawPath(cap, color = Color(0xFFFAF9F5))
-                        drawPath(cap, color = EmeraldDark, style = Stroke(width = 1.5.dp.toPx()))
-                    } else {
-                        // FEMALE ("مسلمة"): Emerald Hijab draping smoothly over blank head & upper shoulders/chest
-                        val hijabOuter = Path().apply {
-                            moveTo(w * 0.16f, h * 0.92f)
-                            cubicTo(w * 0.18f, h * 0.66f, w * 0.25f, h * 0.55f, w * 0.26f, h * 0.38f)
-                            cubicTo(w * 0.26f, h * 0.16f, w * 0.74f, h * 0.16f, w * 0.74f, h * 0.38f)
-                            cubicTo(w * 0.75f, h * 0.55f, w * 0.82f, h * 0.66f, w * 0.84f, h * 0.92f)
-                            close()
-                        }
-                        drawPath(
-                            hijabOuter,
-                            brush = Brush.verticalGradient(listOf(Color(0xFF147A5E), EmeraldPrimary, EmeraldDark))
-                        )
-                        drawPath(hijabOuter, color = EmeraldDark, style = Stroke(width = 1.6.dp.toPx()))
-                        // Blank faceless face opening (NO eyes, nose, or mouth)
-                        drawOval(
-                            color = skinTone,
-                            topLeft = Offset(cx - w * 0.145f, h * 0.27f),
-                            size = Size(w * 0.29f, h * 0.30f)
-                        )
-                        drawOval(
-                            color = EmeraldDark.copy(alpha = 0.7f),
-                            topLeft = Offset(cx - w * 0.145f, h * 0.27f),
-                            size = Size(w * 0.29f, h * 0.30f),
-                            style = Stroke(width = 1.2.dp.toPx())
-                        )
-                        // Delicate draped fold line under chin
-                        val drape = Path().apply {
-                            moveTo(w * 0.28f, h * 0.56f)
-                            quadraticBezierTo(cx, h * 0.68f, w * 0.72f, h * 0.56f)
-                        }
-                        drawPath(drape, color = EmeraldDark.copy(alpha = 0.65f), style = Stroke(width = 1.6.dp.toPx()))
-                    }
-                }
+                Image(
+                    painter = painterResource(
+                        id = if (isFemale) R.drawable.ic_category_muslimah else R.drawable.ic_category_muslim
+                    ),
+                    contentDescription = label,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(100.dp)
+                )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = label,
@@ -1040,7 +1092,9 @@ private fun CategoryBustCard(
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.5.sp
                     ),
-                    color = if (selected) EmeraldDark else InkDark
+                    color = if (selected) EmeraldDark else InkDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1048,11 +1102,11 @@ private fun CategoryBustCard(
 }
 
 // =========================================================================
-// PAGE 3: Optional Google Sign-In, Profile Photo & Name, Demo & Start (32770.jpg)
+// PAGE 3: Optional Google Sign-In, Profile Photo & Name, Demo & Start
 // =========================================================================
 @Composable
 private fun ProfileAndSignInOnboardingPage(
-    ar: Boolean,
+    lang: String,
     avatarBitmap: Bitmap?,
     googleEmail: String,
     nameText: String,
@@ -1070,11 +1124,10 @@ private fun ProfileAndSignInOnboardingPage(
             .padding(horizontal = 18.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Golden Crescent + Emerald Dome Emblem stacked above App Name (exact match to 32770.jpg)
         GoldenCrescentDomeEmblem(modifier = Modifier.size(64.dp))
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = if (ar) "ميقات المسلم" else "Miqat Al-Muslim",
+            text = obText(lang, "app_name"),
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 22.sp
@@ -1100,7 +1153,7 @@ private fun ProfileAndSignInOnboardingPage(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = if (ar) "تسجيل الدخول (اختياري)" else "Sign In (Optional)",
+                    text = obText(lang, "signin_opt"),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = EmeraldDark
                 )
@@ -1126,8 +1179,7 @@ private fun ProfileAndSignInOnboardingPage(
                         GoogleColorfulIcon(modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = if (googleEmail.isNotBlank()) googleEmail
-                                   else (if (ar) "المتابعة عبر جيميل" else "Continue with Gmail"),
+                            text = if (googleEmail.isNotBlank()) googleEmail else obText(lang, "gmail_btn"),
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
@@ -1142,7 +1194,7 @@ private fun ProfileAndSignInOnboardingPage(
                 Spacer(modifier = Modifier.height(6.dp))
                 TextButton(onClick = onSkipSignIn) {
                     Text(
-                        text = if (ar) "تخطي" else "Skip",
+                        text = obText(lang, "skip_btn"),
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
@@ -1155,7 +1207,7 @@ private fun ProfileAndSignInOnboardingPage(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 2. Profile Card (Dashed Circle Avatar Picker + Outlined Name Field)
+        // 2. Profile Card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -1170,13 +1222,12 @@ private fun ProfileAndSignInOnboardingPage(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = if (ar) "ملفك الشخصي" else "Your Profile",
+                    text = obText(lang, "profile_title"),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = EmeraldDark
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Dashed Circle Avatar Picker
                 Box(
                     modifier = Modifier
                         .size(92.dp)
@@ -1218,7 +1269,6 @@ private fun ProfileAndSignInOnboardingPage(
                             )
                         }
                     }
-                    // Small '+' badge
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -1239,7 +1289,7 @@ private fun ProfileAndSignInOnboardingPage(
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (ar) "إضافة صورة (اختياري)" else "Add Photo (Optional)",
+                    text = obText(lang, "add_photo"),
                     style = MaterialTheme.typography.labelMedium,
                     color = InkMuted
                 )
@@ -1260,13 +1310,10 @@ private fun ProfileAndSignInOnboardingPage(
                         )
                     },
                     placeholder = {
-                        Text(
-                            text = if (ar) "الاسم" else "Name",
-                            color = InkMuted
-                        )
+                        Text(text = obText(lang, "name_label"), color = InkMuted)
                     },
                     label = {
-                        Text(text = if (ar) "الاسم" else "Name")
+                        Text(text = obText(lang, "name_label"))
                     },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = EmeraldPrimary,
@@ -1304,7 +1351,7 @@ private fun ProfileAndSignInOnboardingPage(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (ar) "الديمو التعريفي للتطبيق" else "Interactive App Demo Tour",
+                    text = obText(lang, "demo_banner"),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = EmeraldDark
                 )
@@ -1313,7 +1360,7 @@ private fun ProfileAndSignInOnboardingPage(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 4. Primary Start Now Button ("ابدأ الآن")
+        // 4. Primary Start Now Button
         Button(
             onClick = onStartNow,
             modifier = Modifier
@@ -1327,7 +1374,7 @@ private fun ProfileAndSignInOnboardingPage(
             border = BorderStroke(1.5.dp, GoldPrimary)
         ) {
             Text(
-                text = if (ar) "ابدأ الآن" else "Start Now",
+                text = obText(lang, "start_now"),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 16.5.sp
@@ -1344,13 +1391,9 @@ private fun GoogleColorfulIcon(modifier: Modifier = Modifier) {
         val inset = strokeW / 2f
         val arcSize = Size(size.width - strokeW, size.height - strokeW)
         val topLeft = Offset(inset, inset)
-        // Red top
         drawArc(Color(0xFFEA4335), startAngle = 215f, sweepAngle = 105f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(strokeW, cap = StrokeCap.Butt))
-        // Yellow left
         drawArc(Color(0xFFFBBC05), startAngle = 140f, sweepAngle = 78f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(strokeW, cap = StrokeCap.Butt))
-        // Green bottom
         drawArc(Color(0xFF34A853), startAngle = 35f, sweepAngle = 108f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(strokeW, cap = StrokeCap.Butt))
-        // Blue right + bar
         drawArc(Color(0xFF4285F4), startAngle = -10f, sweepAngle = 48f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(strokeW, cap = StrokeCap.Butt))
         drawLine(
             color = Color(0xFF4285F4),

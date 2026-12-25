@@ -4371,6 +4371,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderTab(index: Int) {
         val isSameTab = (index == currentTab && ::contentContainer.isInitialized && contentContainer.childCount > 0)
+        if (isSameTab) {
+            cachedComposeTabs.remove(index)
+        }
         val savedScrollY = if (isSameTab) {
             findFirstScrollView(contentContainer.getChildAt(0))?.scrollY ?: 0
         } else 0
@@ -5552,7 +5555,18 @@ class MainActivity : AppCompatActivity() {
                 background = if (sel) gradientBg("#059669", "#10B981", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
                 setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
                 layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
-                setOnClickListener { requireParentPin { store.prayerDurationMinutes = mins; renderTab(4) } }
+                setOnClickListener {
+                    requireParentPin {
+                        store.prayerDurationMinutes = mins
+                        cachedComposeTabs.remove(4)
+                        Toast.makeText(
+                            this@MainActivity,
+                            Strings.tr(store.appLanguage, "✅ تم تعيين مدة قفل الصلاة إلى $mins دقيقة", "✅ Prayer lock duration set to $mins min"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        renderTab(4)
+                    }
+                }
             }
             durRow.addView(b)
         }
@@ -5595,7 +5609,18 @@ class MainActivity : AppCompatActivity() {
                 background = if (sel) gradientBg("#0284C7", "#0EA5E9", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
                 setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
                 layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
-                setOnClickListener { requireParentPin { store.iqamaDelayMinutes = mins; renderTab(4) } }
+                setOnClickListener {
+                    requireParentPin {
+                        store.iqamaDelayMinutes = mins
+                        cachedComposeTabs.remove(4)
+                        Toast.makeText(
+                            this@MainActivity,
+                            Strings.tr(store.appLanguage, "✅ تم تغيير موعد الإقامة إلى $mins دقيقة بعد الأذان", "✅ Iqama delay updated to $mins min after Adhan"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        renderTab(4)
+                    }
+                }
             })
         }
         ctrlCard.addView(iqRow)
