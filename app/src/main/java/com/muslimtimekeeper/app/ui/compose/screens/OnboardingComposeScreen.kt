@@ -27,10 +27,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -41,12 +39,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muslimtimekeeper.app.R
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.core.Strings
 import kotlin.math.PI
@@ -58,6 +58,7 @@ private val EmeraldPrimary = Color(0xFF0C5944)
 private val EmeraldDark = Color(0xFF06382B)
 private val GoldPrimary = Color(0xFFD4AF37)
 private val GoldLight = Color(0xFFF3E5AB)
+private val WarmOvalGold = Color(0xFFEDD9A3)
 private val CardWhite = Color(0xFFFFFFFF)
 private val InkDark = Color(0xFF14241E)
 private val InkMuted = Color(0xFF536860)
@@ -220,96 +221,102 @@ private fun OnboardingStepDots(currentStep: Int) {
             Box(
                 modifier = Modifier
                     .height(8.dp)
-                    .width(if (active) 24.dp else 8.dp)
+                    .width(if (active) 22.dp else 8.dp)
                     .clip(CircleShape)
-                    .background(if (active) GoldPrimary else EmeraldPrimary.copy(alpha = 0.24f))
+                    .background(if (active) GoldPrimary else GoldPrimary.copy(alpha = 0.28f))
             )
         }
     }
 }
 
+/**
+ * Golden Crescent embracing Emerald Mosque Dome emblem for Onboarding Page 3 (matching reference 32770.jpg).
+ */
 @Composable
-private fun GoldenShieldMosqueLogo(modifier: Modifier = Modifier) {
+private fun GoldenCrescentDomeEmblem(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val cx = w / 2f
+        val cx = w * 0.50f
+        val cy = h * 0.54f
 
-        // Outer ornate shield path
-        val shield = Path().apply {
-            moveTo(cx, h * 0.04f)
-            cubicTo(w * 0.78f, h * 0.08f, w * 0.92f, h * 0.14f, w * 0.92f, h * 0.20f)
-            lineTo(w * 0.88f, h * 0.54f)
-            cubicTo(w * 0.84f, h * 0.78f, w * 0.64f, h * 0.91f, cx, h * 0.97f)
-            cubicTo(w * 0.36f, h * 0.91f, w * 0.16f, h * 0.78f, w * 0.12f, h * 0.54f)
-            lineTo(w * 0.08f, h * 0.20f)
-            cubicTo(w * 0.08f, h * 0.14f, w * 0.22f, h * 0.08f, cx, h * 0.04f)
-            close()
-        }
-        drawPath(
-            shield,
-            brush = Brush.verticalGradient(listOf(GoldLight, GoldPrimary, Color(0xFFA67C18)))
+        // Golden crescent wrapping around the left & bottom
+        val outerR = w * 0.42f
+        val innerR = w * 0.34f
+        drawCircle(
+            brush = Brush.linearGradient(listOf(GoldLight, GoldPrimary, Color(0xFFB58920))),
+            radius = outerR,
+            center = Offset(cx, cy)
+        )
+        drawCircle(
+            color = CreamBg,
+            radius = innerR,
+            center = Offset(cx + w * 0.09f, cy - h * 0.10f)
         )
 
-        // Inner emerald shield body
-        val inner = Path().apply {
-            moveTo(cx, h * 0.11f)
-            cubicTo(w * 0.73f, h * 0.14f, w * 0.84f, h * 0.19f, w * 0.84f, h * 0.24f)
-            lineTo(w * 0.81f, h * 0.53f)
-            cubicTo(w * 0.77f, h * 0.73f, w * 0.61f, h * 0.84f, cx, h * 0.90f)
-            cubicTo(w * 0.39f, h * 0.84f, w * 0.23f, h * 0.73f, w * 0.19f, h * 0.53f)
-            lineTo(w * 0.16f, h * 0.24f)
-            cubicTo(w * 0.16f, h * 0.19f, w * 0.27f, h * 0.14f, cx, h * 0.11f)
-            close()
-        }
-        drawPath(
-            inner,
-            brush = Brush.verticalGradient(listOf(EmeraldDark, EmeraldPrimary))
-        )
-        drawPath(inner, color = GoldLight.copy(alpha = 0.65f), style = Stroke(width = 1.4.dp.toPx()))
+        // Emerald Mosque Dome tucked cleanly inside the crescent
+        val domeCx = cx + w * 0.06f
+        val baseY = cy + h * 0.18f
+        val topY = cy - h * 0.22f
+        val domeW = w * 0.23f
 
-        // Golden Crescent & Star above Dome
-        val moonCx = cx - w * 0.04f
-        val moonCy = h * 0.31f
-        val moonR = w * 0.11f
-        drawCircle(GoldLight, radius = moonR, center = Offset(moonCx, moonCy))
-        drawCircle(EmeraldDark, radius = moonR * 0.82f, center = Offset(moonCx + moonR * 0.38f, moonCy - moonR * 0.16f))
-        drawCircle(GoldLight, radius = w * 0.026f, center = Offset(cx + w * 0.12f, h * 0.28f))
-
-        // Mosque Dome & Minarets Silhouette in Gold
-        val baseY = h * 0.71f
         val dome = Path().apply {
-            moveTo(cx - w * 0.21f, baseY)
-            cubicTo(cx - w * 0.22f, h * 0.49f, cx - w * 0.08f, h * 0.44f, cx, h * 0.42f)
-            cubicTo(cx + w * 0.08f, h * 0.44f, cx + w * 0.22f, h * 0.49f, cx + w * 0.21f, baseY)
+            moveTo(domeCx - domeW, baseY)
+            cubicTo(domeCx - domeW * 1.05f, baseY - h * 0.18f, domeCx - domeW * 0.35f, topY + h * 0.04f, domeCx, topY)
+            cubicTo(domeCx + domeW * 0.35f, topY + h * 0.04f, domeCx + domeW * 1.05f, baseY - h * 0.18f, domeCx + domeW, baseY)
             close()
         }
-        drawPath(dome, color = GoldPrimary)
-        // Left & Right minarets
-        drawRoundRect(
-            color = GoldLight,
-            topLeft = Offset(cx - w * 0.28f, h * 0.46f),
-            size = Size(w * 0.06f, h * 0.25f),
-            cornerRadius = CornerRadius(3f, 3f)
+        drawPath(
+            dome,
+            brush = Brush.verticalGradient(listOf(Color(0xFF158A68), EmeraldPrimary, EmeraldDark))
         )
+        drawPath(dome, color = GoldPrimary, style = Stroke(width = 1.4.dp.toPx()))
+
+        // Mosque facade strip with 3 tiny golden arches
+        val facadeTop = baseY
+        val facadeH = h * 0.14f
         drawRoundRect(
-            color = GoldLight,
-            topLeft = Offset(cx + w * 0.22f, h * 0.46f),
-            size = Size(w * 0.06f, h * 0.25f),
-            cornerRadius = CornerRadius(3f, 3f)
+            color = EmeraldDark,
+            topLeft = Offset(domeCx - domeW * 1.04f, facadeTop),
+            size = Size(domeW * 2.08f, facadeH),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
         )
-        // Mosque base
         drawRoundRect(
             color = GoldPrimary,
-            topLeft = Offset(cx - w * 0.28f, baseY - 2f),
-            size = Size(w * 0.56f, h * 0.07f),
-            cornerRadius = CornerRadius(4f, 4f)
+            topLeft = Offset(domeCx - domeW * 1.04f, facadeTop),
+            size = Size(domeW * 2.08f, facadeH),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+            style = Stroke(width = 1.2.dp.toPx())
         )
+        for (offset in listOf(-0.56f, 0f, 0.56f)) {
+            drawRoundRect(
+                color = GoldLight,
+                topLeft = Offset(domeCx + domeW * offset - w * 0.032f, facadeTop + facadeH * 0.28f),
+                size = Size(w * 0.064f, facadeH * 0.62f),
+                cornerRadius = CornerRadius(w * 0.032f, w * 0.032f)
+            )
+        }
+
+        // Tiny golden finial crescent on top of the dome
+        drawLine(
+            color = GoldPrimary,
+            start = Offset(domeCx, topY),
+            end = Offset(domeCx, topY - h * 0.07f),
+            strokeWidth = 1.6.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawCircle(GoldPrimary, radius = w * 0.042f, center = Offset(domeCx, topY - h * 0.095f))
+        drawCircle(CreamBg, radius = w * 0.032f, center = Offset(domeCx + w * 0.018f, topY - h * 0.105f))
     }
 }
 
+private data class PrivacySection(
+    val title: String,
+    val bullets: List<String>
+)
+
 // =========================================================================
-// PAGE 1: Privacy & Terms (سياسة الخصوصية والشروط)
+// PAGE 1: Privacy & Terms (سياسة الخصوصية والشروط — مفصلة وواضحة)
 // =========================================================================
 @Composable
 private fun PrivacyTermsOnboardingPage(
@@ -322,78 +329,111 @@ private fun PrivacyTermsOnboardingPage(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Emerald Gradient Header ending in symmetrical Islamic Arch with Gold border
+        // Ornate Scalloped Emerald Islamic Arch Header (matching 32768.jpg) + Real App Logo
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(238.dp)
+                .height(256.dp)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val archPath = Path().apply {
+
+                // Outer Emerald Scalloped Arch Fill
+                val outerArch = Path().apply {
                     moveTo(0f, 0f)
                     lineTo(w, 0f)
-                    lineTo(w, h * 0.78f)
-                    cubicTo(w * 0.76f, h * 0.90f, w * 0.62f, h * 0.99f, w * 0.50f, h * 0.99f)
-                    cubicTo(w * 0.38f, h * 0.99f, w * 0.24f, h * 0.90f, 0f, h * 0.78f)
+                    lineTo(w, h * 0.80f)
+                    cubicTo(w * 0.90f, h * 0.86f, w * 0.80f, h * 0.87f, w * 0.72f, h * 0.89f)
+                    cubicTo(w * 0.63f, h * 0.91f, w * 0.56f, h * 0.95f, w * 0.50f, h * 0.99f)
+                    cubicTo(w * 0.44f, h * 0.95f, w * 0.37f, h * 0.91f, w * 0.28f, h * 0.89f)
+                    cubicTo(w * 0.20f, h * 0.87f, w * 0.10f, h * 0.86f, 0f, h * 0.80f)
                     close()
                 }
                 drawPath(
-                    archPath,
-                    brush = Brush.verticalGradient(listOf(EmeraldDark, EmeraldPrimary))
+                    outerArch,
+                    brush = Brush.verticalGradient(listOf(EmeraldDark, EmeraldPrimary, Color(0xFF073E2F)))
                 )
-                val goldTrim = Path().apply {
-                    moveTo(0f, h * 0.78f)
-                    cubicTo(w * 0.24f, h * 0.90f, w * 0.38f, h * 0.99f, w * 0.50f, h * 0.99f)
-                    cubicTo(w * 0.62f, h * 0.99f, w * 0.76f, h * 0.90f, w, h * 0.78f)
+
+                // Upper Scalloped Decorative Islamic Arch Frame (like 32768.jpg)
+                val innerTopArch = Path().apply {
+                    moveTo(0f, h * 0.48f)
+                    cubicTo(w * 0.08f, h * 0.44f, w * 0.10f, h * 0.33f, w * 0.18f, h * 0.30f)
+                    cubicTo(w * 0.20f, h * 0.18f, w * 0.36f, h * 0.14f, w * 0.50f, h * 0.04f)
+                    cubicTo(w * 0.64f, h * 0.14f, w * 0.80f, h * 0.18f, w * 0.82f, h * 0.30f)
+                    cubicTo(w * 0.90f, h * 0.33f, w * 0.92f, h * 0.44f, w, h * 0.48f)
                 }
-                drawPath(goldTrim, color = GoldPrimary, style = Stroke(width = 2.6.dp.toPx()))
+                drawPath(innerTopArch, color = GoldPrimary.copy(alpha = 0.82f), style = Stroke(width = 2.4.dp.toPx()))
+
+                val innerTopArchSecond = Path().apply {
+                    moveTo(0f, h * 0.52f)
+                    cubicTo(w * 0.10f, h * 0.48f, w * 0.13f, h * 0.37f, w * 0.21f, h * 0.34f)
+                    cubicTo(w * 0.23f, h * 0.22f, w * 0.38f, h * 0.18f, w * 0.50f, h * 0.09f)
+                    cubicTo(w * 0.62f, h * 0.18f, w * 0.77f, h * 0.22f, w * 0.79f, h * 0.34f)
+                    cubicTo(w * 0.87f, h * 0.37f, w * 0.90f, h * 0.48f, w, h * 0.52f)
+                }
+                drawPath(innerTopArchSecond, color = GoldLight.copy(alpha = 0.42f), style = Stroke(width = 1.2.dp.toPx()))
+
+                // Bottom Golden Scalloped Trim
+                val bottomGoldTrim = Path().apply {
+                    moveTo(0f, h * 0.80f)
+                    cubicTo(w * 0.10f, h * 0.86f, w * 0.20f, h * 0.87f, w * 0.28f, h * 0.89f)
+                    cubicTo(w * 0.37f, h * 0.91f, w * 0.44f, h * 0.95f, w * 0.50f, h * 0.99f)
+                    cubicTo(w * 0.56f, h * 0.95f, w * 0.63f, h * 0.91f, w * 0.72f, h * 0.89f)
+                    cubicTo(w * 0.80f, h * 0.87f, w * 0.90f, h * 0.86f, w, h * 0.80f)
+                }
+                drawPath(bottomGoldTrim, color = GoldPrimary, style = Stroke(width = 3.2.dp.toPx()))
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 24.dp, bottom = 18.dp),
+                    .padding(top = 26.dp, bottom = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                GoldenShieldMosqueLogo(modifier = Modifier.size(92.dp))
-                Spacer(modifier = Modifier.height(10.dp))
+                // REAL APP LOGO (R.drawable.app_logo — exact 8-point golden star emblem)
+                Image(
+                    painter = painterResource(id = R.drawable.app_logo),
+                    contentDescription = if (ar) "شعار ميقات المسلم" else "Miqat Al-Muslim Logo",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(118.dp)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = if (ar) "ميقات المسلم" else "Miqat Al-Muslim",
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 24.sp
+                        fontSize = 25.sp
                     ),
                     color = GoldLight
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = if (ar) "تطبيق مواقيت الصلاة وإدارة الأبناء" else "Prayer Times & Family Care App",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                     color = Color.White.copy(alpha = 0.92f)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        // Privacy & Terms White Card
+        // Comprehensive, Readable, Scrollable Privacy & Terms Card
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 16.dp),
             shape = RoundedCornerShape(22.dp),
             color = CardWhite,
-            border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f)),
+            border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.40f)),
             shadowElevation = 4.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -403,7 +443,7 @@ private fun PrivacyTermsOnboardingPage(
                     Icon(
                         imageVector = Icons.Rounded.VerifiedUser,
                         contentDescription = null,
-                        tint = EmeraldPrimary,
+                        tint = GoldPrimary,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -411,14 +451,13 @@ private fun PrivacyTermsOnboardingPage(
                         text = if (ar) "سياسة الخصوصية والشروط" else "Privacy Policy & Terms",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 17.sp
+                            fontSize = 17.5.sp
                         ),
                         color = EmeraldDark
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-                // Thin Golden Ornamental Divider
+                Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -429,23 +468,93 @@ private fun PrivacyTermsOnboardingPage(
                             )
                         )
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (ar) "مرر للأسفل لقراءة كافة مهام التطبيق والأذونات بالتفصيل ↓"
+                           else "Scroll down to read all app features & permissions in detail ↓",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EmeraldPrimary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
 
-                val points = if (ar) {
+                val sections = if (ar) {
                     listOf(
-                        "حماية بيانات الموقع لتحديد مواقيت الصلاة والقبلة بدقة.",
-                        "إرسال تنبيهات الأذان والإشعارات في أوقاتها الصحيحة.",
-                        "الحفاظ التام على خصوصية العائلة وإدارة الأبناء.",
-                        "عدم مشاركة أو بيع بياناتك لأي أطراف خارجية.",
-                        "تشفير وحماية معلومات الحساب بسرية تامة."
+                        PrivacySection(
+                            title = "1. خصوصية بياناتك وسريتها",
+                            bullets = listOf(
+                                "جميع بياناتك الشخصية وإعداداتك وجدول مهامك تُحفظ محلياً على جهازك فقط.",
+                                "لا نقوم ببيع أو مشاركة أو نقل بياناتك أو موقعك أو جهات اتصالك لأي أطراف خارجية أو شبكات إعلانية.",
+                                "تسجيل الدخول عبر جيميل أو إضافة صورة الملف الشخصي اختياريان بالكامل ويمكنك استخدام التطبيق بدونهما."
+                            )
+                        ),
+                        PrivacySection(
+                            title = "2. مهام التطبيق الأساسية",
+                            bullets = listOf(
+                                "حساب مواقيت الصلاة بدقة فلكية عالية واتجاه القبلة بالبوصلة، مع تنبيهات الأذان والإقامة بأصوات قابلة للتخصيص.",
+                                "المصحف الشريف بالتلاوة والتفسير والبحث الصوتي، والأذكار اليومية، والمسبحة التفاعلية.",
+                                "منظم ذكي للمهام اليومية والجدول الدراسي (للمراحل الدراسية) والعبادات والعادات.",
+                                "ميزة «قائمة الفجر» الاختيارية لإيقاظ الأصدقاء وقت صلاة الفجر.",
+                                "نظام الرقابة الأبوية الاختياري لتنظيم وقت الشاشة وقفل التطبيقات وقت الصلاة وحماية الأبناء."
+                            )
+                        ),
+                        PrivacySection(
+                            title = "3. الأذونات التي يحتاجها التطبيق ولماذا",
+                            bullets = listOf(
+                                "الموقع الجغرافي (GPS): يُستخدم حصرياً لتحديد مدينتك وحساب مواقيت الصلاة الدقيقة واتجاه القبلة.",
+                                "الإشعارات والمنبهات الدقيقة (Exact Alarms): لضمان تشغيل الأذان والإقامة وتنبيهات الجدول في وقتها بالثانية دون تأخير من النظام.",
+                                "جهات الاتصال والاتصال الهاتفي (اختياري): يُطلب فقط عند إضافتك لأصدقاء في «قائمة الفجر» لاختيار الرقم بسهولة وإجراء مكالمة الإيقاظ تلقائياً عند تفعيلك للميزة.",
+                                "إحصاءات الاستخدام والظهور فوق التطبيقات (اختياري): لتشغيل شاشة قفل وقت الصلاة ومراقبة وقت الشاشة والرقابة الأبوية عند تفعيلها.",
+                                "إذن عدم الإزعاج (اختياري): لوضع الهاتف في الوضع الصامت تلقائياً أثناء تواجدك في المسجد أو وقت الصلاة.",
+                                "الكاميرا والميكروفون والملفات (اختياري): لمسح رمز QR للربط العائلي، والبحث الصوتي في القرآن، واختيار صورة شخصية أو صوت أذان من هاتفك."
+                            )
+                        ),
+                        PrivacySection(
+                            title = "4. شروط الاستخدام والتحكم الكامل",
+                            bullets = listOf(
+                                "لك كامل الحق في تفعيل أو تعطيل أي ميزة أو سحب أي إذن في أي وقت من إعدادات الهاتف أو إعدادات التطبيق.",
+                                "بالموافقة والمتابعة، فإنك تقر بقراءة وفهم كيفية عمل التطبيق والأذونات اللازمة لتقديم خدماته بأعلى دقة."
+                            )
+                        )
                     )
                 } else {
                     listOf(
-                        "Location data is protected and used strictly for accurate prayer times & Qibla.",
-                        "Delivers Adhan alerts and prayer notifications right on time.",
-                        "Full protection for family privacy and child care controls.",
-                        "Your data is never shared or sold to any third parties.",
-                        "Account details are encrypted and kept strictly confidential."
+                        PrivacySection(
+                            title = "1. Data Privacy & Security",
+                            bullets = listOf(
+                                "All personal settings, schedules, and profile preferences are stored locally on your device.",
+                                "We never sell, share, or transmit your personal data, location, or contacts to third parties or advertisers.",
+                                "Gmail sign-in and profile photo are completely optional."
+                            )
+                        ),
+                        PrivacySection(
+                            title = "2. Core App Features",
+                            bullets = listOf(
+                                "Accurate astronomical prayer times, Qibla compass, and customizable Adhan & Iqama audio alerts.",
+                                "Full Holy Quran with recitation, Tafsir, voice search, daily Adhkar, and interactive Tasbeeh.",
+                                "Smart daily task & schedule organizer, habits tracker, and optional Fajr Wake-Up Call List.",
+                                "Optional Family & Parental Control tools for screen-time balance and prayer-time focus."
+                            )
+                        ),
+                        PrivacySection(
+                            title = "3. Permissions & Why They Are Used",
+                            bullets = listOf(
+                                "Location (GPS): Used strictly to determine your city for accurate prayer times and Qibla direction.",
+                                "Notifications & Exact Alarms: Ensures Adhan, Iqama, and schedule reminders fire right on time.",
+                                "Contacts & Phone Calls (Optional): Used only if you add friends to the Fajr Wake-Up List so you can pick numbers from contacts and place wake-up calls at Fajr.",
+                                "Usage Access & Display Over Apps (Optional): Powers prayer-time lock screen and parental screen-time controls when enabled.",
+                                "Do Not Disturb (Optional): Automatically silences your phone during prayer or inside the mosque.",
+                                "Camera, Microphone & Media (Optional): For Family QR pairing, Quran voice search, and choosing a profile photo or custom Adhan audio."
+                            )
+                        ),
+                        PrivacySection(
+                            title = "4. Terms & User Control",
+                            bullets = listOf(
+                                "You remain in full control and can enable, disable, or revoke any permission or feature at any time.",
+                                "By continuing, you acknowledge understanding how the app works and how each permission supports its features."
+                            )
+                        )
                     )
                 }
 
@@ -453,31 +562,43 @@ private fun PrivacyTermsOnboardingPage(
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    points.forEach { item ->
-                        Row(
-                            verticalAlignment = Alignment.Top,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(GoldPrimary)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = item,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    lineHeight = 22.sp,
-                                    fontSize = 14.sp
-                                ),
-                                color = InkDark
-                            )
+                    sections.forEach { sec ->
+                        Text(
+                            text = sec.title,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp
+                            ),
+                            color = EmeraldPrimary,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                        sec.bullets.forEach { item ->
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 7.dp)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(GoldPrimary)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = item,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        lineHeight = 21.sp,
+                                        fontSize = 13.sp
+                                    ),
+                                    color = InkDark
+                                )
+                            }
                         }
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
             }
         }
@@ -486,7 +607,7 @@ private fun PrivacyTermsOnboardingPage(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -517,7 +638,7 @@ private fun PrivacyTermsOnboardingPage(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Button(
                 onClick = onContinue,
@@ -547,7 +668,7 @@ private fun PrivacyTermsOnboardingPage(
 }
 
 // =========================================================================
-// PAGE 2: Language (All Supported Languages), Location & Category
+// PAGE 2: Language (All Supported Languages), Location & Category (32769.jpg)
 // =========================================================================
 @Composable
 private fun LanguageLocationCategoryPage(
@@ -567,27 +688,27 @@ private fun LanguageLocationCategoryPage(
             .padding(horizontal = 18.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Mini Logo + App Name + Step Dots
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            GoldenShieldMosqueLogo(modifier = Modifier.size(42.dp))
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = if (ar) "ميقات المسلم" else "Miqat Al-Muslim",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 21.sp
-                ),
-                color = EmeraldDark
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
+        // Real App Logo stacked above App Name + Step Dots (exact match to 32769.jpg)
+        Image(
+            painter = painterResource(id = R.drawable.app_logo),
+            contentDescription = if (ar) "شعار ميقات المسلم" else "Miqat Al-Muslim Logo",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(64.dp)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = if (ar) "ميقات المسلم" else "Miqat Al-Muslim",
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 21.sp
+            ),
+            color = EmeraldDark
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         OnboardingStepDots(currentStep = 1)
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // 1. Language Selection Section (ALL supported languages from Strings.kt!)
+        // 1. Language Selection Section (ALL supported languages from Strings.kt)
         Text(
             text = if (ar) "اختر اللغة" else "Choose Language",
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -609,7 +730,7 @@ private fun LanguageLocationCategoryPage(
                             onClick = { onSelectLang(code) },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
+                                .height(46.dp),
                             shape = RoundedCornerShape(50),
                             color = if (active) EmeraldPrimary else CardWhite,
                             border = BorderStroke(
@@ -654,7 +775,7 @@ private fun LanguageLocationCategoryPage(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         // 2. Location Section
         Text(
@@ -725,9 +846,9 @@ private fun LanguageLocationCategoryPage(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // 3. Category Selection ("مسلم" vs "مسلمة" — minimalist faceless bust Canvas)
+        // 3. Category Selection ("مسلم" vs "مسلمة" — minimalist faceless bust Canvas with warm golden oval)
         Text(
             text = if (ar) "اختر الفئة" else "Choose Category",
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -756,7 +877,7 @@ private fun LanguageLocationCategoryPage(
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         Button(
             onClick = onNext,
@@ -819,18 +940,18 @@ private fun CategoryBustCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // Minimalist Faceless Upper-Body Silhouette (NO facial features, shoulders & chest only!)
-                Canvas(modifier = Modifier.size(86.dp)) {
+                // Minimalist Faceless Upper-Body Silhouette (NO facial features, warm golden oval backdrop like 32769.jpg)
+                Canvas(modifier = Modifier.size(88.dp)) {
                     val w = size.width
                     val h = size.height
                     val cx = w / 2f
-                    val skinTone = Color(0xFFF2DFC4)
+                    val skinTone = Color(0xFFF2CBA8)
 
-                    // Soft circular backdrop
-                    drawCircle(
-                        color = EmeraldPrimary.copy(alpha = 0.09f),
-                        radius = w * 0.46f,
-                        center = Offset(cx, h * 0.50f)
+                    // Warm golden oval backdrop (matching 32769.jpg)
+                    drawOval(
+                        color = WarmOvalGold.copy(alpha = 0.72f),
+                        topLeft = Offset(w * 0.08f, h * 0.24f),
+                        size = Size(w * 0.84f, h * 0.62f)
                     )
 
                     if (!isFemale) {
@@ -841,14 +962,14 @@ private fun CategoryBustCard(
                             cubicTo(w * 0.70f, h * 0.60f, w * 0.83f, h * 0.67f, w * 0.84f, h * 0.92f)
                             close()
                         }
-                        drawPath(shoulders, color = Color.White)
-                        drawPath(shoulders, color = EmeraldPrimary, style = Stroke(width = 2.dp.toPx()))
+                        drawPath(shoulders, color = Color(0xFFFAF9F5))
+                        drawPath(shoulders, color = EmeraldDark, style = Stroke(width = 1.8.dp.toPx()))
                         // Emerald collar & center placket trim
                         drawLine(
                             color = EmeraldPrimary,
                             start = Offset(cx, h * 0.61f),
-                            end = Offset(cx, h * 0.82f),
-                            strokeWidth = 2.6.dp.toPx(),
+                            end = Offset(cx, h * 0.86f),
+                            strokeWidth = 3.2.dp.toPx(),
                             cap = StrokeCap.Round
                         )
                         // Neck
@@ -864,49 +985,55 @@ private fun CategoryBustCard(
                             topLeft = Offset(cx - w * 0.17f, h * 0.22f),
                             size = Size(w * 0.34f, h * 0.34f)
                         )
-                        // White Taqiyah cap with subtle emerald rim
+                        drawOval(
+                            color = EmeraldDark.copy(alpha = 0.75f),
+                            topLeft = Offset(cx - w * 0.17f, h * 0.22f),
+                            size = Size(w * 0.34f, h * 0.34f),
+                            style = Stroke(width = 1.4.dp.toPx())
+                        )
+                        // White Taqiyah cap
                         val cap = Path().apply {
-                            moveTo(cx - w * 0.17f, h * 0.30f)
-                            cubicTo(cx - w * 0.16f, h * 0.14f, cx + w * 0.16f, h * 0.14f, cx + w * 0.17f, h * 0.30f)
+                            moveTo(cx - w * 0.175f, h * 0.30f)
+                            cubicTo(cx - w * 0.16f, h * 0.13f, cx + w * 0.16f, h * 0.13f, cx + w * 0.175f, h * 0.30f)
                             close()
                         }
-                        drawPath(cap, color = Color.White)
-                        drawPath(cap, color = EmeraldPrimary, style = Stroke(width = 1.6.dp.toPx()))
-                        drawLine(
-                            color = GoldPrimary,
-                            start = Offset(cx - w * 0.16f, h * 0.295f),
-                            end = Offset(cx + w * 0.16f, h * 0.295f),
-                            strokeWidth = 1.8.dp.toPx()
-                        )
+                        drawPath(cap, color = Color(0xFFFAF9F5))
+                        drawPath(cap, color = EmeraldDark, style = Stroke(width = 1.5.dp.toPx()))
                     } else {
                         // FEMALE ("مسلمة"): Emerald Hijab draping smoothly over blank head & upper shoulders/chest
                         val hijabOuter = Path().apply {
                             moveTo(w * 0.16f, h * 0.92f)
-                            cubicTo(w * 0.18f, h * 0.66f, w * 0.25f, h * 0.55f, w * 0.26f, h * 0.39f)
-                            cubicTo(w * 0.26f, h * 0.17f, w * 0.74f, h * 0.17f, w * 0.74f, h * 0.39f)
+                            cubicTo(w * 0.18f, h * 0.66f, w * 0.25f, h * 0.55f, w * 0.26f, h * 0.38f)
+                            cubicTo(w * 0.26f, h * 0.16f, w * 0.74f, h * 0.16f, w * 0.74f, h * 0.38f)
                             cubicTo(w * 0.75f, h * 0.55f, w * 0.82f, h * 0.66f, w * 0.84f, h * 0.92f)
                             close()
                         }
                         drawPath(
                             hijabOuter,
-                            brush = Brush.verticalGradient(listOf(EmeraldPrimary, EmeraldDark))
+                            brush = Brush.verticalGradient(listOf(Color(0xFF147A5E), EmeraldPrimary, EmeraldDark))
                         )
-                        drawPath(hijabOuter, color = GoldPrimary.copy(alpha = 0.75f), style = Stroke(width = 1.6.dp.toPx()))
+                        drawPath(hijabOuter, color = EmeraldDark, style = Stroke(width = 1.6.dp.toPx()))
                         // Blank faceless face opening (NO eyes, nose, or mouth)
                         drawOval(
                             color = skinTone,
                             topLeft = Offset(cx - w * 0.145f, h * 0.27f),
                             size = Size(w * 0.29f, h * 0.30f)
                         )
+                        drawOval(
+                            color = EmeraldDark.copy(alpha = 0.7f),
+                            topLeft = Offset(cx - w * 0.145f, h * 0.27f),
+                            size = Size(w * 0.29f, h * 0.30f),
+                            style = Stroke(width = 1.2.dp.toPx())
+                        )
                         // Delicate draped fold line under chin
                         val drape = Path().apply {
                             moveTo(w * 0.28f, h * 0.56f)
                             quadraticBezierTo(cx, h * 0.68f, w * 0.72f, h * 0.56f)
                         }
-                        drawPath(drape, color = GoldLight.copy(alpha = 0.6f), style = Stroke(width = 1.6.dp.toPx()))
+                        drawPath(drape, color = EmeraldDark.copy(alpha = 0.65f), style = Stroke(width = 1.6.dp.toPx()))
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -921,7 +1048,7 @@ private fun CategoryBustCard(
 }
 
 // =========================================================================
-// PAGE 3: Optional Google Sign-In, Profile Photo & Name, Demo & Start
+// PAGE 3: Optional Google Sign-In, Profile Photo & Name, Demo & Start (32770.jpg)
 // =========================================================================
 @Composable
 private fun ProfileAndSignInOnboardingPage(
@@ -943,32 +1070,27 @@ private fun ProfileAndSignInOnboardingPage(
             .padding(horizontal = 18.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top Crescent & Mosque Dome Mini Emblem + App Name + Step Dots
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            GoldenShieldMosqueLogo(modifier = Modifier.size(44.dp))
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = if (ar) "ميقات المسلم" else "Miqat Al-Muslim",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 21.sp
-                ),
-                color = EmeraldDark
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
+        // Golden Crescent + Emerald Dome Emblem stacked above App Name (exact match to 32770.jpg)
+        GoldenCrescentDomeEmblem(modifier = Modifier.size(64.dp))
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = if (ar) "ميقات المسلم" else "Miqat Al-Muslim",
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 22.sp
+            ),
+            color = EmeraldDark
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         OnboardingStepDots(currentStep = 2)
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         // 1. Optional Google Sign-In Card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             color = CardWhite,
-            border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.35f)),
+            border = BorderStroke(1.2.dp, GoldPrimary.copy(alpha = 0.55f)),
             shadowElevation = 2.dp
         ) {
             Column(

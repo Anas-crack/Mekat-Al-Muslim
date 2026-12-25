@@ -985,6 +985,73 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val fajrContactPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val contactUri = res.data?.data ?: return@registerForActivityResult
+        val ar = store.isArabic
+        try {
+            val projection = arrayOf(
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+            )
+            contentResolver.query(contactUri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                    val numIdx = cursor.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    val pickedName = if (nameIdx >= 0) cursor.getString(nameIdx)?.trim().orEmpty() else ""
+                    val pickedPhone = if (numIdx >= 0) cursor.getString(numIdx)?.trim().orEmpty() else ""
+                    val cleanDigits = pickedPhone.replace(Regex("[^+0-9]"), "")
+                    if (cleanDigits.length >= 5) {
+                        val list = store.getFajrCallContacts()
+                        val already = list.any { it.phone.replace(Regex("[^+0-9]"), "") == cleanDigits }
+                        if (!already) {
+                            list.add(
+                                com.muslimtimekeeper.app.core.FajrCallContact(
+                                    id = "fc_${System.currentTimeMillis()}",
+                                    name = pickedName.ifBlank { pickedPhone },
+                                    phone = pickedPhone,
+                                    enabled = true
+                                )
+                            )
+                            store.saveFajrCallContacts(list)
+                            Toast.makeText(
+                                this,
+                                if (ar) "✅ تمت إضافة ${pickedName.ifBlank { pickedPhone }} لقائمة الفجر!"
+                                else "✅ Added ${pickedName.ifBlank { pickedPhone }} to Fajr list!",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                this,
+                                if (ar) "ℹ️ هذا الرقم موجود بالفعل في قائمة الفجر" else "ℹ️ This number is already in your Fajr list",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        renderTab(4)
+                    } else {
+                        Toast.makeText(this, if (ar) "⚠️ الرقم المختار غير صالح" else "⚠️ Selected phone number is invalid", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        } catch (_: SecurityException) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), 2030)
+            Toast.makeText(this, if (ar) "يرجى السماح بإذن جهات الاتصال ثم المحاولة مرة أخرى" else "Please allow Contacts permission and try again", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, if (ar) "⚠️ تعذر قراءة جهة الاتصال" else "⚠️ Could not read contact", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun launchFajrContactPicker() {
+        try {
+            val pickIntent = Intent(
+                Intent.ACTION_PICK,
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+            )
+            fajrContactPickerLauncher.launch(pickIntent)
+        } catch (_: Exception) {
+            openAddFajrContactDialog()
+        }
+    }
+
     private var cachedAvatarKey: String = ""
     private var cachedAvatarBmp: android.graphics.Bitmap? = null
     private var cachedAiBadgeBmp: android.graphics.Bitmap? = null
@@ -2307,6 +2374,14 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor(if (isDark) "#F5D77A" else "#064E3B"))
             gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12))
         })
+        val pickContactInsideDlgBtn = TextView(this).apply {
+            text = if (ar) "📇 اختيار مباشرة من جهات الاتصال" else "📇 Pick Directly from Contacts"
+            gravity = Gravity.CENTER; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0F766E", "#10B981", 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+        }
+        box.addView(pickContactInsideDlgBtn)
 
         val nameIn = EditText(this).apply {
             hint = if (ar) "اسم الصديق (مثلاً: أحمد)" else "Friend's Name"
@@ -2328,6 +2403,7 @@ class MainActivity : AppCompatActivity() {
 
         val dlg = AlertDialog.Builder(this).setView(box).setCancelable(true).create()
         dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        pickContactInsideDlgBtn.setOnClickListener { dlg.dismiss(); launchFajrContactPicker() }
 
         val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         btnRow.addView(TextView(this).apply {
@@ -5678,8 +5754,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         fajrCard.addView(makeBtn(
-            if (ar) "➕ إضافة صديق لقائمة الفجر" else "➕ Add Friend to Fajr List",
+            if (ar) "📇 اختيار صديق من جهات الاتصال" else "📇 Pick Friend from Contacts",
             "#064E3B", "#10B981"
+        ) {
+            launchFajrContactPicker()
+        })
+        fajrCard.addView(makeBtn(
+            if (ar) "⌨️ أو إدخال رقم يدوياً" else "⌨️ Or Enter Number Manually",
+            btnNeutralBg(), btnNeutralBg(), textPrimary()
         ) {
             openAddFajrContactDialog()
         })

@@ -34,33 +34,33 @@ object PrayerAudioManager {
             id = "makkah",
             titleAr = "أذان المسجد الحرام (الشيخ علي ملا)",
             titleEn = "Makkah Grand Mosque (Ali Mulla)",
-            subtitleAr = "يُحمَّل مرة واحدة ويُحفظ محلياً",
-            subtitleEn = "Downloaded once & cached offline",
-            url = "https://www.islamcan.com/audio/adhan/azan1.mp3"
+            subtitleAr = "التسجيل الأصلي • يُحمَّل مرة واحدة ويُحفظ محلياً",
+            subtitleEn = "Authentic recording • Cached offline",
+            url = "https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/Ali_Ibn_Ahmad_Mala_1_-_Al_Haram_Al_Maki_%28%D8%B9%D9%84%D9%8A_%D8%A8%D9%86_%D8%A3%D8%AD%D9%85%D8%AF_%D9%85%D9%84%D8%A7_-_%D8%A7%D9%84%D8%AD%D8%B1%D9%85_%D8%A7%D9%84%D9%85%D9%83%D9%8A%29.mp3"
         ),
         PrayerAudioPreset(
             id = "madinah",
             titleAr = "أذان المسجد النبوي الشريف",
             titleEn = "Madinah Prophet's Mosque",
-            subtitleAr = "يُحمَّل مرة واحدة ويُحفظ محلياً",
-            subtitleEn = "Downloaded once & cached offline",
-            url = "https://www.islamcan.com/audio/adhan/azan2.mp3"
+            subtitleAr = "التسجيل الأصلي • يُحمَّل مرة واحدة ويُحفظ محلياً",
+            subtitleEn = "Authentic recording • Cached offline",
+            url = "https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/Adhan_Al_Haram_Al_Madani_-_Al_Madinah_1_%28%D8%A3%D8%B0%D8%A7%D9%86_%D8%A7%D9%84%D8%AD%D8%B1%D9%85_%D8%A7%D9%84%D9%85%D8%AF%D9%86%D9%8A_-_%D8%A7%D9%84%D9%85%D8%AF%D9%8A%D9%86%D8%A9_%D8%A7%D9%84%D9%85%D9%86%D9%88%D8%B1%D8%A9%29.mp3"
         ),
         PrayerAudioPreset(
             id = "afasy",
             titleAr = "الشيخ مشاري راشد العفاسي",
             titleEn = "Sheikh Mishary Al-Afasy",
-            subtitleAr = "يُحمَّل مرة واحدة ويُحفظ محلياً",
-            subtitleEn = "Downloaded once & cached offline",
-            url = "https://www.islamcan.com/audio/adhan/azan15.mp3"
+            subtitleAr = "التسجيل الأصلي • يُحمَّل مرة واحدة ويُحفظ محلياً",
+            subtitleEn = "Authentic recording • Cached offline",
+            url = "https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/Mishary_Al_Afasy_-_HQ_%28%D9%85%D8%B4%D8%A7%D8%B1%D9%8A_%D8%A7%D9%84%D8%B9%D9%81%D8%A7%D8%B3%D9%8A%29.mp3"
         ),
         PrayerAudioPreset(
             id = "abdulbasit",
             titleAr = "الشيخ عبد الباسط عبد الصمد",
-            titleEn = "Sheikh Abdul Basit",
-            subtitleAr = "يُحمَّل مرة واحدة ويُحفظ محلياً",
-            subtitleEn = "Downloaded once & cached offline",
-            url = "https://www.islamcan.com/audio/adhan/azan6.mp3"
+            titleEn = "Sheikh Abdul Basit Abdus-Samad",
+            subtitleAr = "التسجيل الأصلي • يُحمَّل مرة واحدة ويُحفظ محلياً",
+            subtitleEn = "Authentic recording • Cached offline",
+            url = "https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/Abdulbasit_Abdusamad_1_-_Egypt_%28%D8%B9%D8%A8%D8%AF_%D8%A7%D9%84%D8%A8%D8%A7%D8%B3%D8%B7_%D8%B9%D8%A8%D8%AF_%D8%A7%D9%84%D8%B5%D9%85%D8%AF_-_%D9%85%D8%B5%D8%B1%29.mp3"
         )
     )
 
@@ -75,11 +75,11 @@ object PrayerAudioManager {
         ),
         PrayerAudioPreset(
             id = "makkah_iqama",
-            titleAr = "إقامة الحرم المكي",
+            titleAr = "إقامة المسجد الحرام",
             titleEn = "Makkah Haram Iqama",
             subtitleAr = "تُحمَّل مرة واحدة وتُحفظ محلياً",
             subtitleEn = "Downloaded once & cached offline",
-            url = "https://www.islamcan.com/audio/adhan/iqamah1.mp3"
+            url = "https://archive.org/download/iqamah_athan/iqamah.mp3"
         ),
         PrayerAudioPreset(
             id = "madinah_iqama",
@@ -87,7 +87,7 @@ object PrayerAudioManager {
             titleEn = "Madinah Mosque Iqama",
             subtitleAr = "تُحمَّل مرة واحدة وتُحفظ محلياً",
             subtitleEn = "Downloaded once & cached offline",
-            url = "https://www.islamcan.com/audio/adhan/iqamah2.mp3"
+            url = "https://archive.org/download/AdzanAroundTheWorld/iqama.mp3"
         )
     )
 
@@ -98,7 +98,7 @@ object PrayerAudioManager {
     }
 
     fun presetCacheFile(context: Context, presetId: String): File {
-        return File(audioDir(context), "preset_${presetId}.mp3")
+        return File(audioDir(context), "preset_v2_${presetId}.mp3")
     }
 
     fun currentLabel(store: PrefsStore, isIqama: Boolean): String {
@@ -149,24 +149,41 @@ object PrayerAudioManager {
     }
 
     fun downloadPresetSync(context: Context, preset: PrayerAudioPreset): Boolean {
-        val urlStr = preset.url ?: return true
+        val initialUrl = preset.url ?: return true
         val target = presetCacheFile(context, preset.id)
         if (target.exists() && target.length() > 4096L) return true
-        val tmp = File(audioDir(context), "tmp_${preset.id}.mp3")
+        val tmp = File(audioDir(context), "tmp_v2_${preset.id}.mp3")
         return try {
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 15_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "MiqatAlMuslim/5.4.5")
+            var currentUrl = initialUrl
+            var conn: HttpURLConnection? = null
+            var hops = 0
+            while (hops < 6) {
+                conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 25_000
+                    instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", "MiqatAlMuslim/5.4.8 (Android)")
+                    setRequestProperty("Accept", "audio/mpeg, audio/*, */*")
+                }
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location")
+                    conn.disconnect()
+                    if (loc.isNullOrBlank()) return false
+                    currentUrl = URL(URL(currentUrl), loc).toString()
+                    hops++
+                    continue
+                }
+                break
             }
-            if (conn.responseCode in 200..299) {
-                conn.inputStream.use { input ->
+            val finalConn = conn ?: return false
+            if (finalConn.responseCode in 200..299) {
+                finalConn.inputStream.use { input ->
                     FileOutputStream(tmp).use { out ->
                         input.copyTo(out)
                     }
                 }
-                conn.disconnect()
+                finalConn.disconnect()
                 if (tmp.exists() && tmp.length() > 4096L) {
                     if (target.exists()) target.delete()
                     tmp.renameTo(target)
@@ -176,7 +193,7 @@ object PrayerAudioManager {
                     false
                 }
             } else {
-                conn.disconnect()
+                finalConn.disconnect()
                 false
             }
         } catch (_: Exception) {

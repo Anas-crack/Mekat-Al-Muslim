@@ -876,10 +876,10 @@ private fun DynamicMosqueSkyCanvas(
                 lineTo(0f, baseTop + 14.dp.toPx())
                 lineTo(w * 0.14f, baseTop + 14.dp.toPx())
                 lineTo(w * 0.14f, baseTop)
-                lineTo(w * 0.24f, baseTop)
-                lineTo(w * 0.24f, baseTop - 16.dp.toPx())
-                lineTo(w * 0.76f, baseTop - 16.dp.toPx())
-                lineTo(w * 0.76f, baseTop)
+                lineTo(w * 0.20f, baseTop)
+                lineTo(w * 0.20f, baseTop - 16.dp.toPx())
+                lineTo(w * 0.80f, baseTop - 16.dp.toPx())
+                lineTo(w * 0.80f, baseTop)
                 lineTo(w * 0.86f, baseTop)
                 lineTo(w * 0.86f, baseTop + 14.dp.toPx())
                 lineTo(w, baseTop + 14.dp.toPx())
@@ -916,22 +916,24 @@ private fun DynamicMosqueSkyCanvas(
             drawPath(centralDome, color = mosqueCol)
             drawGoldCrescentFinial(domeCx, domeTopY - 10.dp.toPx(), 4.2.dp.toPx())
 
-            // Two Side Rounded Domes
+            // Two Side Rounded Domes (seated completely flush inside the 0.20..0.80 upper roof)
             fun drawSideDome(sideCx: Float) {
-                val sw = w * 0.068f
+                val sw = w * 0.062f
                 val sBase = domeBaseY
-                val sTop = sBase - 25.dp.toPx()
+                val sTop = sBase - 24.dp.toPx()
                 val sd = Path().apply {
-                    moveTo(sideCx - sw, sBase + 2f)
-                    cubicTo(sideCx - sw * 1.08f, sBase - 16.dp.toPx(), sideCx - sw * 0.35f, sTop + 2.dp.toPx(), sideCx, sTop)
-                    cubicTo(sideCx + sw * 0.35f, sTop + 2.dp.toPx(), sideCx + sw * 1.08f, sBase - 16.dp.toPx(), sideCx + sw, sBase + 2f)
+                    moveTo(sideCx - sw, sBase + 4.dp.toPx())
+                    lineTo(sideCx - sw, sBase)
+                    cubicTo(sideCx - sw * 1.04f, sBase - 15.dp.toPx(), sideCx - sw * 0.36f, sTop + 2.dp.toPx(), sideCx, sTop)
+                    cubicTo(sideCx + sw * 0.36f, sTop + 2.dp.toPx(), sideCx + sw * 1.04f, sBase - 15.dp.toPx(), sideCx + sw, sBase)
+                    lineTo(sideCx + sw, sBase + 4.dp.toPx())
                     close()
                 }
                 drawPath(sd, color = mosqueCol)
                 drawCircle(Color(0xFFEBC95D), radius = 1.9.dp.toPx(), center = Offset(sideCx, sTop - 3.dp.toPx()))
             }
-            drawSideDome(w * 0.28f)
-            drawSideDome(w * 0.72f)
+            drawSideDome(w * 0.285f)
+            drawSideDome(w * 0.715f)
 
             // Two Tall Flanking Minarets with Dual Balconies & Gold Crescents
             fun drawMinaret(mx: Float) {
