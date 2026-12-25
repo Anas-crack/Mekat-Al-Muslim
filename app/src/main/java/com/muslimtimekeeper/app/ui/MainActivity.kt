@@ -5761,7 +5761,7 @@ class MainActivity : AppCompatActivity() {
         })
         fajrCard.addView(makeBtn(
             if (ar) "⌨️ أو إدخال رقم يدوياً" else "⌨️ Or Enter Number Manually",
-            btnNeutralBg(), btnNeutralBg(), textPrimary()
+            btnNeutralBg(), btnNeutralBg(), if (store.isDarkMode) "#F4F7F5" else "#102A22"
         ) {
             openAddFajrContactDialog()
         })
