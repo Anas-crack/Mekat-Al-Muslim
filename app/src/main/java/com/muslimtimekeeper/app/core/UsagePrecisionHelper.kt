@@ -102,8 +102,7 @@ object UsagePrecisionHelper {
 
                     @Suppress("DEPRECATION")
                     when (ev.eventType) {
-                        UsageEvents.Event.ACTIVITY_RESUMED,
-                        UsageEvents.Event.MOVE_TO_FOREGROUND -> {
+                        UsageEvents.Event.ACTIVITY_RESUMED -> {
                             // Close any other lingering session for a different app to prevent double-counting
                             val iter = activeStart.entries.iterator()
                             while (iter.hasNext()) {
@@ -122,8 +121,7 @@ object UsagePrecisionHelper {
                             lastSeenPkg[pkg] = true
                         }
                         UsageEvents.Event.ACTIVITY_PAUSED,
-                        UsageEvents.Event.ACTIVITY_STOPPED,
-                        UsageEvents.Event.MOVE_TO_BACKGROUND -> {
+                        UsageEvents.Event.ACTIVITY_STOPPED -> {
                             val start = activeStart.remove(pkg)
                             if (start != null) {
                                 val dur = (ts - start).coerceAtLeast(0L)

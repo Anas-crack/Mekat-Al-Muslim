@@ -6303,8 +6303,7 @@ class MainActivity : AppCompatActivity() {
                         val labels = hits.map { m ->
                             val cleanSurah = m.surahName.ifBlank { "سورة ${m.surahNum}" }
                             val snippet = if (m.text.length > 110) m.text.take(110) + "…" else m.text
-                            "📖 $cleanSurah — آية ${m.ayahNum}  (ص ${m.pageNum})
-﴿$snippet﴾"
+                            "📖 $cleanSurah — آية ${m.ayahNum}  (ص ${m.pageNum})\n﴿$snippet﴾"
                         }
                         lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
                         lv.setOnItemClickListener { _, _, pos, _ ->

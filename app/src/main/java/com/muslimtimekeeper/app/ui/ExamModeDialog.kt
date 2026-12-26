@@ -423,8 +423,8 @@ object ExamModeDialog {
         // Fallback structured parser for raw OCR / pasted text lines
         val textBody = normalizeArabicDigits(raw.removePrefix("OCR_TEXT:").trim())
         val dayKeywords = listOf("السبت", "الأحد", "الاحد", "الإثنين", "الاثنين", "الثلاثاء", "الأربعاء", "الاربعاء", "الخميس", "الجمعة", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
-        val dateRegex = Regex("(\d{4})[-/](\d{1,2})[-/](\d{1,2})|(\d{1,2})[-/](\d{1,2})(?:[-/](\d{2,4}))?")
-        val timeRegex = Regex("(\d{1,2}:\d{2}\s*(?:[-–إلى]+\s*\d{1,2}:\d{2})?)")
+        val dateRegex = Regex("(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})|(\\d{1,2})[-/](\\d{1,2})(?:[-/](\\d{2,4}))?")
+        val timeRegex = Regex("(\\d{1,2}:\\d{2}\\s*(?:[-–إلى]+\\s*\\d{1,2}:\\d{2})?)")
 
         var autoIdx = 0
         for (lineRaw in textBody.lines()) {
@@ -469,7 +469,7 @@ object ExamModeDialog {
             if (timeMatch.isNotEmpty()) cleaned = cleaned.replace(timeMatch, " ")
             if (matchedDay != null) cleaned = cleaned.replace(matchedDay, " ", ignoreCase = true)
             cleaned = cleaned.replace(Regex("[|\t]+"), "، ")
-                .replace(Regex("\s{2,}"), " ")
+                .replace(Regex("\\s{2,}"), " ")
                 .trim(' ', '-', ':', '،', ',')
             val dow = c.get(Calendar.DAY_OF_WEEK).coerceIn(1, 7)
             val finalDay = matchedDay ?: (if (isAr) WEEKDAYS_AR[dow] else WEEKDAYS_EN[dow])
@@ -494,8 +494,7 @@ object ExamModeDialog {
             AlertDialog.Builder(context)
                 .setTitle(if (arAsk) "🎓 تفعيل وضع الامتحان" else "🎓 Activate Exam Mode")
                 .setMessage(
-                    if (arAsk) "لمن تريد تفعيل وضع الامتحان وخطة المذاكرة؟
-يمكنك تفعيله لنفسك أو لتنظيم جدول مراجعة ومذاكرة لابنك."
+                    if (arAsk) "لمن تريد تفعيل وضع الامتحان وخطة المذاكرة؟\nيمكنك تفعيله لنفسك أو لتنظيم جدول مراجعة ومذاكرة لابنك."
                     else "Who would you like to enable Exam Mode and the study schedule for?"
                 )
                 .setPositiveButton(if (arAsk) "👦 لابني (جدول ومراجعة للأبناء)" else "👦 For My Child") { _, _ ->
