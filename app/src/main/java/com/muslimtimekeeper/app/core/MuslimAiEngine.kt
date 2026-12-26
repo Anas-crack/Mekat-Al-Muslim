@@ -1454,7 +1454,7 @@ object MuslimAiEngine {
         if (base64Jpeg.isBlank()) return null
         val instruction =
             "Read this exam timetable image carefully. Extract EVERY exam day row into a strict JSON array ONLY (no markdown fences, no extra text). " +
-            "Schema: [{"date":"YYYY-MM-DD","day":"Arabic day name like السبت","subjects":["Subject 1","Subject 2"],"time":"09:00 - 11:00"}]. " +
+            "Schema: [{\"date\":\"YYYY-MM-DD\",\"day\":\"Arabic day name like السبت\",\"subjects\":[\"Subject 1\",\"Subject 2\"],\"time\":\"09:00 - 11:00\"}]. " +
             "If the year is not visible, use $defaultYear. Preserve exact Arabic subject names and exam hours. Return [] if unreadable."
 
         // 1. Gemini Vision API
