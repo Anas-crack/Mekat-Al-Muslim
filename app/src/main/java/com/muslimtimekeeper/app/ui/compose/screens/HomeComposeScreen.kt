@@ -213,6 +213,39 @@ fun HomeComposeScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            // v5.5.1: Optional Developer Announcement Banner (set via Developer Mode, app-level only)
+            val devBanner = store.devAnnouncementBanner.trim()
+            if (devBanner.isNotEmpty()) {
+                MiqatSurfaceCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    cornerRadius = 18.dp,
+                    containerColor = Color(0xFF0E2A22),
+                    borderColor = extra.gold.copy(alpha = 0.85f),
+                    borderWidth = 1.4.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = "📢", fontSize = 20.sp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = devBanner,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 20.sp
+                            ),
+                            color = Color(0xFFF5D77A),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
             // Seasonal Ramadan / Eid Hero Banner (styled in Modern Islamic Minimalism)
             if (activeSeason == "RAMADAN" || activeSeason == "EID") {
                 val isRamadan = activeSeason == "RAMADAN"

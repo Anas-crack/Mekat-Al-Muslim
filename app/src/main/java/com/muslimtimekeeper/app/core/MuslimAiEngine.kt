@@ -1530,35 +1530,67 @@ object MuslimAiEngine {
             }
         }
 
-        // 3. Free OCR.space fallback (Arabic/English OCR engine 2 -> returns raw text for structured parser)
+        // 3. Free Vision AI (Pollinations OpenAI-compatible Vision — reads official Arabic exam tables directly!)
         try {
-            val formBody = "base64Image=" + URLEncoder.encode("data:image/jpeg;base64,$base64Jpeg", "UTF-8") +
-                "&language=ara&isOverlayRequired=false&OCREngine=2&isTable=true"
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL("https://api.ocr.space/parse/image").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    doOutput = true
-                    connectTimeout = 20000
-                    readTimeout = 20000
-                    setRequestProperty("apikey", "helloworld")
-                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-                    setRequestProperty("User-Agent", "MiqatAlMuslim/5.5")
+            val contentArr = JSONArray()
+                .put(JSONObject().put("type", "text").put("text", instruction))
+                .put(
+                    JSONObject()
+                        .put("type", "image_url")
+                        .put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$base64Jpeg"))
+                )
+            val body = JSONObject()
+                .put("model", "openai")
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr)))
+                .toString()
+            val resp = httpPostJson(
+                "https://text.pollinations.ai/openai",
+                body,
+                timeoutMs = 28000
+            )
+            if (!resp.isNullOrBlank()) {
+                val txt = JSONObject(resp)
+                    .optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("message")?.optString("content", "").orEmpty()
+                if (txt.contains("[") && txt.contains("]")) {
+                    val extractedJson = txt.substring(txt.indexOf('['), txt.lastIndexOf(']') + 1)
+                    if (extractedJson.length > 10) return extractedJson
                 }
-                conn.outputStream.use { it.write(formBody.toByteArray(Charsets.UTF_8)) }
-                if (conn.responseCode in 200..299) {
-                    val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
-                    val parsedText = JSONObject(raw)
-                        .optJSONArray("ParsedResults")?.optJSONObject(0)
-                        ?.optString("ParsedText", "").orEmpty().trim()
-                    if (parsedText.isNotBlank()) {
-                        return "OCR_TEXT:$parsedText"
-                    }
-                }
-            } finally {
-                try { conn?.disconnect() } catch (_: Exception) { }
             }
         } catch (_: Exception) {
+        }
+
+        // 4. Free OCR.space fallback — MUST use OCREngine=1 because Engine 2 does NOT support Arabic (ara)!
+        for (isTableMode in listOf(true, false)) {
+            try {
+                val formBody = "base64Image=" + URLEncoder.encode("data:image/jpeg;base64,$base64Jpeg", "UTF-8") +
+                    "&language=ara&isOverlayRequired=false&OCREngine=1&scale=true&isTable=$isTableMode"
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL("https://api.ocr.space/parse/image").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        doOutput = true
+                        connectTimeout = 25000
+                        readTimeout = 25000
+                        setRequestProperty("apikey", "helloworld")
+                        setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                        setRequestProperty("User-Agent", "MiqatAlMuslim/5.5.1")
+                    }
+                    conn.outputStream.use { it.write(formBody.toByteArray(Charsets.UTF_8)) }
+                    if (conn.responseCode in 200..299) {
+                        val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                        val parsedText = JSONObject(raw)
+                            .optJSONArray("ParsedResults")?.optJSONObject(0)
+                            ?.optString("ParsedText", "").orEmpty().trim()
+                        if (parsedText.isNotBlank()) {
+                            return "OCR_TEXT:$parsedText"
+                        }
+                    }
+                } finally {
+                    try { conn?.disconnect() } catch (_: Exception) { }
+                }
+            } catch (_: Exception) {
+            }
         }
 
         return null

@@ -6204,13 +6204,30 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(8))
         })
 
-        val toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val toolsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        val toolsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        toolsScroll.addView(toolsRow)
         fun addTool(lbl: String, onClick: () -> Unit) {
-            val b = Button(this).apply {
-                text = lbl; isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
-                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+            val b = TextView(this).apply {
+                text = lbl
+                textSize = 12.5f
+                setTypeface(null, Typeface.BOLD)
+                maxLines = 1
+                gravity = Gravity.CENTER
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
                 setTextColor(Color.parseColor(btnNeutralFg()))
-                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(4); marginEnd = dp(4) }
                 setOnClickListener { onClick() }
             }
             toolsRow.addView(b)
@@ -6243,79 +6260,181 @@ class MainActivity : AppCompatActivity() {
         }
 
         addTool(Strings.tr(store.appLanguage, "🔍 بالآية", "🔍 Ayah")) {
-            val dlgCol = LinearLayout(this).apply {
+            val arQ = store.isArabic
+            val dlg = Dialog(this)
+            dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+            dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+            val shell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutDirection = if (arQ) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                setPadding(dp(18), dp(18), dp(18), dp(14))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.parseColor("#0A1F18"), Color.parseColor("#0B1324"))
+                ).apply {
+                    cornerRadius = dp(24).toFloat()
+                    setStroke(dp(2), Color.parseColor("#D4AF37"))
+                }
             }
-            val hintTv = TextView(this).apply {
+
+            val hdrRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            }
+            hdrRow.addView(TextView(this).apply {
+                text = Strings.tr(store.appLanguage, "📖 البحث الدقيق بالآية في المصحف", "📖 Exact Quran Verse Search")
+                textSize = 16.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#F5D77A"))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            hdrRow.addView(TextView(this).apply {
+                text = "✕"
+                textSize = 16f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#33FFFFFF"))
+                    cornerRadius = dp(18).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                setOnClickListener { dlg.dismiss() }
+            })
+            shell.addView(hdrRow)
+
+            shell.addView(TextView(this).apply {
                 text = Strings.tr(
                     store.appLanguage,
-                    "اكتب أي جزء من الآية (بدون تشكيل) للوصول إليها فوراً في المصحف:",
-                    "Type any part of an Ayah in Arabic to jump directly to its page:"
+                    "اكتب كلمات الآية بالترتيب (بدون تشكيل) للانتقال الفوري لصفحتها:",
+                    "Type words of the Ayah in order (Arabic) to jump straight to its page:"
                 )
                 textSize = 12f
-                setTextColor(textMuted())
-                setPadding(0, 0, 0, dp(6))
-            }
+                setTextColor(Color.parseColor("#CBD5E1"))
+                setPadding(0, 0, 0, dp(8))
+            })
+
             val searchIn = EditText(this).apply {
-                hint = Strings.tr(store.appLanguage, "مثال: ان المتقين عند ربهم جنات النعيم", "e.g. ان المتقين عند ربهم")
+                hint = Strings.tr(store.appLanguage, "مثال: إن الله مع الذين اتقوا", "e.g. إن الله مع الذين اتقوا")
                 setSingleLine(true)
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.parseColor("#94A3B8"))
+                textSize = 14.5f
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#132638"))
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), Color.parseColor("#D4AF37"))
+                }
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
             }
+            shell.addView(searchIn)
+
             val countTv = TextView(this).apply {
-                text = ""
-                textSize = 11.5f
+                text = Strings.tr(store.appLanguage, "اكتب كلمتين أو أكثر لبدء البحث الدقيق...", "Type 2+ characters to start exact search...")
+                textSize = 12f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(accentCol())
-                setPadding(0, dp(4), 0, dp(4))
+                setTextColor(Color.parseColor("#34D399"))
+                setPadding(dp(4), 0, dp(4), dp(8))
             }
-            val lv = ListView(this).apply {
+            shell.addView(countTv)
+
+            val resScroll = ScrollView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(360))
             }
-            dlgCol.addView(hintTv)
-            dlgCol.addView(searchIn)
-            dlgCol.addView(countTv)
-            dlgCol.addView(lv)
-
-            val dlg = AlertDialog.Builder(this)
-                .setTitle(Strings.tr(store.appLanguage, "🔍 البحث بالآية في المصحف الشريف", "🔍 Quran Verse Search"))
-                .setView(dlgCol)
-                .setNegativeButton(s("cancel"), null)
-                .create()
+            val resContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            resScroll.addView(resContainer)
+            shell.addView(resScroll)
 
             var latestSeq = 0
+            var pendingRunnable: Runnable? = null
             fun runSearch(q: String) {
                 val seq = ++latestSeq
-                if (q.trim().length < 2) {
-                    countTv.text = Strings.tr(store.appLanguage, "اكتب كلمتين أو أكثر للبحث السريع...", "Type 2+ characters to search...")
-                    lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, emptyList<String>())
+                val trimmed = q.trim()
+                if (trimmed.length < 2) {
+                    resContainer.removeAllViews()
+                    countTv.text = Strings.tr(store.appLanguage, "اكتب كلمتين أو أكثر لبدء البحث الدقيق...", "Type 2+ characters to start exact search...")
+                    countTv.setTextColor(Color.parseColor("#34D399"))
                     return
                 }
-                countTv.text = Strings.tr(store.appLanguage, "⏳ جاري البحث في 604 صفحة...", "⏳ Searching 604 pages...")
+                countTv.text = Strings.tr(store.appLanguage, "⏳ جاري البحث الدقيق في المصحف...", "⏳ Searching 604 pages...")
+                countTv.setTextColor(Color.parseColor("#F5D77A"))
                 Thread {
-                    val hits = QuranVerseSearchHelper.search(this, q, limit = 40)
+                    val hits = QuranVerseSearchHelper.search(this, trimmed, limit = 35)
                     runOnUiThread {
                         if (seq != latestSeq || !dlg.isShowing) return@runOnUiThread
-                        countTv.text = if (hits.isEmpty()) {
-                            Strings.tr(store.appLanguage, "لا توجد آيات مطابقة لهذا النص.", "No matching verses found.")
-                        } else {
-                            Strings.tr(store.appLanguage, "تم العثور على ${hits.size} نتيجة (اضغط للانتقال للصفحة):", "Found ${hits.size} matches (tap to jump):")
+                        resContainer.removeAllViews()
+                        if (hits.isEmpty()) {
+                            countTv.text = Strings.tr(
+                                store.appLanguage,
+                                "⚠️ لم يتم العثور على آية مطابقة — تأكد من صحة الكلمات أو الإملاء.",
+                                "⚠️ No matching Ayah found — check spelling or word order."
+                            )
+                            countTv.setTextColor(Color.parseColor("#FCA5A5"))
+                            resContainer.addView(TextView(this).apply {
+                                text = Strings.tr(
+                                    store.appLanguage,
+                                    "تلميح: اكتب الكلمات كما تنطق في الآية بالترتيب (مثلاً: «إن الله مع الذين اتقوا» أو «إن المتقين عند ربهم»).",
+                                    "Tip: Type consecutive words from the verse in order."
+                                )
+                                textSize = 12.5f
+                                setTextColor(Color.parseColor("#94A3B8"))
+                                gravity = Gravity.CENTER
+                                setPadding(dp(14), dp(24), dp(14), dp(24))
+                            })
+                            return@runOnUiThread
                         }
-                        val labels = hits.map { m ->
+
+                        countTv.text = Strings.tr(
+                            store.appLanguage,
+                            "✅ تم العثور على ${hits.size} آية مطابقة (اضغط للانتقال للصفحة):",
+                            "✅ Found ${hits.size} matching verses (tap to open page):"
+                        )
+                        countTv.setTextColor(Color.parseColor("#34D399"))
+
+                        for (m in hits) {
                             val cleanSurah = m.surahName.ifBlank { "سورة ${m.surahNum}" }
-                            val snippet = if (m.text.length > 110) m.text.take(110) + "…" else m.text
-                            "📖 $cleanSurah — آية ${m.ayahNum}  (ص ${m.pageNum})\n﴿$snippet﴾"
-                        }
-                        lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
-                        lv.setOnItemClickListener { _, _, pos, _ ->
-                            val chosen = hits[pos]
-                            store.lastMushafPage = chosen.pageNum
-                            dlg.dismiss()
-                            Toast.makeText(
-                                this,
-                                Strings.tr(store.appLanguage, "📖 ${chosen.surahName} — آية ${chosen.ayahNum} (صفحة ${chosen.pageNum})", "📖 Page ${chosen.pageNum}, Ayah ${chosen.ayahNum}"),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            renderTab(1)
+                            val card = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL
+                                setPadding(dp(14), dp(11), dp(14), dp(11))
+                                background = GradientDrawable().apply {
+                                    setColor(Color.parseColor("#112233"))
+                                    cornerRadius = dp(14).toFloat()
+                                    setStroke(dp(1), Color.parseColor("#38D4AF37"))
+                                }
+                                layoutParams = LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT
+                                ).apply { bottomMargin = dp(8) }
+                                setOnClickListener {
+                                    store.lastMushafPage = m.pageNum
+                                    dlg.dismiss()
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        Strings.tr(store.appLanguage, "📖 $cleanSurah — آية ${m.ayahNum} (صفحة ${m.pageNum})", "📖 Page ${m.pageNum}, Ayah ${m.ayahNum}"),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    renderTab(1)
+                                }
+                            }
+                            card.addView(TextView(this).apply {
+                                text = "🕌 $cleanSurah  •  آية ${m.ayahNum}  •  صفحة ${m.pageNum}"
+                                textSize = 12f
+                                setTypeface(null, Typeface.BOLD)
+                                setTextColor(Color.parseColor("#F5D77A"))
+                                setPadding(0, 0, 0, dp(4))
+                            })
+                            card.addView(TextView(this).apply {
+                                text = "﴿${m.text}﴾"
+                                textSize = 14.5f
+                                setTextColor(Color.WHITE)
+                                setLineSpacing(dp(3).toFloat(), 1.2f)
+                            })
+                            resContainer.addView(card)
                         }
                     }
                 }.start()
@@ -6323,9 +6442,18 @@ class MainActivity : AppCompatActivity() {
 
             searchIn.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { runSearch(s?.toString() ?: "") }
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
+                    pendingRunnable?.let { uiHandler.removeCallbacks(it) }
+                    val txt = s?.toString() ?: ""
+                    val r = Runnable { runSearch(txt) }
+                    pendingRunnable = r
+                    uiHandler.postDelayed(r, 220L)
+                }
                 override fun afterTextChanged(s: Editable?) {}
             })
+
+            dlg.setContentView(shell)
+            dlg.window?.setLayout((resources.displayMetrics.widthPixels * 0.94f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
             dlg.show()
         }
 
@@ -6351,7 +6479,7 @@ class MainActivity : AppCompatActivity() {
             store.mushafNightMode = !store.mushafNightMode
             renderTab(1)
         }
-        barCard.addView(toolsRow)
+        barCard.addView(toolsScroll)
         // Smart Automatic Mushaf Bookmark Bar:
         // - If no bookmark -> saves here
         // - If bookmark is on another page -> jumps straight back to bookmark (never deletes!)

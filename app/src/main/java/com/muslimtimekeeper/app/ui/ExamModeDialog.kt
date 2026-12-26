@@ -354,11 +354,11 @@ object ExamModeDialog {
             context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
             val maxDim = maxOf(opts.outWidth, opts.outHeight).coerceAtLeast(1)
             var sample = 1
-            while (maxDim / sample > 1400) sample *= 2
+            while (maxDim / sample > 1100) sample *= 2
             val decOpts = BitmapFactory.Options().apply { inSampleSize = sample }
             val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decOpts) } ?: return null
             val baos = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+            bmp.compress(Bitmap.CompressFormat.JPEG, 72, baos)
             bmp.recycle()
             Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
         } catch (_: Exception) {
@@ -420,34 +420,63 @@ object ExamModeDialog {
 
         if (result.isNotEmpty()) return result.sortedBy { it.dateMs }
 
-        // Fallback structured parser for raw OCR / pasted text lines
+        // Fallback multi-line table-aware parser for official Arabic/English exam timetables
         val textBody = normalizeArabicDigits(raw.removePrefix("OCR_TEXT:").trim())
         val dayKeywords = listOf("السبت", "الأحد", "الاحد", "الإثنين", "الاثنين", "الثلاثاء", "الأربعاء", "الاربعاء", "الخميس", "الجمعة", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
-        val dateRegex = Regex("(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})|(\\d{1,2})[-/](\\d{1,2})(?:[-/](\\d{2,4}))?")
-        val timeRegex = Regex("(\\d{1,2}:\\d{2}\\s*(?:[-–إلى]+\\s*\\d{1,2}:\\d{2})?)")
+        val subjectKeywords = listOf(
+            "القرآن", "قرآن", "عربي", "اللغة العربية", "لغة عربية", "رياضيات", "الرياضيات", "علوم", "العلوم",
+            "دراسات", "الدراسات", "إنجليزي", "انجليزي", "اللغة الإنجليزية", "تكنولوجيا", "مهارات", "تربية دينية",
+            "التربية الدينية", "فقه", "الفقه", "توحيد", "تفسير", "حديث", "نحو", "صرف", "أصول الدين", "اصول الدين",
+            "مطالعة", "إنشاء", "انشاء", "إملاء", "خط", "حاسب", "فيزياء", "كيمياء", "أحياء", "جبر", "هندسة",
+            "تاريخ", "جغرافيا", "فلسفة", "فرنسي", "ألماني", "Math", "English", "Science", "Arabic"
+        )
+        val dateRegex = Regex("(\\d{4})\\s*[-/.]\\s*(\\d{1,2})\\s*[-/.]\\s*(\\d{1,2})|(\\d{1,2})\\s*[-/.]\\s*(\\d{1,2})(?:\\s*[-/.]\\s*(\\d{2,4}))?")
+        val timeRegex = Regex("(\\d{1,2}[:.]\\d{2}\\s*(?:[-–إلى]+\\s*\\d{1,2}[:.]\\d{2})?)")
 
+        val allLines = textBody.lines().map { it.trim() }.filter { it.length >= 2 }
         var autoIdx = 0
-        for (lineRaw in textBody.lines()) {
-            val line = lineRaw.trim()
-            if (line.length < 4) continue
+        var idx = 0
+        while (idx < allLines.size) {
+            val line = allLines[idx]
             val mDate = dateRegex.find(line)
             val matchedDay = dayKeywords.firstOrNull { line.contains(it, ignoreCase = true) }
-            if (mDate == null && matchedDay == null) continue
+            if (mDate == null && matchedDay == null) {
+                idx++
+                continue
+            }
+
+            val combinedParts = mutableListOf(line)
+            var look = idx + 1
+            while (look < allLines.size && look <= idx + 2) {
+                val nxt = allLines[look]
+                val nxtHasDate = dateRegex.find(nxt) != null
+                val nxtHasDay = dayKeywords.any { nxt.contains(it, ignoreCase = true) }
+                if (nxtHasDate || nxtHasDay) break
+                if (subjectKeywords.any { nxt.contains(it, ignoreCase = true) } || timeRegex.find(nxt) != null) {
+                    combinedParts.add(nxt)
+                    look++
+                } else {
+                    break
+                }
+            }
+            val block = combinedParts.joinToString(" | ")
+            idx = look
 
             val c = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }
-            if (mDate != null) {
+            val blockDate = mDate ?: dateRegex.find(block)
+            if (blockDate != null) {
                 try {
-                    if (mDate.groupValues[1].isNotEmpty()) {
-                        val y = mDate.groupValues[1].toInt()
-                        val m = mDate.groupValues[2].toInt().coerceIn(1, 12)
-                        val d = mDate.groupValues[3].toInt().coerceIn(1, 31)
+                    if (blockDate.groupValues[1].isNotEmpty()) {
+                        val y = blockDate.groupValues[1].toInt()
+                        val m = blockDate.groupValues[2].toInt().coerceIn(1, 12)
+                        val d = blockDate.groupValues[3].toInt().coerceIn(1, 31)
                         c.set(y, m - 1, d)
                     } else {
-                        val d = mDate.groupValues[4].toInt().coerceIn(1, 31)
-                        val m = mDate.groupValues[5].toInt().coerceIn(1, 12)
-                        val yRaw = mDate.groupValues[6]
+                        val d = blockDate.groupValues[4].toInt().coerceIn(1, 31)
+                        val m = blockDate.groupValues[5].toInt().coerceIn(1, 12)
+                        val yRaw = blockDate.groupValues[6]
                         val y = when {
                             yRaw.length == 4 -> yRaw.toInt()
                             yRaw.length == 2 -> 2000 + yRaw.toInt()
@@ -463,12 +492,12 @@ object ExamModeDialog {
             }
             autoIdx++
 
-            val timeMatch = timeRegex.find(line)?.value?.trim().orEmpty()
-            var cleaned = line
-            if (mDate != null) cleaned = cleaned.replace(mDate.value, " ")
+            val timeMatch = timeRegex.find(block)?.value?.trim().orEmpty()
+            var cleaned = block
+            if (blockDate != null) cleaned = cleaned.replace(blockDate.value, " ")
             if (timeMatch.isNotEmpty()) cleaned = cleaned.replace(timeMatch, " ")
             if (matchedDay != null) cleaned = cleaned.replace(matchedDay, " ", ignoreCase = true)
-            cleaned = cleaned.replace(Regex("[|\t]+"), "، ")
+            cleaned = cleaned.replace(Regex("[|\\t]+"), "، ")
                 .replace(Regex("\\s{2,}"), " ")
                 .trim(' ', '-', ':', '،', ',')
             val dow = c.get(Calendar.DAY_OF_WEEK).coerceIn(1, 7)
@@ -488,25 +517,134 @@ object ExamModeDialog {
         onLaunchVoice: ((String) -> Unit) -> Unit,
         onPickExamImage: ((Uri) -> Unit) -> Unit = {}
     ) {
-        // v5.5.0: Adults (>20) can opt-in to Exam Mode for themselves ("لنفسي") or for their child ("لابني")
+        // v5.5.1: Gorgeous Miqat-styled Dialog for Adults (>20) choosing "لنفسي" or "لابني"
         if (store.userAge > 20 && store.examModeTarget.isBlank()) {
             val arAsk = store.isArabic
-            AlertDialog.Builder(context)
-                .setTitle(if (arAsk) "🎓 تفعيل وضع الامتحان" else "🎓 Activate Exam Mode")
-                .setMessage(
-                    if (arAsk) "لمن تريد تفعيل وضع الامتحان وخطة المذاكرة؟\nيمكنك تفعيله لنفسك أو لتنظيم جدول مراجعة ومذاكرة لابنك."
-                    else "Who would you like to enable Exam Mode and the study schedule for?"
-                )
-                .setPositiveButton(if (arAsk) "👦 لابني (جدول ومراجعة للأبناء)" else "👦 For My Child") { _, _ ->
-                    store.examModeTarget = "child"
-                    show(context, store, onLaunchVoice, onPickExamImage)
+            val dm = context.resources.displayMetrics.density
+            fun sdp(v: Int): Int = (v * dm).toInt()
+            val askDlg = Dialog(context)
+            askDlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+            askDlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+            val shell = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutDirection = if (arAsk) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                setPadding(sdp(22), sdp(22), sdp(22), sdp(18))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.parseColor("#0B162C"), Color.parseColor("#0F233A"))
+                ).apply {
+                    cornerRadius = 24f * dm
+                    setStroke(sdp(2), Color.parseColor("#D4AF37"))
                 }
-                .setNegativeButton(if (arAsk) "👨‍🎓 لنفسي" else "👨‍🎓 For Myself") { _, _ ->
-                    store.examModeTarget = "self"
-                    show(context, store, onLaunchVoice, onPickExamImage)
+            }
+
+            shell.addView(TextView(context).apply {
+                text = "🎓"
+                textSize = 36f
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, sdp(6))
+            })
+            shell.addView(TextView(context).apply {
+                text = if (arAsk) "تفعيل وضع الامتحان والمذاكرة" else "Activate Exam & Study Mode"
+                textSize = 18f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#F5D77A"))
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, sdp(6))
+            })
+            shell.addView(TextView(context).apply {
+                text = if (arAsk) {
+                    "لمن تريد تفعيل وضع الامتحان وخطة لمّ المنهج؟\nاختر «لابني» لتنظيم مراجعة وجدول للأبناء، أو «لنفسي» لدراستك الخاصة."
+                } else {
+                    "Who would you like to enable Exam Mode and the study schedule for?"
                 }
-                .setNeutralButton(if (arAsk) "إلغاء" else "Cancel", null)
-                .show()
+                textSize = 13f
+                setTextColor(Color.parseColor("#CBD5E1"))
+                gravity = Gravity.CENTER
+                setLineSpacing(3f * dm, 1.15f)
+                setPadding(0, 0, 0, sdp(18))
+            })
+
+            fun makeChoiceCard(emoji: String, title: String, subtitle: String, c1: String, c2: String, onClick: () -> Unit): LinearLayout {
+                return LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(sdp(16), sdp(14), sdp(16), sdp(14))
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(Color.parseColor(c1), Color.parseColor(c2))
+                    ).apply {
+                        cornerRadius = 18f * dm
+                        setStroke(sdp(1), Color.parseColor("#55FFFFFF"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = sdp(10) }
+                    addView(TextView(context).apply {
+                        text = emoji
+                        textSize = 26f
+                        setPadding(0, 0, sdp(12), 0)
+                    })
+                    val txtCol = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    txtCol.addView(TextView(context).apply {
+                        text = title
+                        textSize = 15f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(Color.WHITE)
+                    })
+                    txtCol.addView(TextView(context).apply {
+                        text = subtitle
+                        textSize = 11.5f
+                        setTextColor(Color.parseColor("#E2E8F0"))
+                        setPadding(0, sdp(2), 0, 0)
+                    })
+                    addView(txtCol)
+                    setOnClickListener { onClick() }
+                }
+            }
+
+            shell.addView(makeChoiceCard(
+                emoji = "👦",
+                title = if (arAsk) "تفعيل وضع الامتحان لابني" else "Enable for My Child",
+                subtitle = if (arAsk) "تجهيز جدول الامتحانات وخطة مراجعة ومذاكرة لابنك" else "Set up exams timetable & revision plan for your child",
+                c1 = "#047857",
+                c2 = "#10B981"
+            ) {
+                store.examModeTarget = "child"
+                askDlg.dismiss()
+                show(context, store, onLaunchVoice, onPickExamImage)
+            })
+
+            shell.addView(makeChoiceCard(
+                emoji = "👨‍🎓",
+                title = if (arAsk) "تفعيل وضع الامتحان لنفسي" else "Enable for Myself",
+                subtitle = if (arAsk) "تنظيم جدولك الدراسي وخطة لمّ المنهج الخاصة بك" else "Organize your own study schedule & catch-up plan",
+                c1 = "#1D4ED8",
+                c2 = "#0284C7"
+            ) {
+                store.examModeTarget = "self"
+                askDlg.dismiss()
+                show(context, store, onLaunchVoice, onPickExamImage)
+            })
+
+            shell.addView(TextView(context).apply {
+                text = if (arAsk) "إلغاء" else "Cancel"
+                textSize = 13.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#94A3B8"))
+                gravity = Gravity.CENTER
+                setPadding(sdp(12), sdp(10), sdp(12), sdp(6))
+                setOnClickListener { askDlg.dismiss() }
+            })
+
+            askDlg.setContentView(shell)
+            askDlg.window?.setLayout((context.resources.displayMetrics.widthPixels * 0.90f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+            askDlg.show()
             return
         }
         val ar = store.isArabic
