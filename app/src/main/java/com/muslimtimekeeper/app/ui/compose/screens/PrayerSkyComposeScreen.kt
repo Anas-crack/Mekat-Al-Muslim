@@ -226,23 +226,42 @@ fun PrayerSkyComposeHeaderAndSelector(
     val liveActivePhase = remember(prayerTimesMap, displayTimesMap, nowMs / 30_000L) {
         val fajrMs = prayerTimesMap["Fajr"]?.timeInMillis ?: 0L
         val sunriseMs = displayTimesMap["Sunrise"]?.timeInMillis ?: (fajrMs + 85L * 60_000L)
+        val dhuhrMs = prayerTimesMap["Dhuhr"]?.timeInMillis ?: 0L
         val asrMs = prayerTimesMap["Asr"]?.timeInMillis ?: 0L
         val maghribMs = prayerTimesMap["Maghrib"]?.timeInMillis ?: 0L
         val ishaMs = prayerTimesMap["Isha"]?.timeInMillis ?: 0L
+        val twoHoursMs = 2L * 60L * 60L * 1000L
         val approachMs = 15L * 60_000L
+
+        // v5.5.0 Smart 2-Hour Window:
+        // After a prayer starts, keep it active for up to 2 hours (or until approaching the next prayer).
+        // Once 2 hours have elapsed (e.g. Dhuhr + 2h -> Asr, Isha + 2h -> tomorrow's Fajr), advance automatically!
+        val fajrEnd = minOf(sunriseMs, fajrMs + twoHoursMs)
+        val dhuhrEnd = minOf(asrMs - approachMs, dhuhrMs + twoHoursMs)
+        val asrEnd = minOf(maghribMs - approachMs, asrMs + twoHoursMs)
+        val maghribEnd = minOf(ishaMs - approachMs, maghribMs + twoHoursMs)
+        val ishaEnd = ishaMs + twoHoursMs
+
         when {
-            nowMs < fajrMs - approachMs -> SkyPrayerPhase.ISHA
-            nowMs < sunriseMs -> SkyPrayerPhase.FAJR
-            nowMs < asrMs - approachMs -> SkyPrayerPhase.DHUHR
-            nowMs < maghribMs - approachMs -> SkyPrayerPhase.ASR
-            nowMs < ishaMs - approachMs -> SkyPrayerPhase.MAGHRIB
-            else -> SkyPrayerPhase.ISHA
+            nowMs < fajrEnd -> SkyPrayerPhase.FAJR
+            nowMs < dhuhrEnd -> SkyPrayerPhase.DHUHR
+            nowMs < asrEnd -> SkyPrayerPhase.ASR
+            nowMs < maghribEnd -> SkyPrayerPhase.MAGHRIB
+            nowMs < ishaEnd -> SkyPrayerPhase.ISHA
+            else -> SkyPrayerPhase.FAJR // 2 hours after Isha -> upcoming Fajr of the new day
         }
     }
     var manualSelectedPhase by remember { mutableStateOf<SkyPrayerPhase?>(null) }
     val selectedPhase = manualSelectedPhase ?: liveActivePhase
 
-    val selectedPrayerMs = prayerTimesMap[selectedPhase.key]?.timeInMillis
+    val ishaMsToday = prayerTimesMap["Isha"]?.timeInMillis ?: Long.MAX_VALUE
+    val rawSelectedMs = prayerTimesMap[selectedPhase.key]?.timeInMillis
+    // v5.5.0 Fix: After Isha has passed, selecting/viewing Fajr targets TOMORROW's Fajr (+24h), never today's passed Fajr!
+    val selectedPrayerMs = if (selectedPhase == SkyPrayerPhase.FAJR && rawSelectedMs != null && nowMs > ishaMsToday) {
+        rawSelectedMs + 86_400_000L
+    } else {
+        rawSelectedMs
+    }
     val diffMs = (selectedPrayerMs ?: nowMs) - nowMs
     val isUpcoming = diffMs >= 0L
     val absSec = abs(diffMs) / 1000L

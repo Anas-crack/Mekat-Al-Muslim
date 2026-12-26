@@ -1314,16 +1314,254 @@ object MuslimAiEngine {
         }
     }
 
-    fun generateStudyPlan(grade: String, subjects: String, isAr: Boolean): String {
-        return if (isAr) {
-            "📅 خطة لمّ المنهج ليلة الامتحان ($grade — $subjects):\n\n" +
-                "• 🕓 العصر – المغرب: مراجعة الملخصات والقوانين والتعريفات الأساسية (فقرتان × 45 دقيقة + 10 دقائق راحة).\n" +
-                "• 🌆 المغرب – العشاء: حل امتحانين من الأعوام السابقة بتركيز ومراجعة الأخطاء.\n" +
-                "• 🌙 بعد العشاء: تثبيت النقاط الصعبة فقط في 40 دقيقة، ثم النوم مبكراً مع أذكار النوم.\n" +
-                "• 🌅 بعد الفجر: قراءة سريعة للورقة التلخيصية ودعاء التوفيق قبل اللجنة."
-        } else {
-            "📅 Night-Before Study Plan ($grade — $subjects):\n• Study in 45-min focused blocks + 10-min breaks.\n• Review key summaries first, then solve 2 past exam papers.\n• Sleep early and do a quick 20-min review after Fajr."
+    /**
+     * v5.5.0 Upgraded Curriculum Catch-Up Robot ("روبوت لمّ المنهج المتقدم")
+     * Supports 3 intensity modes ("full" = منهج كامل, "review" = مراجعة نهائية, "night" = ليلة الامتحان),
+     * customizable daily study hours (4/6/8h), prayer-aligned focus blocks (50/10 Pomodoro + active recall + past papers),
+     * and live AI enhancement when an API key is configured.
+     */
+    fun generateStudyPlan(
+        grade: String,
+        subjects: String,
+        isAr: Boolean,
+        mode: String = "night",
+        dailyHours: Int = 6,
+        track: String = ""
+    ): String {
+        val subsList = subjects.split("+", "،", ",").map { it.trim() }.filter { it.isNotEmpty() }
+        val subsDisplay = if (subsList.isEmpty()) (if (isAr) "المواد المقررة" else "Scheduled Subjects") else subsList.joinToString(" + ")
+        val modeLabelAr = when (mode) {
+            "full" -> "لمّ المنهج الكامل (خطة مكثفة)"
+            "review" -> "المراجعة النهائية وحل الامتحانات"
+            else -> "خطة ليلة الامتحان السريعة"
         }
+        val modeLabelEn = when (mode) {
+            "full" -> "Full Curriculum Catch-Up"
+            "review" -> "Final Revision & Past Papers"
+            else -> "Night-Before Intensive Plan"
+        }
+
+        // If user has a Gemini/OpenAI/Groq key, try live AI plan first
+        if (customApiKey.startsWith("AIza")) {
+            try {
+                val prompt = if (isAr) {
+                    "أنت روبوت مذاكرة ذكي ومخطط دراسي متقدم للطلاب في مصر ($grade ${if (track.isNotBlank()) "- $track" else ""}). " +
+                    "أعدّ خطة عملية دقيقة جداً لـ ($modeLabelAr) لمواد: ($subsDisplay) بمعدل ($dailyHours ساعات يومياً)، " +
+                    "مربوطة بمواقيت الصلاة (الفجر، الظهر، العصر، المغرب، العشاء) وبنظام بومودورو (50 دقيقة تركيز + 10 راحة)، " +
+                    "مع توزيع الفصول الصعبة والاسترجاع النشط وحل امتحانات سابقة ونصيحة ذهبية في النهاية. اكتبها بنقاط مرتبة ومختصرة."
+                } else {
+                    "Create a structured prayer-aligned study catch-up plan ($modeLabelEn) for $grade, subjects: $subsDisplay, $dailyHours hours/day using 50/10 Pomodoro blocks, active recall, and past exam practice."
+                }
+                val body = JSONObject().put(
+                    "contents",
+                    JSONArray().put(
+                        JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+                    )
+                ).toString()
+                val resp = httpPostJson(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$customApiKey",
+                    body,
+                    timeoutMs = 15000
+                )
+                if (!resp.isNullOrBlank()) {
+                    val text = JSONObject(resp)
+                        .optJSONArray("candidates")?.optJSONObject(0)
+                        ?.optJSONObject("content")?.optJSONArray("parts")
+                        ?.optJSONObject(0)?.optString("text", "").orEmpty()
+                    if (text.length > 60) {
+                        return "🤖 " + cleanAiOutput(text)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        // Advanced structured offline planner tailored to mode, hours, and subjects
+        val hrs = dailyHours.coerceIn(3, 10)
+        val blockCount = (hrs * 60) / 55
+        val primarySub = subsList.firstOrNull() ?: (if (isAr) "المادة الأولى" else "Primary Subject")
+        val secondarySub = subsList.getOrNull(1) ?: primarySub
+
+        return if (isAr) {
+            buildString {
+                appendLine("🤖 روبوت لمّ المنهج المتقدم — $modeLabelAr")
+                appendLine("🎓 الصف: $grade | 📚 المواد: $subsDisplay")
+                appendLine("⏱️ الخطة اليومية: $hrs ساعات ($blockCount جلسات تركيز × 50 دقيقة + 10 د راحة)")
+                appendLine()
+                when (mode) {
+                    "full" -> {
+                        appendLine("🌅 بعد الفجر (ساعة ونصف — ذروة التركيز):")
+                        appendLine("• تقسيم منهج «$primarySub» إلى وحدات، وحفظ القوانين/التعريفات/الآيات بالاسترجاع النشط دون النظر للكتاب.")
+                        appendLine()
+                        appendLine("☀️ الظهر – العصر (ساعتان):")
+                        appendLine("• مذاكرة الوحدات الدسمة في «$secondarySub» (جلستان × 50 دقيقة) + تلخيص كل وحدة في نصف صفحة.")
+                        appendLine()
+                        appendLine("🕓 العصر – المغرب (ساعة ونصف):")
+                        appendLine("• حل تدريبات الكتاب المدرسي وأسئلة الفهم والتطبيق على ما تم إنجازه اليوم.")
+                        appendLine()
+                        appendLine("🌆 المغرب – العشاء (ساعة):")
+                        appendLine("• مراجعة الأخطاء الشائعة + خريطة ذهنية سريعة لكل باب.")
+                    }
+                    "review" -> {
+                        appendLine("🌅 بعد الفجر (ساعة):")
+                        appendLine("• مراجعة الورقة التلخيصية والقوانين الصعبة في «$primarySub» بالتكرار المتباعد.")
+                        appendLine()
+                        appendLine("☀️ الظهر – العصر (ساعتان):")
+                        appendLine("• حل امتحانين شاملين من الأعوام السابقة بالوقت الفعلي (مؤقت اللجنة) دون فتح الإجابات.")
+                        appendLine()
+                        appendLine("🕓 العصر – المغرب (ساعة ونصف):")
+                        appendLine("• تصحيح الامتحانات وتدوين «دفتر الأخطاء» ومراجعة الدروس التي أخطأت فيها فقط في «$secondarySub».")
+                        appendLine()
+                        appendLine("🌆 المغرب – العشاء (ساعة):")
+                        appendLine("• حل أسئلة المحافظات والأزهر/الوزارة المتوقعة + تثبيت الأسئلة المقالية.")
+                    }
+                    else -> {
+                        appendLine("🕓 العصر – المغرب (ساعتان):")
+                        appendLine("• مسح شامل للملخصات والقوانين والتعريفات الجوهرية في «$subsDisplay» (جلستان × 50 دقيقة + 10 د راحة).")
+                        appendLine()
+                        appendLine("🌆 المغرب – العشاء (ساعة ونصف):")
+                        appendLine("• حل نموذجين استرشاديين أو امتحانين سابقين بتركيز كامل ومراجعة الأخطاء فوراً.")
+                        appendLine()
+                        appendLine("🌙 بعد العشاء (45 دقيقة):")
+                        appendLine("• تثبيت النقاط الصعبة فقط + تجهيز الأدوات، ثم النوم مبكراً مع أذكار النوم (النوم يثبّت الذاكرة).")
+                        appendLine()
+                        appendLine("🌅 بعد الفجر (30 دقيقة قبل اللجنة):")
+                        appendLine("• قراءة هادئة لورقة القوانين والتعريفات + دعاء: «اللهم لا سهل إلا ما جعلته سهلاً».")
+                    }
+                }
+                appendLine()
+                append("💡 نصيحة الروبوت: التزم بصلاة الجماعة في وقتها كاستراحة ذهنية ربانية تُجدد تركيزك وتبارك في وقتك.")
+            }
+        } else {
+            buildString {
+                appendLine("🤖 Advanced Study Catch-Up Robot — $modeLabelEn")
+                appendLine("🎓 Grade: $grade | 📚 Subjects: $subsDisplay | ⏱️ $hrs hrs/day ($blockCount × 50/10 Pomodoro blocks)")
+                appendLine()
+                appendLine("• 🌅 After Fajr: High-focus active recall on key concepts & formulas ($primarySub).")
+                appendLine("• ☀️ Dhuhr – Asr: Deep study blocks (2 × 50m) + 1-page summary sheet ($secondarySub).")
+                appendLine("• 🕓 Asr – Maghrib: Timed past exam papers + error log review.")
+                appendLine("• 🌆 Maghrib – Isha: Quick spaced-repetition recap, prepare supplies, sleep early.")
+            }
+        }
+    }
+
+    /**
+     * v5.5.0 Exam Timetable Image Reader (AI Vision OCR).
+     * Calls Gemini Vision (gemini-2.0-flash) or OpenAI Vision (gpt-4o-mini) if an API key is configured,
+     * returning strict JSON array: [{"date":"YYYY-MM-DD","day":"السبت","subjects":["عربي"],"time":"09:00 - 11:00"}]
+     */
+    fun extractExamScheduleFromImageBase64(base64Jpeg: String, defaultYear: Int, isAr: Boolean): String? {
+        if (base64Jpeg.isBlank()) return null
+        val instruction =
+            "Read this exam timetable image carefully. Extract EVERY exam day row into a strict JSON array ONLY (no markdown fences, no extra text). " +
+            "Schema: [{"date":"YYYY-MM-DD","day":"Arabic day name like السبت","subjects":["Subject 1","Subject 2"],"time":"09:00 - 11:00"}]. " +
+            "If the year is not visible, use $defaultYear. Preserve exact Arabic subject names and exam hours. Return [] if unreadable."
+
+        // 1. Gemini Vision API
+        if (customApiKey.startsWith("AIza")) {
+            try {
+                val parts = JSONArray()
+                    .put(JSONObject().put("text", instruction))
+                    .put(
+                        JSONObject().put(
+                            "inline_data",
+                            JSONObject()
+                                .put("mime_type", "image/jpeg")
+                                .put("data", base64Jpeg)
+                        )
+                    )
+                val body = JSONObject().put(
+                    "contents",
+                    JSONArray().put(JSONObject().put("parts", parts))
+                ).toString()
+                val resp = httpPostJson(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$customApiKey",
+                    body,
+                    timeoutMs = 25000
+                )
+                if (!resp.isNullOrBlank()) {
+                    val txt = JSONObject(resp)
+                        .optJSONArray("candidates")?.optJSONObject(0)
+                        ?.optJSONObject("content")?.optJSONArray("parts")
+                        ?.optJSONObject(0)?.optString("text", "").orEmpty()
+                    if (txt.contains("[") && txt.contains("]")) {
+                        return txt.substring(txt.indexOf('['), txt.lastIndexOf(']') + 1)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        // 2. OpenAI / OpenRouter Vision API
+        if (customApiKey.startsWith("sk-")) {
+            try {
+                val endpoint = if (customApiKey.startsWith("sk-or-")) {
+                    "https://openrouter.ai/api/v1/chat/completions"
+                } else {
+                    "https://api.openai.com/v1/chat/completions"
+                }
+                val model = if (customApiKey.startsWith("sk-or-")) "google/gemini-2.0-flash-001" else "gpt-4o-mini"
+                val contentArr = JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", instruction))
+                    .put(
+                        JSONObject()
+                            .put("type", "image_url")
+                            .put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$base64Jpeg"))
+                    )
+                val body = JSONObject()
+                    .put("model", model)
+                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr)))
+                    .toString()
+                val resp = httpPostJson(
+                    endpoint,
+                    body,
+                    headers = mapOf("Authorization" to "Bearer $customApiKey"),
+                    timeoutMs = 25000
+                )
+                if (!resp.isNullOrBlank()) {
+                    val txt = JSONObject(resp)
+                        .optJSONArray("choices")?.optJSONObject(0)
+                        ?.optJSONObject("message")?.optString("content", "").orEmpty()
+                    if (txt.contains("[") && txt.contains("]")) {
+                        return txt.substring(txt.indexOf('['), txt.lastIndexOf(']') + 1)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        // 3. Free OCR.space fallback (Arabic/English OCR engine 2 -> returns raw text for structured parser)
+        try {
+            val formBody = "base64Image=" + URLEncoder.encode("data:image/jpeg;base64,$base64Jpeg", "UTF-8") +
+                "&language=ara&isOverlayRequired=false&OCREngine=2&isTable=true"
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL("https://api.ocr.space/parse/image").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 20000
+                    readTimeout = 20000
+                    setRequestProperty("apikey", "helloworld")
+                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    setRequestProperty("User-Agent", "MiqatAlMuslim/5.5")
+                }
+                conn.outputStream.use { it.write(formBody.toByteArray(Charsets.UTF_8)) }
+                if (conn.responseCode in 200..299) {
+                    val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                    val parsedText = JSONObject(raw)
+                        .optJSONArray("ParsedResults")?.optJSONObject(0)
+                        ?.optString("ParsedText", "").orEmpty().trim()
+                    if (parsedText.isNotBlank()) {
+                        return "OCR_TEXT:$parsedText"
+                    }
+                }
+            } finally {
+                try { conn?.disconnect() } catch (_: Exception) { }
+            }
+        } catch (_: Exception) {
+        }
+
+        return null
     }
 
     fun fetchOnThisDayIslamicEvent(hijriDate: String, isAr: Boolean): String {

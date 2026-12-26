@@ -4,6 +4,11 @@ import com.muslimtimekeeper.app.core.Strings
 
 import android.app.AlertDialog
 import android.app.DatePickerDialog
+import java.io.ByteArrayOutputStream
+import android.util.Base64
+import android.net.Uri
+import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.app.Dialog
 import android.content.Context
 import android.content.pm.ApplicationInfo
@@ -322,18 +327,187 @@ object ExamModeDialog {
         webView.loadUrl(url)
     }
 
+
+    private fun normalizeArabicDigits(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (ch in s) {
+            when (ch) {
+                '٠' -> sb.append('0')
+                '١' -> sb.append('1')
+                '٢' -> sb.append('2')
+                '٣' -> sb.append('3')
+                '٤' -> sb.append('4')
+                '٥' -> sb.append('5')
+                '٦' -> sb.append('6')
+                '٧' -> sb.append('7')
+                '٨' -> sb.append('8')
+                '٩' -> sb.append('9')
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun encodeImageUriToBase64Jpeg(context: Context, uri: Uri): String? {
+        return try {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            val maxDim = maxOf(opts.outWidth, opts.outHeight).coerceAtLeast(1)
+            var sample = 1
+            while (maxDim / sample > 1400) sample *= 2
+            val decOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decOpts) } ?: return null
+            val baos = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+            bmp.recycle()
+            Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Parses either strict JSON array from Vision AI OR raw OCR text ("OCR_TEXT:...")
+     * into structured ExamDayEntry items (date, dayName, subjects + optional exam hours).
+     */
+    private fun parseExtractedSchedule(raw: String, isAr: Boolean): List<ExamDayEntry> {
+        val result = mutableListOf<ExamDayEntry>()
+        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val nowCal = Calendar.getInstance()
+        val curYear = nowCal.get(Calendar.YEAR)
+
+        if (raw.trim().startsWith("[")) {
+            try {
+                val arr = JSONArray(raw.trim())
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val dStr = normalizeArabicDigits(o.optString("date", "").trim())
+                    val c = Calendar.getInstance().apply {
+                        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                    }
+                    var parsedDate = false
+                    try {
+                        val d = dateFmt.parse(dStr)
+                        if (d != null) { c.time = d; parsedDate = true }
+                    } catch (_: Exception) {}
+                    if (!parsedDate) {
+                        c.add(Calendar.DAY_OF_YEAR, i + 1)
+                    }
+                    val dow = c.get(Calendar.DAY_OF_WEEK).coerceIn(1, 7)
+                    val dayName = o.optString("day", "").ifBlank { if (isAr) WEEKDAYS_AR[dow] else WEEKDAYS_EN[dow] }
+                    val subsArr = o.optJSONArray("subjects")
+                    val subsList = mutableListOf<String>()
+                    if (subsArr != null) {
+                        for (j in 0 until subsArr.length()) {
+                            val s = subsArr.optString(j, "").trim()
+                            if (s.isNotEmpty()) subsList.add(s)
+                        }
+                    } else {
+                        val s = o.optString("subjects", "").trim()
+                        if (s.isNotEmpty()) subsList.add(s)
+                    }
+                    val timeHint = o.optString("time", "").trim()
+                    val combined = buildString {
+                        append(subsList.joinToString("، "))
+                        if (timeHint.isNotBlank()) append(" ($timeHint)")
+                    }.trim()
+                    if (combined.isNotBlank()) {
+                        result.add(ExamDayEntry(c.timeInMillis, dateFmt.format(c.time), dayName, combined))
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        if (result.isNotEmpty()) return result.sortedBy { it.dateMs }
+
+        // Fallback structured parser for raw OCR / pasted text lines
+        val textBody = normalizeArabicDigits(raw.removePrefix("OCR_TEXT:").trim())
+        val dayKeywords = listOf("السبت", "الأحد", "الاحد", "الإثنين", "الاثنين", "الثلاثاء", "الأربعاء", "الاربعاء", "الخميس", "الجمعة", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
+        val dateRegex = Regex("(\d{4})[-/](\d{1,2})[-/](\d{1,2})|(\d{1,2})[-/](\d{1,2})(?:[-/](\d{2,4}))?")
+        val timeRegex = Regex("(\d{1,2}:\d{2}\s*(?:[-–إلى]+\s*\d{1,2}:\d{2})?)")
+
+        var autoIdx = 0
+        for (lineRaw in textBody.lines()) {
+            val line = lineRaw.trim()
+            if (line.length < 4) continue
+            val mDate = dateRegex.find(line)
+            val matchedDay = dayKeywords.firstOrNull { line.contains(it, ignoreCase = true) }
+            if (mDate == null && matchedDay == null) continue
+
+            val c = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            if (mDate != null) {
+                try {
+                    if (mDate.groupValues[1].isNotEmpty()) {
+                        val y = mDate.groupValues[1].toInt()
+                        val m = mDate.groupValues[2].toInt().coerceIn(1, 12)
+                        val d = mDate.groupValues[3].toInt().coerceIn(1, 31)
+                        c.set(y, m - 1, d)
+                    } else {
+                        val d = mDate.groupValues[4].toInt().coerceIn(1, 31)
+                        val m = mDate.groupValues[5].toInt().coerceIn(1, 12)
+                        val yRaw = mDate.groupValues[6]
+                        val y = when {
+                            yRaw.length == 4 -> yRaw.toInt()
+                            yRaw.length == 2 -> 2000 + yRaw.toInt()
+                            else -> curYear
+                        }
+                        c.set(y, m - 1, d)
+                    }
+                } catch (_: Exception) {
+                    c.add(Calendar.DAY_OF_YEAR, autoIdx + 1)
+                }
+            } else {
+                c.add(Calendar.DAY_OF_YEAR, autoIdx + 1)
+            }
+            autoIdx++
+
+            val timeMatch = timeRegex.find(line)?.value?.trim().orEmpty()
+            var cleaned = line
+            if (mDate != null) cleaned = cleaned.replace(mDate.value, " ")
+            if (timeMatch.isNotEmpty()) cleaned = cleaned.replace(timeMatch, " ")
+            if (matchedDay != null) cleaned = cleaned.replace(matchedDay, " ", ignoreCase = true)
+            cleaned = cleaned.replace(Regex("[|\t]+"), "، ")
+                .replace(Regex("\s{2,}"), " ")
+                .trim(' ', '-', ':', '،', ',')
+            val dow = c.get(Calendar.DAY_OF_WEEK).coerceIn(1, 7)
+            val finalDay = matchedDay ?: (if (isAr) WEEKDAYS_AR[dow] else WEEKDAYS_EN[dow])
+            val finalSubs = buildString {
+                append(if (cleaned.isNotBlank()) cleaned else (if (isAr) "مادة الامتحان" else "Exam Subject"))
+                if (timeMatch.isNotBlank()) append(" ($timeMatch)")
+            }
+            result.add(ExamDayEntry(c.timeInMillis, dateFmt.format(c.time), finalDay, finalSubs))
+        }
+        return result.sortedBy { it.dateMs }
+    }
+
     fun show(
         context: Context,
         store: PrefsStore,
-        onLaunchVoice: ((String) -> Unit) -> Unit
+        onLaunchVoice: ((String) -> Unit) -> Unit,
+        onPickExamImage: ((Uri) -> Unit) -> Unit = {}
     ) {
-        if (store.userAge > 20) {
-            store.examModeActive = false
-            Toast.makeText(
-                context,
-                Strings.tr(store.appLanguage, "📚 وضع الامتحان مخصص للطلاب بعمر 20 سنة فأقل فقط.", "📚 Exam Mode is only available for students aged 20 or under."),
-                Toast.LENGTH_LONG
-            ).show()
+        // v5.5.0: Adults (>20) can opt-in to Exam Mode for themselves ("لنفسي") or for their child ("لابني")
+        if (store.userAge > 20 && store.examModeTarget.isBlank()) {
+            val arAsk = store.isArabic
+            AlertDialog.Builder(context)
+                .setTitle(if (arAsk) "🎓 تفعيل وضع الامتحان" else "🎓 Activate Exam Mode")
+                .setMessage(
+                    if (arAsk) "لمن تريد تفعيل وضع الامتحان وخطة المذاكرة؟
+يمكنك تفعيله لنفسك أو لتنظيم جدول مراجعة ومذاكرة لابنك."
+                    else "Who would you like to enable Exam Mode and the study schedule for?"
+                )
+                .setPositiveButton(if (arAsk) "👦 لابني (جدول ومراجعة للأبناء)" else "👦 For My Child") { _, _ ->
+                    store.examModeTarget = "child"
+                    show(context, store, onLaunchVoice, onPickExamImage)
+                }
+                .setNegativeButton(if (arAsk) "👨‍🎓 لنفسي" else "👨‍🎓 For Myself") { _, _ ->
+                    store.examModeTarget = "self"
+                    show(context, store, onLaunchVoice, onPickExamImage)
+                }
+                .setNeutralButton(if (arAsk) "إلغاء" else "Cancel", null)
+                .show()
             return
         }
         val ar = store.isArabic
@@ -515,7 +689,7 @@ object ExamModeDialog {
                 set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }
             var daysCount = store.examDaysCount.coerceIn(1, 30)
-            val existingMap = parseSchedule(store.examScheduleJson).associateBy { it.dateLabel }
+            val existingMap = parseSchedule(store.examScheduleJson).associateBy { it.dateLabel }.toMutableMap()
             val dateFmt = SimpleDateFormat("dd/MM/yyyy", Locale.US)
 
             val dateRow = LinearLayout(context).apply {
@@ -555,6 +729,22 @@ object ExamModeDialog {
                 text = Strings.tr(store.appLanguage, "📝 مواد كل يوم من أيام الامتحانات:", "📝 Subjects for Each Exam Day:")
                 textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399")); setPadding(0, 0, 0, dp(8))
             })
+            val scanStatusTv = TextView(context).apply {
+                text = Strings.tr(
+                    store.appLanguage,
+                    "✨ ارفع صورة واضحة لجدول الامتحانات وسيستخرج التطبيق التواريخ والأيام والمواد والساعات تلقائياً!",
+                    "✨ Upload a clear photo of your exam timetable to auto-extract dates, days, subjects & hours!"
+                )
+                textSize = 11.5f; setTextColor(Color.parseColor("#94A3B8")); setPadding(0, 0, 0, dp(8))
+            }
+            val scanImgBtn = TextView(context).apply {
+                text = Strings.tr(store.appLanguage, "📷 رفع صورة جدول الامتحانات (قراءة تلقائية)", "📷 Upload Timetable Photo (Auto-Read)")
+                textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                background = btnBg("#7C3AED", "#2563EB", 13); setPadding(dp(12), dp(11), dp(12), dp(11))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            }
+            daysCard.addView(scanImgBtn)
+            daysCard.addView(scanStatusTv)
             val daysContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             daysCard.addView(daysContainer)
             col.addView(daysCard)
@@ -613,6 +803,56 @@ object ExamModeDialog {
             })
             rebuildDayRows()
 
+            scanImgBtn.setOnClickListener {
+                onPickExamImage { pickedUri ->
+                    scanImgBtn.isEnabled = false
+                    scanImgBtn.alpha = 0.65f
+                    scanStatusTv.text = Strings.tr(store.appLanguage, "⏳ جاري قراءة صورة الجدول واستخراج الأيام والمواد تلقائياً...", "⏳ Scanning timetable image...")
+                    scanStatusTv.setTextColor(Color.parseColor("#FDE68A"))
+                    Thread {
+                        val b64 = encodeImageUriToBase64Jpeg(context, pickedUri)
+                        val curY = Calendar.getInstance().get(Calendar.YEAR)
+                        val rawExtracted = if (b64 != null) {
+                            MuslimAiEngine.extractExamScheduleFromImageBase64(b64, curY, ar)
+                        } else null
+                        val parsed = if (!rawExtracted.isNullOrBlank()) {
+                            parseExtractedSchedule(rawExtracted, ar)
+                        } else emptyList()
+
+                        uiHandler.post {
+                            scanImgBtn.isEnabled = true
+                            scanImgBtn.alpha = 1f
+                            if (parsed.isNotEmpty()) {
+                                val firstEntry = parsed.first()
+                                val lastEntry = parsed.last()
+                                startCal.timeInMillis = firstEntry.dateMs
+                                val spanDays = (((lastEntry.dateMs - firstEntry.dateMs) / 86_400_000L).toInt() + 1).coerceIn(parsed.size, 30)
+                                daysCount = spanDays
+                                daysIn.setText(daysCount.toString())
+                                existingMap.clear()
+                                for (entry in parsed) {
+                                    existingMap[entry.dateLabel] = entry
+                                }
+                                rebuildDayRows()
+                                scanStatusTv.text = Strings.tr(
+                                    store.appLanguage,
+                                    "✅ تم استخراج ${parsed.size} أيام امتحانات بنجاح (${firstEntry.dateLabel} ← ${lastEntry.dateLabel})! راجع المواد ثم اضغط حفظ.",
+                                    "✅ Extracted ${parsed.size} exam days (${firstEntry.dateLabel} → ${lastEntry.dateLabel})! Review & save."
+                                )
+                                scanStatusTv.setTextColor(Color.parseColor("#34D399"))
+                            } else {
+                                scanStatusTv.text = Strings.tr(
+                                    store.appLanguage,
+                                    "⚠️ لم تتضح الكتابة في الصورة — تأكد من وضوح الإضاءة أو اتصال الإنترنت، أو عدّل الأيام يدوياً بالأسفل.",
+                                    "⚠️ Could not read text clearly. Check lighting/internet or edit days below."
+                                )
+                                scanStatusTv.setTextColor(Color.parseColor("#FCA5A5"))
+                            }
+                        }
+                    }.start()
+                }
+            }
+
             col.addView(TextView(context).apply {
                 text = Strings.tr(store.appLanguage, "🚀 حفظ الجدول وجدولة وضع الامتحان", "🚀 Save Schedule & Enable Exam Mode")
                 textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
@@ -620,18 +860,7 @@ object ExamModeDialog {
                 setOnClickListener {
                     val selectedGrade = gradeOptions[gradeSpinner.selectedItemPosition.coerceIn(0, gradeOptions.size - 1)]
                     val ageVal = ageIn.text.toString().trim().toIntOrNull()
-                    if (ageVal != null && ageVal > 20) {
-                        store.userAge = ageVal
-                        store.examModeActive = false
-                        Toast.makeText(
-                            context,
-                            Strings.tr(store.appLanguage, "📚 وضع الامتحان لا يتفعّل لمن عمره أكبر من 20 سنة.", "📚 Exam Mode cannot be activated for users over 20 years old."),
-                            Toast.LENGTH_LONG
-                        ).show()
-                        dlg.dismiss()
-                        return@setOnClickListener
-                    }
-                    if (ageVal != null && ageVal in 5..20) store.userAge = ageVal
+                    if (ageVal != null && ageVal in 5..95) store.userAge = ageVal
                     val entries = dayInputs.map { (ms, pair, et) -> ExamDayEntry(ms, pair.first, pair.second, et.text.toString().trim()) }
                     val endCal = (startCal.clone() as Calendar).apply {
                         add(Calendar.DAY_OF_YEAR, (daysCount - 1).coerceAtLeast(0))
@@ -893,15 +1122,82 @@ object ExamModeDialog {
                     }
                     planBodyTv.text = sb.toString()
                     planCard.addView(planBodyTv)
+
+                    // v5.5.0 Upgraded Study Catch-Up Robot controls (Mode + Daily Hours)
+                    var selectedPlanMode = "night"
+                    var selectedDailyHours = 6
+
+                    val modeRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+                    }
+                    val modeOptions = listOf(
+                        "full" to Strings.tr(store.appLanguage, "📚 منهج كامل", "📚 Full"),
+                        "review" to Strings.tr(store.appLanguage, "📝 مراجعة نهائية", "📝 Final Review"),
+                        "night" to Strings.tr(store.appLanguage, "🌙 ليلة الامتحان", "🌙 Night Before")
+                    )
+                    val modeBtns = mutableListOf<Pair<String, TextView>>()
+                    fun refreshModeBtns() {
+                        for ((k, tv) in modeBtns) {
+                            val active = (k == selectedPlanMode)
+                            tv.background = if (active) btnBg("#0284C7", "#0EA5E9", 10) else inputBg()
+                            tv.setTextColor(if (active) Color.WHITE else Color.parseColor("#CBD5E1"))
+                        }
+                    }
+                    for ((k, lbl) in modeOptions) {
+                        val tv = TextView(context).apply {
+                            text = lbl; textSize = 11f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+                            setPadding(dp(6), dp(7), dp(6), dp(7))
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) }
+                            setOnClickListener { selectedPlanMode = k; refreshModeBtns() }
+                        }
+                        modeBtns.add(k to tv); modeRow.addView(tv)
+                    }
+                    refreshModeBtns()
+                    planCard.addView(modeRow)
+
+                    val hoursRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                    }
+                    val hourChoices = listOf(4, 6, 8)
+                    val hourBtns = mutableListOf<Pair<Int, TextView>>()
+                    fun refreshHourBtns() {
+                        for ((h, tv) in hourBtns) {
+                            val active = (h == selectedDailyHours)
+                            tv.background = if (active) btnBg("#059669", "#10B981", 10) else inputBg()
+                            tv.setTextColor(if (active) Color.WHITE else Color.parseColor("#CBD5E1"))
+                        }
+                    }
+                    for (h in hourChoices) {
+                        val tv = TextView(context).apply {
+                            text = Strings.tr(store.appLanguage, "⏱️ $h ساعات/يوم", "⏱️ ${h}h/day")
+                            textSize = 11f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+                            setPadding(dp(6), dp(6), dp(6), dp(6))
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) }
+                            setOnClickListener { selectedDailyHours = h; refreshHourBtns() }
+                        }
+                        hourBtns.add(h to tv); hoursRow.addView(tv)
+                    }
+                    refreshHourBtns()
+                    planCard.addView(hoursRow)
+
                     planCard.addView(TextView(context).apply {
-                        text = Strings.tr(store.appLanguage, "✨ تخصيص خطة لمّ المنهج بالذكاء الاصطناعي", "✨ AI Custom Study Plan")
+                        text = Strings.tr(store.appLanguage, "🤖 تجهيز خطة لمّ المنهج بالروبوت المتقدم", "🤖 Generate Advanced Robot Study Plan")
                         textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
                         background = btnBg("#7C3AED", "#8B5CF6", 12); setPadding(dp(12), dp(10), dp(12), dp(10))
                         setOnClickListener {
                             isEnabled = false; alpha = 0.6f
-                            planBodyTv.text = Strings.tr(store.appLanguage, "⏳ جاري تجهيز خطة مذاكرة ذكية...", "⏳ Generating plan...")
+                            planBodyTv.text = Strings.tr(store.appLanguage, "🤖 جاري بناء خطة لمّ المنهج المربوطة بمواقيت الصلاة...", "🤖 Building prayer-aligned study plan...")
                             Thread {
-                                val res = MuslimAiEngine.generateStudyPlan("${store.examGrade} ($currentTerm)", nextExam.subjects, ar)
+                                val res = MuslimAiEngine.generateStudyPlan(
+                                    grade = "${store.examGrade} ($currentTerm)",
+                                    subjects = nextExam.subjects,
+                                    isAr = ar,
+                                    mode = selectedPlanMode,
+                                    dailyHours = selectedDailyHours,
+                                    track = store.examEducationTrack
+                                )
                                 uiHandler.post { planBodyTv.text = res; isEnabled = true; alpha = 1f }
                             }.start()
                         }
@@ -1031,10 +1327,11 @@ object ExamModeDialog {
 
                 // Quick subject chips (schedule subjects + Azhar/General curated chips)
                 val schedSubs = scheduleList.flatMap { it.subjects.split("،", ",", "+", "/") }.map { it.trim() }.filter { it.isNotBlank() }
-                val defaultTrackSubs = if (store.examEducationTrack == "AZHAR") {
-                    listOf("عربي", "فقه", "توحيد", "تفسير", "حديث", "نحو", "صرف", "قرآن كريم", "إنجليزي", "رياضيات", "علوم")
-                } else {
-                    listOf("عربي", "إنجليزي", "رياضيات", "علوم", "دراسات")
+                val isPrimaryGrade = store.examGrade.contains("ابتدائي") || store.examGrade.contains("Primary", ignoreCase = true)
+                val defaultTrackSubs = when {
+                    isPrimaryGrade -> listOf("عربي", "قرآن كريم", "تربية دينية", "رياضيات", "علوم", "إنجليزي", "دراسات", "تكنولوجيا المعلومات")
+                    store.examEducationTrack == "AZHAR" -> listOf("عربي", "فقه", "أصول الدين", "توحيد", "تفسير", "حديث", "نحو", "صرف", "قرآن كريم", "إنجليزي", "رياضيات", "علوم")
+                    else -> listOf("عربي", "إنجليزي", "رياضيات", "علوم", "دراسات")
                 }
                 val allSubs = (schedSubs + defaultTrackSubs).distinct()
                 if (allSubs.isNotEmpty()) {

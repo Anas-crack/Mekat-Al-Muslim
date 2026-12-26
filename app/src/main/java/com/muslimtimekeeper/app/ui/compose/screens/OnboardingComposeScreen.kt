@@ -305,6 +305,7 @@ fun OnboardingComposeScreen(
                 when (targetPage) {
                     0 -> PrivacyTermsOnboardingPage(
                         lang = selectedLang,
+                        customPrivacyTerms = store.devCustomPrivacyTerms,
                         agreed = privacyAgreed,
                         onAgreedChange = { privacyAgreed = it },
                         onContinue = {
@@ -509,6 +510,7 @@ private data class PrivacySection(
 @Composable
 private fun PrivacyTermsOnboardingPage(
     lang: String,
+    customPrivacyTerms: String = "",
     agreed: Boolean,
     onAgreedChange: (Boolean) -> Unit,
     onContinue: () -> Unit
@@ -660,7 +662,15 @@ private fun PrivacyTermsOnboardingPage(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                val sections = listOf(
+                val customSection = if (customPrivacyTerms.isNotBlank()) {
+                    listOf(
+                        PrivacySection(
+                            title = Strings.tr(lang, "📜 شروط وتوضيحات إضافية", "📜 Additional Terms & Notes"),
+                            bullets = customPrivacyTerms.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                        )
+                    )
+                } else emptyList()
+                val sections = customSection + listOf(
                     PrivacySection(
                         title = Strings.tr(lang, "1. خصوصية بياناتك وسريتها", "1. Data Privacy & Security"),
                         bullets = listOf(

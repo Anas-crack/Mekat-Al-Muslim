@@ -76,6 +76,8 @@ import com.muslimtimekeeper.app.core.MuslimAiEngine
 import com.muslimtimekeeper.app.core.AppRule
 import com.muslimtimekeeper.app.core.PrayerCalculator
 import com.muslimtimekeeper.app.core.PrefsStore
+import com.muslimtimekeeper.app.core.QuranVerseSearchHelper
+import com.muslimtimekeeper.app.core.UsagePrecisionHelper
 import com.muslimtimekeeper.app.core.DuaData
 import com.muslimtimekeeper.app.core.RanksManager
 import com.muslimtimekeeper.app.core.QuranData
@@ -969,6 +971,14 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, if (store.isArabic) "⚠️ تعذر قراءة الملف الصوتي" else "⚠️ Could not read audio file", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    private var pendingExamImageCallback: ((Uri) -> Unit)? = null
+    private val examImagePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            pendingExamImageCallback?.invoke(uri)
+        }
+        pendingExamImageCallback = null
     }
 
     private val iqamaAudioPickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -4000,9 +4010,15 @@ class MainActivity : AppCompatActivity() {
             onLeafSelected = { item -> handleRadialAction(item.id) },
             onCenterExamClick = if (store.isEligibleForExamMode()) {
                 {
-                    ExamModeDialog.show(this, store) { onVoiceReady ->
-                        launchVoiceInput(onVoiceReady)
-                    }
+                    ExamModeDialog.show(
+                        context = this,
+                        store = store,
+                        onLaunchVoice = { onVoiceReady -> launchVoiceInput(onVoiceReady) },
+                        onPickExamImage = { onImageReady ->
+                            pendingExamImageCallback = onImageReady
+                            examImagePickerLauncher.launch("image/*")
+                        }
+                    )
                 }
             } else null
         )
@@ -5142,27 +5158,12 @@ class MainActivity : AppCompatActivity() {
     private fun showDailyReportDialog() {
         val ar = store.isArabic
         val now = System.currentTimeMillis()
-        val startOfDay = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val fromMs = maxOf(startOfDay, store.dailyResetMillis)
-        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val preciseDaily = UsagePrecisionHelper.queryDailyPrecise(this, store, now)
+        val appMap = preciseDaily.appDurationsMs
+        val totalMs = preciseDaily.totalMs
 
-        val appMap = mutableMapOf<String, Long>()
-        var totalMs = 0L
-        try {
-            val agg = usm.queryAndAggregateUsageStats(fromMs, now) ?: emptyMap()
-            for ((pkg, u) in agg) {
-                if (u.totalTimeInForeground > 15_000L && pkg != packageName) {
-                    appMap[pkg] = u.totalTimeInForeground
-                    totalMs += u.totalTimeInForeground
-                }
-            }
-        } catch (_: Exception) { }
-
-        val topApps = appMap.entries.sortedByDescending { it.value }.take(8)
-        val phoneMin = maxOf(store.phoneSecondsUsedToday / 60, (totalMs / 60_000L).toInt())
+        val topApps = appMap.entries.sortedByDescending { it.value }.take(10)
+        val phoneMin = if (totalMs > 0L) (totalMs / 60_000L).toInt() else (store.phoneSecondsUsedToday / 60)
         val dataMb = store.dataUsedTodayBytes / (1024.0 * 1024.0)
         val taskPct = store.getTaskDayPct(store.todayStr())
 
@@ -5212,27 +5213,13 @@ class MainActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
 
-        // Aggregate screen time for this week (last 7d) vs previous week (days 8..14)
-        val thisWeekMap = mutableMapOf<String, Long>()
-        var thisWeekMs = 0L
-        var prevWeekMs = 0L
-        try {
-            store.ensureCurrentWeek()
-            val wkFrom = maxOf(now - 7L * dayMs, store.weeklyResetMillis)
-            val curStats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, wkFrom, now) ?: emptyList()
-            for (u in curStats) {
-                if (u.totalTimeInForeground > 0L && u.packageName != packageName) {
-                    thisWeekMap[u.packageName] = (thisWeekMap[u.packageName] ?: 0L) + u.totalTimeInForeground
-                    thisWeekMs += u.totalTimeInForeground
-                }
-            }
-            val prevStats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 14L * dayMs, now - 7L * dayMs) ?: emptyList()
-            for (u in prevStats) {
-                if (u.totalTimeInForeground > 0L && u.packageName != packageName) {
-                    prevWeekMs += u.totalTimeInForeground
-                }
-            }
-        } catch (_: Exception) { }
+        // v5.5.0: Exact Friday-to-Friday weekly usage (resets every Friday at 12:00 AM)
+        store.ensureCurrentWeek()
+        val curWeekPrecise = UsagePrecisionHelper.queryWeeklyFridayPrecise(this, store, now)
+        val prevWeekPrecise = UsagePrecisionHelper.queryPreviousFridayWeekPrecise(this, now)
+        val thisWeekMap = curWeekPrecise.appDurationsMs
+        val thisWeekMs = curWeekPrecise.totalMs
+        val prevWeekMs = prevWeekPrecise.totalMs
 
         // Aggregate daily history data (Internet bytes) for this week vs previous week
         val hist = store.getDailyHistoryMap()
@@ -6250,6 +6237,94 @@ class MainActivity : AppCompatActivity() {
             searchIn.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { fill(s?.toString() ?: "") }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+            dlg.show()
+        }
+
+        addTool(Strings.tr(store.appLanguage, "🔍 بالآية", "🔍 Ayah")) {
+            val dlgCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            val hintTv = TextView(this).apply {
+                text = Strings.tr(
+                    store.appLanguage,
+                    "اكتب أي جزء من الآية (بدون تشكيل) للوصول إليها فوراً في المصحف:",
+                    "Type any part of an Ayah in Arabic to jump directly to its page:"
+                )
+                textSize = 12f
+                setTextColor(textMuted())
+                setPadding(0, 0, 0, dp(6))
+            }
+            val searchIn = EditText(this).apply {
+                hint = Strings.tr(store.appLanguage, "مثال: ان المتقين عند ربهم جنات النعيم", "e.g. ان المتقين عند ربهم")
+                setSingleLine(true)
+            }
+            val countTv = TextView(this).apply {
+                text = ""
+                textSize = 11.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(accentCol())
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            val lv = ListView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(360))
+            }
+            dlgCol.addView(hintTv)
+            dlgCol.addView(searchIn)
+            dlgCol.addView(countTv)
+            dlgCol.addView(lv)
+
+            val dlg = AlertDialog.Builder(this)
+                .setTitle(Strings.tr(store.appLanguage, "🔍 البحث بالآية في المصحف الشريف", "🔍 Quran Verse Search"))
+                .setView(dlgCol)
+                .setNegativeButton(s("cancel"), null)
+                .create()
+
+            var latestSeq = 0
+            fun runSearch(q: String) {
+                val seq = ++latestSeq
+                if (q.trim().length < 2) {
+                    countTv.text = Strings.tr(store.appLanguage, "اكتب كلمتين أو أكثر للبحث السريع...", "Type 2+ characters to search...")
+                    lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, emptyList<String>())
+                    return
+                }
+                countTv.text = Strings.tr(store.appLanguage, "⏳ جاري البحث في 604 صفحة...", "⏳ Searching 604 pages...")
+                Thread {
+                    val hits = QuranVerseSearchHelper.search(this, q, limit = 40)
+                    runOnUiThread {
+                        if (seq != latestSeq || !dlg.isShowing) return@runOnUiThread
+                        countTv.text = if (hits.isEmpty()) {
+                            Strings.tr(store.appLanguage, "لا توجد آيات مطابقة لهذا النص.", "No matching verses found.")
+                        } else {
+                            Strings.tr(store.appLanguage, "تم العثور على ${hits.size} نتيجة (اضغط للانتقال للصفحة):", "Found ${hits.size} matches (tap to jump):")
+                        }
+                        val labels = hits.map { m ->
+                            val cleanSurah = m.surahName.ifBlank { "سورة ${m.surahNum}" }
+                            val snippet = if (m.text.length > 110) m.text.take(110) + "…" else m.text
+                            "📖 $cleanSurah — آية ${m.ayahNum}  (ص ${m.pageNum})
+﴿$snippet﴾"
+                        }
+                        lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+                        lv.setOnItemClickListener { _, _, pos, _ ->
+                            val chosen = hits[pos]
+                            store.lastMushafPage = chosen.pageNum
+                            dlg.dismiss()
+                            Toast.makeText(
+                                this,
+                                Strings.tr(store.appLanguage, "📖 ${chosen.surahName} — آية ${chosen.ayahNum} (صفحة ${chosen.pageNum})", "📖 Page ${chosen.pageNum}, Ayah ${chosen.ayahNum}"),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            renderTab(1)
+                        }
+                    }
+                }.start()
+            }
+
+            searchIn.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { runSearch(s?.toString() ?: "") }
                 override fun afterTextChanged(s: Editable?) {}
             })
             dlg.show()
@@ -9985,6 +10060,114 @@ class MainActivity : AppCompatActivity() {
         aiDevCard.addView(aiKeyIn)
         aiDevCard.addView(aiBtnRow)
         pageCol.addView(aiDevCard)
+
+        // ── v5.5.0 Advanced App-Level Developer Controls (Strictly Separate from User Personal Data) ──
+        val appCtrlCard = makeCard("🛠️ صلاحيات المطور المتقدمة (تحكم كامل بالتطبيق بعيداً عن بيانات المستخدم)", "#0EA5E9")
+        appCtrlCard.addView(TextView(this).apply {
+            text = "تُعدّل هذه اللوحة إعدادات التطبيق العامة والنصوص والميزات فقط، دون أي وصول أو مساس ببيانات المستخدم الشخصية."
+            textSize = 12f
+            setTextColor(textMuted())
+            setPadding(0, 0, 0, dp(8))
+        })
+
+        // A. Home App Announcement Banner
+        appCtrlCard.addView(TextView(this).apply {
+            text = "📢 رسالة / تنبيه عام أعلى الصفحة الرئيسية (اتركه فارغاً لإخفائه):"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, dp(4), 0, dp(4))
+        })
+        val bannerIn = EditText(this).apply {
+            hint = "مثال: رمضان مبارك — تحديث جديد متاح الآن!"
+            setText(store.devAnnouncementBanner)
+            setTextColor(textPrimary())
+            setHintTextColor(textMuted())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        appCtrlCard.addView(bannerIn)
+
+        // B. Custom Privacy Policy & Terms Override
+        appCtrlCard.addView(TextView(this).apply {
+            text = "📜 نص إضافي مخصص لسياسة الخصوصية والشروط (يظهر في شاشة الترحيب):"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, dp(4), 0, dp(4))
+        })
+        val privacyIn = EditText(this).apply {
+            hint = "اكتب أي بنود إضافية لسياسة الخصوصية أو الشروط..."
+            setText(store.devCustomPrivacyTerms)
+            minLines = 2
+            maxLines = 5
+            setTextColor(textPrimary())
+            setHintTextColor(textMuted())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        appCtrlCard.addView(privacyIn)
+
+        val saveAppTextsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        }
+        saveAppTextsRow.addView(makeBtn("💾 حفظ نصوص التطبيق", "#0284C7", "#0EA5E9", "#FFFFFF") {
+            store.devAnnouncementBanner = bannerIn.text.toString().trim()
+            store.devCustomPrivacyTerms = privacyIn.text.toString().trim()
+            cachedComposeTabs.clear()
+            Toast.makeText(this, "✅ تم حفظ نصوص التطبيق بنجاح!", Toast.LENGTH_SHORT).show()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        })
+        saveAppTextsRow.addView(makeBtn("🧹 تصفير النصوص", "#64748B", "#475569", "#FFFFFF") {
+            store.devAnnouncementBanner = ""
+            store.devCustomPrivacyTerms = ""
+            bannerIn.setText("")
+            privacyIn.setText("")
+            cachedComposeTabs.clear()
+            Toast.makeText(this, "✅ تم إرجاع النصوص الافتراضية", Toast.LENGTH_SHORT).show()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        })
+        appCtrlCard.addView(saveAppTextsRow)
+
+        // C. App Feature Flags & Defaults
+        val swExamFlag = Switch(this).apply {
+            text = "🎓 إتاحة ميزة وضع الامتحان في التطبيق"
+            isChecked = store.examFeatureEnabled
+            setTextColor(textPrimary())
+            setPadding(0, dp(4), 0, dp(4))
+            setOnCheckedChangeListener { _, checked ->
+                store.examFeatureEnabled = checked
+                cachedComposeTabs.clear()
+            }
+        }
+        val swVisionFlag = Switch(this).apply {
+            text = "📷 تفعيل قراءة صور جدول الامتحانات التلقائية (AI Vision)"
+            isChecked = store.devAiVisionEnabled
+            setTextColor(textPrimary())
+            setPadding(0, dp(4), 0, dp(8))
+            setOnCheckedChangeListener { _, checked ->
+                store.devAiVisionEnabled = checked
+            }
+        }
+        appCtrlCard.addView(swExamFlag)
+        appCtrlCard.addView(swVisionFlag)
+
+        val devActionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        devActionsRow.addView(makeBtn("🎬 معاينة شاشة الديمو", "#059669", "#10B981", "#FFFFFF") {
+            showComposeOnboardingFlow()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        })
+        devActionsRow.addView(makeBtn("🔄 تحديث الكاش والواجهات", "#7C3AED", "#8B5CF6", "#FFFFFF") {
+            cachedComposeTabs.clear()
+            Toast.makeText(this, "✅ تم تحديث كاش الواجهات بنجاح", Toast.LENGTH_SHORT).show()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        appCtrlCard.addView(devActionsRow)
+        pageCol.addView(appCtrlCard)
 
         val secCard = makeCard("🔐 أمان الإسطرلاب وإدارة المطورين (3 مطورين)", "#D4AF37")
         val myGest = store.getDevAstrolabeGesture(curDevSlot)

@@ -1027,10 +1027,25 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("parent_voice_passphrase", "") ?: ""
         set(v) = prefs.edit().putString("parent_voice_passphrase", v.trim()).apply()
 
+    var examModeTarget: String
+        get() = prefs.getString("exam_mode_target", "") ?: ""
+        set(v) = prefs.edit().putString("exam_mode_target", v).apply()
+
+    var devCustomPrivacyTerms: String
+        get() = prefs.getString("dev_custom_privacy_terms", "") ?: ""
+        set(v) = prefs.edit().putString("dev_custom_privacy_terms", v).apply()
+
+    var devAnnouncementBanner: String
+        get() = prefs.getString("dev_announcement_banner", "") ?: ""
+        set(v) = prefs.edit().putString("dev_announcement_banner", v).apply()
+
+    var devAiVisionEnabled: Boolean
+        get() = prefs.getBoolean("dev_ai_vision_enabled", true)
+        set(v) = prefs.edit().putBoolean("dev_ai_vision_enabled", v).apply()
+
     fun isEligibleForExamMode(): Boolean {
-        if (!examFeatureEnabled) return false
-        if (userAge > 20) return false
-        return true
+        // v5.5.0: Adults (>20) can also opt-in to Exam Mode for themselves or for their child ("لنفسي / لابني")
+        return examFeatureEnabled
     }
 
     fun isExamModeScheduledUpcoming(): Boolean {

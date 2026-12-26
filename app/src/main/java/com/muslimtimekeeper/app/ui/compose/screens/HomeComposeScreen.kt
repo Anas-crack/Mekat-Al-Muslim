@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muslimtimekeeper.app.core.PrayerCalculator
 import com.muslimtimekeeper.app.core.PrefsStore
+import com.muslimtimekeeper.app.core.UsagePrecisionHelper
 import com.muslimtimekeeper.app.core.RanksManager
 import com.muslimtimekeeper.app.ui.compose.components.CircularPrayerCountdownCard
 import com.muslimtimekeeper.app.ui.compose.components.IslamicArchHeader
@@ -685,51 +686,32 @@ private fun HomeDailyWeeklyUsageCard(
     var selectedPeriod by remember { mutableIntStateOf(0) }
     var snapshot by remember { mutableStateOf<HomeUsageSnapshot?>(null) }
 
-    LaunchedEffect(selectedPeriod) {
+    // Auto-refresh every minute so Daily resets strictly at 12:00 AM and Weekly resets strictly Friday 12:00 AM
+    var minuteBucket by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            minuteBucket = System.currentTimeMillis() / 60_000L
+        }
+    }
+
+    LaunchedEffect(selectedPeriod, minuteBucket) {
         snapshot = withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
-            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-            val appMap = mutableMapOf<String, Long>()
-            var totalMs = 0L
-            try {
-                if (usm != null) {
-                    if (selectedPeriod == 0) {
-                        val startOfDay = Calendar.getInstance().apply {
-                            set(Calendar.HOUR_OF_DAY, 0)
-                            set(Calendar.MINUTE, 0)
-                            set(Calendar.SECOND, 0)
-                            set(Calendar.MILLISECOND, 0)
-                        }.timeInMillis
-                        val fromMs = maxOf(startOfDay, store.dailyResetMillis)
-                        val agg = usm.queryAndAggregateUsageStats(fromMs, now) ?: emptyMap()
-                        for ((pkg, u) in agg) {
-                            if (u.totalTimeInForeground > 15_000L && pkg != context.packageName) {
-                                appMap[pkg] = u.totalTimeInForeground
-                                totalMs += u.totalTimeInForeground
-                            }
-                        }
-                    } else {
-                        val dayMs = 24L * 60L * 60L * 1000L
-                        val wkFrom = maxOf(now - 7L * dayMs, store.weeklyResetMillis)
-                        val curStats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, wkFrom, now) ?: emptyList()
-                        for (u in curStats) {
-                            if (u.totalTimeInForeground > 15_000L && u.packageName != context.packageName) {
-                                appMap[u.packageName] = (appMap[u.packageName] ?: 0L) + u.totalTimeInForeground
-                                totalMs += u.totalTimeInForeground
-                            }
-                        }
-                    }
-                }
-            } catch (_: Exception) {
+            val precise = if (selectedPeriod == 0) {
+                UsagePrecisionHelper.queryDailyPrecise(context, store, now)
+            } else {
+                UsagePrecisionHelper.queryWeeklyFridayPrecise(context, store, now)
             }
-
+            var totalMs = precise.totalMs
             if (selectedPeriod == 0) {
+                // Only use phoneSecondsUsedToday if today hasn't rolled over
                 val prefMs = store.phoneSecondsUsedToday.toLong() * 1000L
-                if (prefMs > totalMs) totalMs = prefMs
+                if (totalMs == 0L && prefMs > 0L) totalMs = prefMs
             }
 
             val pm = context.packageManager
-            val topEntries = appMap.entries
+            val topEntries = precise.appDurationsMs.entries
                 .sortedByDescending { it.value }
                 .map { (pkg, ms) ->
                     val label = try {
@@ -742,7 +724,7 @@ private fun HomeDailyWeeklyUsageCard(
 
             HomeUsageSnapshot(
                 totalMs = totalMs,
-                totalAppsCount = appMap.size,
+                totalAppsCount = precise.appDurationsMs.size,
                 topApps = topEntries
             )
         }
