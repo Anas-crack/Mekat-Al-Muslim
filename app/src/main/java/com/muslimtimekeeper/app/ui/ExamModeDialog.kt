@@ -552,10 +552,11 @@ object ExamModeDialog {
         context: Context,
         store: PrefsStore,
         onLaunchVoice: ((String) -> Unit) -> Unit,
-        onPickExamImage: ((Uri) -> Unit) -> Unit = {}
+        onPickExamImage: ((Uri) -> Unit) -> Unit = {},
+        skipTargetPrompt: Boolean = false
     ) {
-        // v5.5.1: Gorgeous Miqat-styled Dialog for Adults (>20) choosing "لنفسي" or "لابني"
-        if ((store.userAge > 20 || !store.examSetupDone) && store.examModeTarget.isBlank()) {
+        // v5.5.3: Always ask "لنفسي أم لابني؟" FIRST before entering Exam Setup Wizard!
+        if (!skipTargetPrompt && (!store.examSetupDone || store.examModeTarget.isBlank())) {
             val arAsk = store.isArabic
             val dm = context.resources.displayMetrics.density
             fun sdp(v: Int): Int = (v * dm).toInt()
@@ -654,7 +655,7 @@ object ExamModeDialog {
             ) {
                 store.examModeTarget = "child"
                 askDlg.dismiss()
-                show(context, store, onLaunchVoice, onPickExamImage)
+                show(context, store, onLaunchVoice, onPickExamImage, skipTargetPrompt = true)
             })
 
             shell.addView(makeChoiceCard(
@@ -666,7 +667,7 @@ object ExamModeDialog {
             ) {
                 store.examModeTarget = "self"
                 askDlg.dismiss()
-                show(context, store, onLaunchVoice, onPickExamImage)
+                show(context, store, onLaunchVoice, onPickExamImage, skipTargetPrompt = true)
             })
 
             shell.addView(TextView(context).apply {
@@ -850,7 +851,8 @@ object ExamModeDialog {
             })
             val ageIn = EditText(context).apply {
                 hint = Strings.tr(store.appLanguage, "مثال: 15", "e.g., 15")
-                if (store.userAge > 0) setText(store.userAge.toString())
+                val prefillAge = if (store.examModeTarget == "child") store.examChildAge else store.userAge
+                if (prefillAge > 0) setText(prefillAge.toString())
                 inputType = InputType.TYPE_CLASS_NUMBER
                 setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#64748B"))
                 background = inputBg(); setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -933,8 +935,10 @@ object ExamModeDialog {
                 background = btnBg("#7C3AED", "#2563EB", 13); setPadding(dp(12), dp(11), dp(12), dp(11))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
             }
-            daysCard.addView(scanImgBtn)
-            daysCard.addView(scanStatusTv)
+            if (store.devAiVisionEnabled) {
+                daysCard.addView(scanImgBtn)
+                daysCard.addView(scanStatusTv)
+            }
             val daysContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             daysCard.addView(daysContainer)
             col.addView(daysCard)
@@ -1032,11 +1036,10 @@ object ExamModeDialog {
                                 )
                                 scanStatusTv.setTextColor(Color.parseColor("#34D399"))
                             } else {
-                                val reasonTxt = if (!ocrErr.isNullOrBlank()) " ($ocrErr)" else ""
                                 scanStatusTv.text = Strings.tr(
                                     store.appLanguage,
-                                    "⚠️ تعذّر استخراج الجدول تلقائياً$reasonTxt — تأكد من اتصال الإنترنت أو أضف مفتاح Gemini AI في وضع المطور لقراءة فورية 100%، أو عدّل الأيام بالأسفل.",
-                                    "⚠️ Could not auto-extract timetable$reasonTxt — check internet or edit days below."
+                                    "⚠️ حدث خطأ مؤقت أثناء قراءة صورة الجدول. تأكد من وضوح الصورة واتصال الإنترنت ثم حاول مجدداً، أو أدخل المواد يدوياً بالأسفل.",
+                                    "⚠️ A temporary error occurred while reading the timetable image. Please check image clarity and internet connection, or enter subjects below."
                                 )
                                 scanStatusTv.setTextColor(Color.parseColor("#FCA5A5"))
                             }
@@ -1052,7 +1055,10 @@ object ExamModeDialog {
                 setOnClickListener {
                     val selectedGrade = gradeOptions[gradeSpinner.selectedItemPosition.coerceIn(0, gradeOptions.size - 1)]
                     val ageVal = ageIn.text.toString().trim().toIntOrNull()
-                    if (ageVal != null && ageVal in 5..95 && store.examModeTarget != "child") store.userAge = ageVal
+                    if (ageVal != null && ageVal in 4..95) {
+                        if (store.examModeTarget == "child") store.examChildAge = ageVal
+                        else store.userAge = ageVal
+                    }
                     val entries = dayInputs.map { (ms, pair, et) -> ExamDayEntry(ms, pair.first, pair.second, et.text.toString().trim()) }
                     val endCal = (startCal.clone() as Calendar).apply {
                         add(Calendar.DAY_OF_YEAR, (daysCount - 1).coerceAtLeast(0))

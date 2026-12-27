@@ -1027,6 +1027,29 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("parent_voice_passphrase", "") ?: ""
         set(v) = prefs.edit().putString("parent_voice_passphrase", v.trim()).apply()
 
+    var examChildAge: Int
+        get() = prefs.getInt("exam_child_age", 0)
+        set(v) = prefs.edit().putInt("exam_child_age", v).apply()
+
+    var devPinFailedAttempts: Int
+        get() = prefs.getInt("dev_pin_failed_attempts", 0)
+        set(v) = prefs.edit().putInt("dev_pin_failed_attempts", v).apply()
+
+    var devPinLockoutUntilMs: Long
+        get() = prefs.getLong("dev_pin_lockout_until_ms", 0L)
+        set(v) = prefs.edit().putLong("dev_pin_lockout_until_ms", v).apply()
+
+    fun hashDevSecret(secret: String, slot: Int): String {
+        return try {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            val salt = "MiqatDevVault_v553_Slot_${slot}_AnasKnight"
+            val bytes = md.digest((salt + "::" + secret.trim()).toByteArray(Charsets.UTF_8))
+            bytes.joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     var examModeTarget: String
         get() = prefs.getString("exam_mode_target", "") ?: ""
         set(v) = prefs.edit().putString("exam_mode_target", v).apply()

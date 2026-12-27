@@ -4454,6 +4454,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        try { activeDevPageDialog?.dismiss(); activeDevPageDialog = null } catch (_: Exception) { }
         super.onStop()
         // Auto-exit any open Adhkar section when leaving/closing the app so next launch starts fresh
         com.muslimtimekeeper.app.ui.compose.screens.AdhkarLiveSessionCache.clearAllOnAppExit()
@@ -9969,6 +9970,50 @@ class MainActivity : AppCompatActivity() {
             }
         })
         profileCard.addView(photoBtnRow)
+
+        // v5.5.3: Change Gender ("مسلم" / "مسلمة") right inside Settings next to Name & Photo
+        profileCard.addView(TextView(this).apply {
+            text = if (ar) "👤 النوع (مسلم / مسلمة):" else "👤 Gender (Muslim / Muslimah):"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+            setPadding(0, dp(10), 0, dp(6))
+        })
+        val genderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        val curMale = (store.userGender != "female")
+        fun makeGenderBtn(label: String, active: Boolean, targetGender: String): LinearLayout {
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = if (active) gradientBg("#047857", "#10B981", 12) else gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (targetGender == "male") marginEnd = dp(5) else marginStart = dp(5)
+                }
+                addView(TextView(this@MainActivity).apply {
+                    text = if (active) "✅ $label" else label
+                    textSize = 13f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(if (active) Color.WHITE else textPrimary())
+                })
+                setOnClickListener {
+                    store.userGender = targetGender
+                    invalidateTabCache()
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (ar) (if (targetGender == "male") "✅ تم التغيير إلى: مسلم" else "✅ تم التغيير إلى: مسلمة") else "✅ Gender updated",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    buildShell()
+                    renderTab(5)
+                }
+            }
+        }
+        genderRow.addView(makeGenderBtn(if (ar) "مسلم" else "Muslim", curMale, "male"))
+        genderRow.addView(makeGenderBtn(if (ar) "مسلمة" else "Muslimah", !curMale, "female"))
+        profileCard.addView(genderRow)
+
         profileCard.addView(makeBtn(if (ar) "👥 تعديل العمر والفئة العمرية" else "👥 Edit Age & Account Role", "#B45309", "#D4AF37") {
             promptAgeAndRole()
         })
@@ -10458,7 +10503,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
-        devActionsRow.addView(makeBtn("🎬 معاينة شاشة الديمو", "#059669", "#10B981", "#FFFFFF") {
+        devActionsRow.addView(makeBtn("🎬 تجربة التسجيل الأول والشروط والجنس", "#059669", "#10B981", "#FFFFFF") {
             showComposeOnboardingFlow()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }

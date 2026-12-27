@@ -1532,8 +1532,11 @@ object MuslimAiEngine {
         // 3. Binary multipart/form-data OCR.space (OCREngine=1 supports Arabic tables natively!)
         var lastOcrErr: String? = null
         val ocrEndpoints = listOf("https://api.ocr.space/parse/image")
+        // v5.5.3 FIX: OCR.space deprecated Engine 1 & rejects 'ara' (E201)!
+        // Engine 2 & Engine 3 support Arabic natively with language=auto!
+        val ocrConfigs = listOf("2" to true, "2" to false, "3" to true)
         for (ep in ocrEndpoints) {
-            for (isTableMode in listOf(true, false)) {
+            for ((engineId, isTableMode) in ocrConfigs) {
                 var conn: HttpURLConnection? = null
                 try {
                     val boundary = "----MiqatOcrBoundary${System.currentTimeMillis()}"
@@ -1555,8 +1558,8 @@ object MuslimAiEngine {
                             os.write("Content-Disposition: form-data; name=\"$name\"$crlf$crlf".toByteArray(Charsets.UTF_8))
                             os.write("$value$crlf".toByteArray(Charsets.UTF_8))
                         }
-                        writeField("language", "ara")
-                        writeField("OCREngine", "1")
+                        writeField("language", "auto")
+                        writeField("OCREngine", engineId)
                         writeField("isTable", if (isTableMode) "true" else "false")
                         writeField("scale", "true")
                         writeField("detectOrientation", "true")

@@ -271,30 +271,41 @@ fun HomeComposeScreen(
                             .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = if (isRamadan) "🏮" else "🎉", fontSize = 28.sp)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(text = if (isRamadan) "🏮" else "🎊", fontSize = 30.sp)
+                            Text(text = if (isRamadan) "🌙✨" else "🌟🕌", fontSize = 11.sp)
+                        }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (isRamadan) {
-                                    if (isAr) "رمضان كريم — مبارك عليكم الشهر 🌙" else "Ramadan Kareem 🌙"
+                                    if (isAr) "رمضان كريم — شهر القرآن والرحمة 🌙" else "Ramadan Kareem — Month of Mercy 🌙"
                                 } else {
-                                    if (isAr) "عيد مبارك — تقبل الله منا ومنكم ✨" else "Eid Mubarak ✨"
+                                    if (isAr) "عيد مبارك — تقبّل الله منّا ومنكم ✨" else "Eid Mubarak — Taqabbal Allahu Minna ✨"
                                 },
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (isRamadan) Color(0xFFF5D77A) else MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = if (isRamadan) Color(0xFFF5D77A) else Color(0xFF065F46)
                             )
-                            Spacer(modifier = Modifier.height(3.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = if (isRamadan) {
-                                    if (isAr) "السحور (الفجر): $fajrStr  •  الإفطار (المغرب): $maghribStr"
-                                    else "Fajr: $fajrStr  •  Iftar: $maghribStr"
+                                    if (isAr) "🍽️ السحور (الفجر): $fajrStr   •   🌅 الإفطار (المغرب): $maghribStr"
+                                    else "🍽️ Suhoor (Fajr): $fajrStr   •   🌅 Iftar (Maghrib): $maghribStr"
                                 } else {
-                                    if (isAr) "كل عام وأنتم بخير، أدام الله عليكم الفرح والطاعة"
-                                    else "Wishing you joy, peace, and blessings"
+                                    if (isAr) "كل عام وأنتم بخير — أدام الله عليكم الفرحة والبركة والطاعة 🤲"
+                                    else "Wishing you joy, peace, and endless blessings 🤲"
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isRamadan) Color.White.copy(alpha = 0.85f) else extra.subtleText
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = if (isRamadan) Color.White.copy(alpha = 0.92f) else extra.subtleText
                             )
+                            if (isRamadan) {
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = if (isAr) "«مَن صامَ رَمَضانَ إيمانًا واحتِسابًا غُفِرَ له ما تَقَدَّمَ مِن ذَنبِهِ»" else "“Whoever fasts Ramadan with faith and hope will be forgiven.”",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF34D399)
+                                )
+                            }
                         }
                     }
                 }
