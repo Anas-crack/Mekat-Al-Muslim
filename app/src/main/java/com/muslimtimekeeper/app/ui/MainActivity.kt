@@ -67,6 +67,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.muslimtimekeeper.app.ui.compose.theme.MiqatTheme
+import com.muslimtimekeeper.app.ui.compose.theme.SeasonalTheme
 import com.muslimtimekeeper.app.ui.compose.components.MiqatBottomNavBar
 import com.muslimtimekeeper.app.ui.compose.screens.HomeComposeScreen
 import com.muslimtimekeeper.app.ui.compose.screens.AdhkarComposeScreen
@@ -1147,6 +1148,12 @@ class MainActivity : AppCompatActivity() {
         else -> Color.parseColor(if (store.isDarkMode) "#071A15" else "#F7F3EB")
     }
     private fun activeSeason(): String = PrayerCalculator.getActiveSeason(store.hijriOffsetDays, store.seasonThemeOverride)
+
+    private fun currentSeasonalTheme(): SeasonalTheme = when (activeSeason()) {
+        "RAMADAN" -> SeasonalTheme.RAMADAN
+        "EID" -> SeasonalTheme.EID
+        else -> SeasonalTheme.DEFAULT
+    }
 
     private fun bgBar(): Int {
         return when (activeSeason()) {
@@ -4044,7 +4051,8 @@ class MainActivity : AppCompatActivity() {
             setContent {
                 MiqatTheme(
                     darkTheme = store.isDarkMode,
-                    isRtl = Strings.isRtl(store.appLanguage)
+                    isRtl = Strings.isRtl(store.appLanguage),
+                    seasonalTheme = currentSeasonalTheme()
                 ) {
                     MiqatBottomNavBar(
                         selectedTab = composeSelectedTab.intValue,
@@ -4656,7 +4664,8 @@ class MainActivity : AppCompatActivity() {
             setContent {
                 MiqatTheme(
                     darkTheme = store.isDarkMode,
-                    isRtl = Strings.isRtl(store.appLanguage)
+                    isRtl = Strings.isRtl(store.appLanguage),
+                    seasonalTheme = currentSeasonalTheme()
                 ) {
                     HomeComposeScreen(
                         store = store,
@@ -4703,7 +4712,8 @@ class MainActivity : AppCompatActivity() {
             setContent {
                 MiqatTheme(
                     darkTheme = store.isDarkMode,
-                    isRtl = Strings.isRtl(store.appLanguage)
+                    isRtl = Strings.isRtl(store.appLanguage),
+                    seasonalTheme = currentSeasonalTheme()
                 ) {
                     AdhkarComposeScreen(
                         store = store,
@@ -5566,7 +5576,8 @@ class MainActivity : AppCompatActivity() {
             setContent {
                 MiqatTheme(
                     darkTheme = store.isDarkMode,
-                    isRtl = Strings.isRtl(store.appLanguage)
+                    isRtl = Strings.isRtl(store.appLanguage),
+                    seasonalTheme = currentSeasonalTheme()
                 ) {
                     PrayerSkyComposeHeaderAndSelector(store = store)
                 }
@@ -6094,7 +6105,8 @@ class MainActivity : AppCompatActivity() {
                 setContent {
                     MiqatTheme(
                         darkTheme = store.isDarkMode,
-                        isRtl = Strings.isRtl(store.appLanguage)
+                        isRtl = Strings.isRtl(store.appLanguage),
+                        seasonalTheme = currentSeasonalTheme()
                     ) {
                         QuranHubComposeScreen(
                             store = store,
@@ -10754,6 +10766,7 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
                     setOnClickListener {
                         store.seasonThemeOverride = sCode
+                        invalidateTabCache()
                         buildShell()
                         renderTab(currentTab)
                         openDeveloperModePage()

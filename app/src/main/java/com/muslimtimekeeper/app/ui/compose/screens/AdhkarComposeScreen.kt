@@ -58,8 +58,18 @@ import com.muslimtimekeeper.app.core.FreeTasbeehData
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.core.TasbeehItem
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.components.RamadanAdhkarTopHeader
+import com.muslimtimekeeper.app.ui.compose.components.RamadanCircularCounterRing
+import com.muslimtimekeeper.app.ui.compose.components.RamadanCornerOrnamentsOverlay
+import com.muslimtimekeeper.app.ui.compose.components.RamadanNightBackgroundBrush
 import com.muslimtimekeeper.app.ui.compose.components.miqatSmoothEnter
 import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
+import com.muslimtimekeeper.app.ui.compose.theme.LocalSeasonalTheme
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardDark
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardElevated
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanGold
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanGoldLight
+import com.muslimtimekeeper.app.ui.compose.theme.SeasonalTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -228,58 +238,71 @@ private fun AdhkarHubView(
     onOpenSpecialSection: (Int) -> Unit
 ) {
     val extra = LocalMiqatColors.current
+    val isRamadanTheme = LocalSeasonalTheme.current == SeasonalTheme.RAMADAN
     val scrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .then(
+                if (isRamadanTheme) Modifier.background(RamadanNightBackgroundBrush)
+                else Modifier.background(MaterialTheme.colorScheme.background)
+            )
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // Header Banner
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .miqatSmoothEnter(delayMs = 0L)
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(extra.headerDark, extra.headerMid)
+        // Header Banner (Royal Ramadan Adhkar Header when Ramadan Theme is active)
+        if (isRamadanTheme) {
+            RamadanAdhkarTopHeader(
+                title = if (isAr) "أذكار رمضان" else "Ramadan Adhkar",
+                subtitle = if (isAr) "اختر القسم لتلاوة كل ذكر مع دليله وعدّاده بهدوء وسلاسة"
+                else "Choose a category for focused remembrance",
+                modifier = Modifier.miqatSmoothEnter(delayMs = 0L)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .miqatSmoothEnter(delayMs = 0L)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(extra.headerDark, extra.headerMid)
+                        )
                     )
-                )
-                .padding(horizontal = 18.dp, vertical = 16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isAr) "✦ الأذكار والسبحة" else "✦ Adhkar & Tasbeeh",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = if (isAr) "اختر القسم لتلاوة كل ذكر مع دليله وعدّاده بهدوء وسلاسة"
-                        else "Choose a category for focused remembrance",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extra.goldLight
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = extra.gold.copy(alpha = 0.20f),
-                    border = BorderStroke(1.2.dp, extra.gold),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clickable { onOpenFreeTasbeeh() }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(text = "📿", fontSize = 22.sp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isAr) "✦ الأذكار والسبحة" else "✦ Adhkar & Tasbeeh",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (isAr) "اختر القسم لتلاوة كل ذكر مع دليله وعدّاده بهدوء وسلاسة"
+                            else "Choose a category for focused remembrance",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.goldLight
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = extra.gold.copy(alpha = 0.20f),
+                        border = BorderStroke(1.2.dp, extra.gold),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clickable { onOpenFreeTasbeeh() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = "📿", fontSize = 22.sp)
+                        }
                     }
                 }
             }
@@ -478,6 +501,7 @@ private fun FocusedDhikrReaderView(
     onBack: () -> Unit
 ) {
     val extra = LocalMiqatColors.current
+    val isRamadanTheme = LocalSeasonalTheme.current == SeasonalTheme.RAMADAN
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val items = section.items
@@ -517,7 +541,10 @@ private fun FocusedDhikrReaderView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .then(
+                if (isRamadanTheme) Modifier.background(RamadanNightBackgroundBrush)
+                else Modifier.background(MaterialTheme.colorScheme.background)
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         // 1. Top Navigation Bar
@@ -643,10 +670,18 @@ private fun FocusedDhikrReaderView(
                 .fillMaxWidth()
                 .weight(1f),
             cornerRadius = 24.dp,
-            containerColor = MaterialTheme.colorScheme.surface,
-            borderColor = if (isDone) extra.gold else extra.cardBorder,
-            borderWidth = if (isDone) 1.5.dp else 1.dp
+            containerColor = if (isRamadanTheme) RamadanCardElevated else MaterialTheme.colorScheme.surface,
+            borderColor = when {
+                isDone -> RamadanGoldLight
+                isRamadanTheme -> RamadanGold.copy(alpha = 0.72f)
+                else -> extra.cardBorder
+            },
+            borderWidth = if (isDone || isRamadanTheme) 1.5.dp else 1.dp
         ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+            if (isRamadanTheme) {
+                RamadanCornerOrnamentsOverlay(modifier = Modifier.matchParentSize(), accentAlpha = 0.55f)
+            }
             AnimatedContent(
                 targetState = safeIndex,
                 transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
@@ -700,6 +735,7 @@ private fun FocusedDhikrReaderView(
                     }
                 }
             }
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -743,15 +779,8 @@ private fun FocusedDhikrReaderView(
                 }
             }
 
-            // Smooth Water-Ripple Emerald & Gold Circular Counter (Always-On 60fps + Click Sound)
-            SmoothEmeraldTasbeehCircle(
-                count = curCount,
-                target = target,
-                topLabel = if (isDone) (if (isAr) "اكتمل الذكر ✓" else "Completed ✓")
-                else (if (isAr) "اضغط للتسبيح" else "Tap to count"),
-                bottomLabel = if (isAr) "الهدف $target" else "Target $target",
-                circleSize = 160.dp,
-                onTap = {
+            // Smooth Circular Counter (Royal Ramadan Golden Ring when Ramadan Theme is active — 100% same counting & saving logic!)
+            val onDhikrCounterTap: () -> Unit = {
                     if (curCount < target) {
                         val nextVal = curCount + 1
                         counts[safeIndex] = nextVal
@@ -792,8 +821,28 @@ private fun FocusedDhikrReaderView(
                         currentIndex = safeIndex + 1
                         AdhkarLiveSessionCache.sessionIndex[section.id] = currentIndex
                     }
-                }
-            )
+            }
+            if (isRamadanTheme) {
+                RamadanCircularCounterRing(
+                    count = curCount,
+                    target = target,
+                    topLabel = if (isDone) (if (isAr) "اكتمل الذكر ✓" else "Completed ✓")
+                    else (if (isAr) "اضغط للتسبيح" else "Tap to count"),
+                    bottomLabel = if (isAr) "الهدف $target" else "Target $target",
+                    circleSize = 160.dp,
+                    onTap = onDhikrCounterTap
+                )
+            } else {
+                SmoothEmeraldTasbeehCircle(
+                    count = curCount,
+                    target = target,
+                    topLabel = if (isDone) (if (isAr) "اكتمل الذكر ✓" else "Completed ✓")
+                    else (if (isAr) "اضغط للتسبيح" else "Tap to count"),
+                    bottomLabel = if (isAr) "الهدف $target" else "Target $target",
+                    circleSize = 160.dp,
+                    onTap = onDhikrCounterTap
+                )
+            }
 
             // Next Button
             Surface(

@@ -40,6 +40,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muslimtimekeeper.app.R
 import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
+import com.muslimtimekeeper.app.ui.compose.theme.LocalSeasonalTheme
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanBgTop
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanGold
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanGoldLight
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanNavBg
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanTextSecondary
+import com.muslimtimekeeper.app.ui.compose.theme.SeasonalTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -717,6 +724,7 @@ fun MiqatBottomNavBar(
     modifier: Modifier = Modifier
 ) {
     val extra = LocalMiqatColors.current
+    val isRamadan = LocalSeasonalTheme.current == SeasonalTheme.RAMADAN
     val items = listOf(
         MiqatNavItem(0, if (isArabic) "الرئيسية" else "Home", Icons.Rounded.Home),
         MiqatNavItem(1, if (isArabic) "المصحف" else "Quran", Icons.Rounded.MenuBook),
@@ -732,8 +740,11 @@ fun MiqatBottomNavBar(
             .fillMaxWidth()
             .shadow(12.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, extra.cardBorder)
+        color = if (isRamadan) RamadanNavBg else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (isRamadan) 1.2.dp else 1.dp,
+            color = if (isRamadan) RamadanGold.copy(alpha = 0.72f) else extra.cardBorder
+        )
     ) {
         Row(
             modifier = Modifier
@@ -745,12 +756,21 @@ fun MiqatBottomNavBar(
             items.forEach { item ->
                 val active = selectedTab == item.index
                 val pillColor by animateColorAsState(
-                    targetValue = if (active) extra.pillIndicator else Color.Transparent,
+                    targetValue = when {
+                        active && isRamadan -> RamadanGold.copy(alpha = 0.30f)
+                        active -> extra.pillIndicator
+                        else -> Color.Transparent
+                    },
                     animationSpec = tween(220),
                     label = "pillColor"
                 )
                 val iconTint by animateColorAsState(
-                    targetValue = if (active) MaterialTheme.colorScheme.primary else extra.subtleText,
+                    targetValue = when {
+                        active && isRamadan -> RamadanGoldLight
+                        active -> MaterialTheme.colorScheme.primary
+                        isRamadan -> RamadanTextSecondary
+                        else -> extra.subtleText
+                    },
                     animationSpec = tween(220),
                     label = "iconTint"
                 )
@@ -767,6 +787,13 @@ fun MiqatBottomNavBar(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(pillColor)
+                            .then(
+                                if (active && isRamadan) {
+                                    Modifier.border(1.dp, RamadanGold.copy(alpha = 0.85f), RoundedCornerShape(50))
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -795,7 +822,12 @@ fun MiqatBottomNavBar(
                             fontSize = 9.5.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                         ),
-                        color = if (active) MaterialTheme.colorScheme.primary else extra.subtleText,
+                        color = when {
+                            active && isRamadan -> RamadanGoldLight
+                            active -> MaterialTheme.colorScheme.primary
+                            isRamadan -> RamadanTextSecondary
+                            else -> extra.subtleText
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

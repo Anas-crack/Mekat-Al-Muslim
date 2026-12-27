@@ -39,8 +39,19 @@ import com.muslimtimekeeper.app.core.RanksManager
 import com.muslimtimekeeper.app.ui.compose.components.CircularPrayerCountdownCard
 import com.muslimtimekeeper.app.ui.compose.components.IslamicArchHeader
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.components.RamadanHeroArchCard
+import com.muslimtimekeeper.app.ui.compose.components.RamadanHomeTopBar
+import com.muslimtimekeeper.app.ui.compose.components.RamadanNightBackgroundBrush
+import com.muslimtimekeeper.app.ui.compose.components.RamadanPrayerStripCard
 import com.muslimtimekeeper.app.ui.compose.components.miqatSmoothEnter
 import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
+import com.muslimtimekeeper.app.ui.compose.theme.LocalSeasonalTheme
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardDark
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardElevated
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanGold
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanGoldLight
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanTextSecondary
+import com.muslimtimekeeper.app.ui.compose.theme.SeasonalTheme
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +91,7 @@ fun HomeComposeScreen(
     val context = LocalContext.current
     val isAr = store.isArabic
     val extra = LocalMiqatColors.current
+    val isRamadanTheme = LocalSeasonalTheme.current == SeasonalTheme.RAMADAN
 
     // Live 1-second tick for real-time countdown
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -190,25 +202,37 @@ fun HomeComposeScreen(
         "Assalamu Alaikum, $nm"
     }
 
-    Column(
-        modifier = Modifier
+    val rootModifier = if (isRamadanTheme) {
+        Modifier
+            .fillMaxSize()
+            .background(RamadanNightBackgroundBrush)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 20.dp)
+    } else {
+        Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(bottom = 20.dp)
-    ) {
-        // 1. Islamic Arch Emerald Header
-        IslamicArchHeader(
-            greeting = greeting,
-            hijriDate = hijriDate,
-            gregorianDate = gregorianDate,
-            locationLabel = store.cityName.ifBlank { if (isAr) "القاهرة" else "Cairo" },
-            onLocationClick = onOpenPrayerTab,
-            userAvatarBitmap = userAvatarBitmap,
-            userInitial = store.userName.trim().firstOrNull()?.toString() ?: "أ",
-            onAvatarClick = onAvatarClick,
-            activeSeason = activeSeason
-        )
+    }
+
+    Column(modifier = rootModifier) {
+        // 1. Top Header (Royal Ramadan Top Bar when Ramadan Theme is active, otherwise Islamic Arch Header)
+        if (isRamadanTheme) {
+            RamadanHomeTopBar(hijriDate = hijriDate, isAr = isAr)
+        } else {
+            IslamicArchHeader(
+                greeting = greeting,
+                hijriDate = hijriDate,
+                gregorianDate = gregorianDate,
+                locationLabel = store.cityName.ifBlank { if (isAr) "القاهرة" else "Cairo" },
+                onLocationClick = onOpenPrayerTab,
+                userAvatarBitmap = userAvatarBitmap,
+                userInitial = store.userName.trim().firstOrNull()?.toString() ?: "أ",
+                onAvatarClick = onAvatarClick,
+                activeSeason = activeSeason
+            )
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -246,8 +270,8 @@ fun HomeComposeScreen(
                 }
             }
 
-            // Seasonal Ramadan / Eid Hero Banner (styled in Modern Islamic Minimalism)
-            if (activeSeason == "RAMADAN" || activeSeason == "EID") {
+            // Seasonal Eid Hero Banner (Ramadan now uses the full Royal Ramadan Hero Arch Card below!)
+            if (activeSeason == "EID" || (activeSeason == "RAMADAN" && !isRamadanTheme)) {
                 val isRamadan = activeSeason == "RAMADAN"
                 val todayMap = remember(store.latitude, store.longitude, store.timezoneOffset) {
                     PrayerCalculator.calculateToday(store.latitude, store.longitude, store.timezoneOffset)
@@ -461,80 +485,127 @@ fun HomeComposeScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3. TOP HERO CARD 2: Next Prayer Card with Golden Liquid-Droplet Circular Countdown
-            CircularPrayerCountdownCard(
-                nextPrayerLabel = if (isAr) "الصلاة القادمة" else "Next Prayer",
-                nextPrayerName = progressInfo.nextName,
-                nextPrayerExactTime = nextExactTime,
-                countdownHms = countdownHms,
-                progressFraction = elapsedFrac,
-                onCardClick = onOpenPrayerTab
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 4. Five Daily Prayers Row (Active/Next prayer highlighted with Gold border!)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (isAr) "مواقيت الصلوات الخمس" else "Daily Prayer Times",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = if (isAr) "عرض الكل ←" else "View All →",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable { onOpenPrayerTab() }
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-
+            // 3. TOP HERO CARD 2: Royal Ramadan Pointed-Arch Hero Card OR Default Circular Countdown
             val fiveKeys = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                fiveKeys.forEach { key ->
+            if (isRamadanTheme) {
+                val fajrTimeStr = prayerMap["Fajr"]?.let { PrayerCalculator.formatExactTime(it.timeInMillis, isAr) } ?: "--:--"
+                val maghribTimeStr = prayerMap["Maghrib"]?.let { PrayerCalculator.formatExactTime(it.timeInMillis, isAr) } ?: "--:--"
+                val isMaghribNext = progressInfo.nextName.contains("المغرب") || progressInfo.nextName.equals("Maghrib", ignoreCase = true)
+                val remHrs = (remainingMs / 3_600_000L).toInt()
+                val remMins = ((remainingMs % 3_600_000L) / 60_000L).toInt()
+                val remReadable = if (isAr) {
+                    if (remHrs > 0) "$remHrs ساعة و $remMins دقيقة" else "$remMins دقيقة"
+                } else {
+                    if (remHrs > 0) "${remHrs}h ${remMins}m remaining" else "${remMins}m remaining"
+                }
+                RamadanHeroArchCard(
+                    titleLabel = if (isMaghribNext) {
+                        if (isAr) "الإفطار بعد" else "Iftar In"
+                    } else {
+                        if (isAr) "الصلاة القادمة: ${progressInfo.nextName}" else "Next: ${progressInfo.nextName}"
+                    },
+                    subtitleLabel = if (isMaghribNext) {
+                        if (isAr) "المتبقي لموعد أذان المغرب ($nextExactTime)" else "Until Maghrib Adhan ($nextExactTime)"
+                    } else {
+                        if (isAr) "موعد الأذان: $nextExactTime" else "Adhan at $nextExactTime"
+                    },
+                    countdownHms = countdownHms,
+                    remainingReadable = remReadable,
+                    progressFraction = elapsedFrac,
+                    imsakTime = fajrTimeStr,
+                    iftarTime = maghribTimeStr,
+                    isAr = isAr,
+                    onClick = onOpenPrayerTab
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // 4. Five Daily Prayers Royal Ramadan Strip (5 mini pointed-dome arches)
+                val stripItems = fiveKeys.map { key ->
                     val cal = prayerMap[key]
                     val pName = PrayerCalculator.localizedName(key, isAr)
                     val pTime = if (cal != null) PrayerCalculator.formatExactTime(cal.timeInMillis, isAr) else "--:--"
                     val isNext = progressInfo.nextName.equals(pName, ignoreCase = true)
+                    Triple(pName, pTime.replace(" AM", "").replace(" PM", ""), isNext)
+                }
+                RamadanPrayerStripCard(
+                    prayers = stripItems,
+                    onOpenPrayerTab = onOpenPrayerTab
+                )
+            } else {
+                CircularPrayerCountdownCard(
+                    nextPrayerLabel = if (isAr) "الصلاة القادمة" else "Next Prayer",
+                    nextPrayerName = progressInfo.nextName,
+                    nextPrayerExactTime = nextExactTime,
+                    countdownHms = countdownHms,
+                    progressFraction = elapsedFrac,
+                    onCardClick = onOpenPrayerTab
+                )
 
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onOpenPrayerTab() },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isNext) extra.pillIndicator else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            width = if (isNext) 1.6.dp else 1.dp,
-                            color = if (isNext) extra.gold else extra.cardBorder
-                        ),
-                        shadowElevation = if (isNext) 3.dp else 1.dp
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 4. Five Daily Prayers Row (Active/Next prayer highlighted with Gold border!)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isAr) "مواقيت الصلوات الخمس" else "Daily Prayer Times",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = if (isAr) "عرض الكل ←" else "View All →",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { onOpenPrayerTab() }
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    fiveKeys.forEach { key ->
+                        val cal = prayerMap[key]
+                        val pName = PrayerCalculator.localizedName(key, isAr)
+                        val pTime = if (cal != null) PrayerCalculator.formatExactTime(cal.timeInMillis, isAr) else "--:--"
+                        val isNext = progressInfo.nextName.equals(pName, ignoreCase = true)
+
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onOpenPrayerTab() },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isNext) extra.pillIndicator else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (isNext) 1.6.dp else 1.dp,
+                                color = if (isNext) extra.gold else extra.cardBorder
+                            ),
+                            shadowElevation = if (isNext) 3.dp else 1.dp
                         ) {
-                            Text(
-                                text = pName,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (isNext) MaterialTheme.colorScheme.primary else extra.subtleText,
-                                maxLines = 1
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = pTime.replace(" ص", "").replace(" م", "").replace(" AM", "").replace(" PM", ""),
-                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp),
-                                color = if (isNext) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                                maxLines = 1
-                            )
+                            Column(
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = pName,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (isNext) MaterialTheme.colorScheme.primary else extra.subtleText,
+                                    maxLines = 1
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = pTime.replace(" ص", "").replace(" م", "").replace(" AM", "").replace(" PM", ""),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp),
+                                    color = if (isNext) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -562,7 +633,10 @@ fun HomeComposeScreen(
                                 .weight(1f)
                                 .miqatSmoothEnter(delayMs = (rowIdx * 4 + colIdx) * 32L + 40L)
                                 .clickable { action.onClick() },
-                            cornerRadius = 18.dp
+                            cornerRadius = 18.dp,
+                            containerColor = if (isRamadanTheme) RamadanCardElevated else MaterialTheme.colorScheme.surface,
+                            borderColor = if (isRamadanTheme) RamadanGold.copy(alpha = 0.65f) else extra.cardBorder,
+                            borderWidth = if (isRamadanTheme) 1.1.dp else 1.dp
                         ) {
                             Column(
                                 modifier = Modifier
@@ -574,13 +648,13 @@ fun HomeComposeScreen(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(action.tint.copy(alpha = 0.14f)),
+                                        .background(if (isRamadanTheme) RamadanGold.copy(alpha = 0.16f) else action.tint.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = action.icon,
                                         contentDescription = action.title,
-                                        tint = action.tint,
+                                        tint = if (isRamadanTheme) RamadanGoldLight else action.tint,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -633,15 +707,20 @@ fun HomeComposeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lightbulb,
-                                contentDescription = null,
-                                tint = extra.gold,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            if (isRamadanTheme) {
+                                Text(text = "🏮", fontSize = 17.sp)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lightbulb,
+                                    contentDescription = null,
+                                    tint = extra.gold,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isAr) "معلومة اليوم" else "Daily Islamic Fact",
+                                text = if (isRamadanTheme) (if (isAr) "معلومة رمضان اليوم" else "Ramadan Daily Insight")
+                                else (if (isAr) "معلومة اليوم" else "Daily Islamic Fact"),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = extra.gold
                             )

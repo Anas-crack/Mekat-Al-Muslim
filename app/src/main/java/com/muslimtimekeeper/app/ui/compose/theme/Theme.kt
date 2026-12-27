@@ -11,6 +11,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 
+enum class SeasonalTheme {
+    DEFAULT,
+    RAMADAN,
+    EID
+}
+
+val LocalSeasonalTheme = staticCompositionLocalOf { SeasonalTheme.DEFAULT }
+
 @Immutable
 data class MiqatExtendedColors(
     val gold: Color,
@@ -72,15 +80,49 @@ private val MiqatDarkColorScheme = darkColorScheme(
     outline = NightBorderSubtle
 )
 
+private val MiqatRamadanColorScheme = darkColorScheme(
+    primary = RamadanGold,
+    onPrimary = RamadanBgTop,
+    primaryContainer = RamadanCardElevated,
+    onPrimaryContainer = RamadanGoldLight,
+    secondary = RamadanGoldLight,
+    onSecondary = RamadanBgTop,
+    secondaryContainer = RamadanCardDark,
+    onSecondaryContainer = RamadanGoldLight,
+    background = RamadanBgTop,
+    onBackground = RamadanTextPrimary,
+    surface = RamadanCardDark,
+    onSurface = RamadanTextPrimary,
+    surfaceVariant = RamadanCardElevated,
+    onSurfaceVariant = RamadanTextSecondary,
+    outline = RamadanGold.copy(alpha = 0.55f)
+)
+
 @Composable
 fun MiqatTheme(
     darkTheme: Boolean,
     isRtl: Boolean = true,
+    seasonalTheme: SeasonalTheme = SeasonalTheme.DEFAULT,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) MiqatDarkColorScheme else MiqatLightColorScheme
-    val extraColors = if (darkTheme) {
-        MiqatExtendedColors(
+    val isRamadan = seasonalTheme == SeasonalTheme.RAMADAN
+    val colorScheme = when {
+        isRamadan -> MiqatRamadanColorScheme
+        darkTheme -> MiqatDarkColorScheme
+        else -> MiqatLightColorScheme
+    }
+    val extraColors = when {
+        isRamadan -> MiqatExtendedColors(
+            gold = RamadanGold,
+            goldLight = RamadanGoldLight,
+            headerDark = RamadanBgTop,
+            headerMid = RamadanCardElevated,
+            cardBorder = RamadanGold.copy(alpha = 0.52f),
+            warmCardBg = RamadanCardElevated,
+            pillIndicator = RamadanGold.copy(alpha = 0.24f),
+            subtleText = RamadanTextSecondary
+        )
+        darkTheme -> MiqatExtendedColors(
             gold = GoldAccent,
             goldLight = GoldLight,
             headerDark = Color(0xFF04241B),
@@ -90,8 +132,7 @@ fun MiqatTheme(
             pillIndicator = NightEmeraldPill,
             subtleText = DarkTextSecondary
         )
-    } else {
-        MiqatExtendedColors(
+        else -> MiqatExtendedColors(
             gold = GoldAccent,
             goldLight = GoldLight,
             headerDark = EmeraldHeaderDark,
@@ -106,7 +147,8 @@ fun MiqatTheme(
     val dir = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(
         LocalLayoutDirection provides dir,
-        LocalMiqatColors provides extraColors
+        LocalMiqatColors provides extraColors,
+        LocalSeasonalTheme provides seasonalTheme
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

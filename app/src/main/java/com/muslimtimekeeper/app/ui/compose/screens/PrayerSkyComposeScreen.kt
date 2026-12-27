@@ -29,7 +29,18 @@ import androidx.compose.ui.unit.sp
 import com.muslimtimekeeper.app.core.PrayerCalculator
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.components.RamadanCornerOrnamentsOverlay
+import com.muslimtimekeeper.app.ui.compose.components.RamadanMosqueNightHeader
+import com.muslimtimekeeper.app.ui.compose.components.RamadanNightBackgroundBrush
 import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
+import com.muslimtimekeeper.app.ui.compose.theme.LocalSeasonalTheme
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanBgTop
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardDark
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardElevated
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanGold
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanGoldLight
+import com.muslimtimekeeper.app.ui.compose.theme.RamadanTextSecondary
+import com.muslimtimekeeper.app.ui.compose.theme.SeasonalTheme
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.*
@@ -275,308 +286,523 @@ fun PrayerSkyComposeHeaderAndSelector(
         PrayerCalculator.formatHijriDate(isAr, store.hijriOffsetDays)
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        // 1. INDEPENDENT DYNAMIC MOSQUE SKY HEADER (282.dp, 3D-shaded sun/moon, clouds & doves)
-        DynamicMosqueSkyCanvas(
-            phase = selectedPhase,
-            hijriDate = hijriLabel,
-            cityName = store.cityName.ifBlank { if (isAr) "القاهرة" else "Cairo" },
-            phaseTitle = if (isAr) "صلاة ${selectedPhase.nameAr}" else "${selectedPhase.nameEn} Prayer",
-            liveClockText = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(nowMs)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(282.dp)
-                .graphicsLayer {
-                    alpha = enter0
-                    translationY = (1f - enter0) * 18.dp.toPx()
-                }
-                .clip(RoundedCornerShape(24.dp))
-        )
+    val isRamadanTheme = LocalSeasonalTheme.current == SeasonalTheme.RAMADAN
+    val nextUpcomingPhase = remember(prayerTimesMap, nowMs / 30_000L) {
+        SkyPrayerPhase.values().firstOrNull { phase ->
+            val ms = prayerTimesMap[phase.key]?.timeInMillis
+            ms != null && ms > nowMs
+        } ?: SkyPrayerPhase.FAJR
+    }
 
-        // Subtle golden bottom divider accent matching the screenshots
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .height(2.dp)
-                .graphicsLayer { alpha = enter0 * 0.85f }
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color(0xFFD4AF37), Color.Transparent)
-                    )
-                )
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // 2. ZERO-OVERLAP INTERACTIVE COUNTDOWN CARD (22.dp corners)
-        MiqatSurfaceCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer {
-                    alpha = enter1
-                    translationY = (1f - enter1) * 20.dp.toPx()
-                },
-            cornerRadius = 22.dp,
-            containerColor = MaterialTheme.colorScheme.surface,
-            borderColor = extra.gold.copy(alpha = 0.65f),
-            borderWidth = 1.3.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = if (isUpcoming) Icons.Rounded.Schedule else Icons.Rounded.History,
-                        contentDescription = null,
-                        tint = extra.gold,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isAr) {
-                            if (isUpcoming) "متبقي على صلاة ${selectedPhase.nameAr}"
-                            else "مرّ على صلاة ${selectedPhase.nameAr} منذ"
-                        } else {
-                            if (isUpcoming) "Time until ${selectedPhase.nameEn}"
-                            else "Elapsed since ${selectedPhase.nameEn}"
-                        },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = hmsText,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (isUpcoming) MaterialTheme.colorScheme.onSurface else extra.gold,
-                    letterSpacing = 2.sp
-                )
-
-                if (selectedPrayerMs != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val formattedTime = timeFmt.format(Date(selectedPrayerMs))
-                    Text(
-                        text = if (isAr) "موعد الأذان اليوم: $formattedTime" else "Adhan Today: $formattedTime",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = extra.subtleText
-                    )
-                }
-            }
+    fun formatArTime(ms: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = ms }
+        val hr24 = cal.get(Calendar.HOUR_OF_DAY)
+        val min = cal.get(Calendar.MINUTE)
+        val isPm = hr24 >= 12
+        val hr12 = when {
+            hr24 == 0 -> 12
+            hr24 > 12 -> hr24 - 12
+            else -> hr24
         }
+        val suffix = if (isAr) (if (isPm) "م" else "ص") else (if (isPm) "PM" else "AM")
+        return String.format(Locale.US, "%02d:%02d %s", hr12, min, suffix)
+    }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // 3. VERTICAL PRAYER TIMES LIST MATCHING REFERENCE SCREENSHOT (32767.jpg)
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp)
-                .graphicsLayer {
-                    alpha = enter2
-                    translationY = (1f - enter2) * 14.dp.toPx()
-                },
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (isAr) "مواقيت الصلاة اليوم" else "Today's Prayer Times",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 15.5.sp
-                ),
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = if (isAr) "اضغط على أي صلاة للمعاينة" else "Tap any prayer to preview",
-                style = MaterialTheme.typography.labelMedium,
-                color = extra.subtleText
-            )
-        }
-
-        val nextUpcomingPhase = remember(prayerTimesMap, nowMs / 30_000L) {
-            SkyPrayerPhase.values().firstOrNull { phase ->
-                val ms = prayerTimesMap[phase.key]?.timeInMillis
-                ms != null && ms > nowMs
-            } ?: SkyPrayerPhase.FAJR
-        }
-
-        fun formatArTime(ms: Long): String {
-            val cal = Calendar.getInstance().apply { timeInMillis = ms }
-            val hr24 = cal.get(Calendar.HOUR_OF_DAY)
-            val min = cal.get(Calendar.MINUTE)
-            val isPm = hr24 >= 12
-            val hr12 = when {
-                hr24 == 0 -> 12
-                hr24 > 12 -> hr24 - 12
-                else -> hr24
-            }
-            val suffix = if (isAr) (if (isPm) "م" else "ص") else (if (isPm) "PM" else "AM")
-            return String.format(Locale.US, "%02d:%02d %s", hr12, min, suffix)
-        }
+    if (isRamadanTheme) {
+        val fajrMs = prayerTimesMap["Fajr"]?.timeInMillis
+        val imsakStr = fajrMs?.let { formatArTime(it) } ?: "--:--"
+        val suhoorStr = fajrMs?.let { formatArTime(it - 30L * 60_000L) } ?: "--:--"
 
         Column(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    alpha = enter2
-                    translationY = (1f - enter2) * 18.dp.toPx()
-                },
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+                .background(RamadanNightBackgroundBrush)
         ) {
-            val isDark = store.isDarkMode
-            SkyPrayerPhase.values().forEach { phase ->
-                val isSelected = (phase == selectedPhase)
-                val isNextUpcoming = (phase == nextUpcomingPhase)
-                val pMs = prayerTimesMap[phase.key]?.timeInMillis
-                val pTimeStr = pMs?.let { formatArTime(it) } ?: "--:--"
-                val isNowWindow = pMs != null && abs(nowMs - pMs) <= 15L * 60_000L
-                val isPassed = pMs != null && !isNowWindow && pMs < nowMs
+            // 1. Royal Ramadan Night Mosque Header (Zero overlap, 4 lanterns, crescent, mosque silhouette)
+            RamadanMosqueNightHeader(
+                isAr = isAr,
+                hijriDate = hijriLabel,
+                cityName = store.cityName.ifBlank { if (isAr) "القاهرة" else "Cairo" },
+                modifier = Modifier.graphicsLayer {
+                    alpha = enter0
+                    translationY = (1f - enter0) * 16.dp.toPx()
+                }
+            )
 
-                val iconEmoji = when (phase) {
-                    SkyPrayerPhase.FAJR -> "🌕"
-                    SkyPrayerPhase.DHUHR -> "☀️"
-                    SkyPrayerPhase.ASR -> "🌤️"
-                    SkyPrayerPhase.MAGHRIB -> "🌇"
-                    SkyPrayerPhase.ISHA -> "🌙"
-                }
+            Spacer(modifier = Modifier.height(12.dp))
 
-                val cardFill = when {
-                    isSelected && isDark -> Color(0xFF282814)
-                    isSelected && !isDark -> Color(0xFFFFFBEB)
-                    isDark -> Color(0xFF0C221D)
-                    else -> Color.White
-                }
-                val cardBorder = if (isSelected) Color(0xFFD4AF37) else extra.cardBorder
+            // 2. Main Ramadan Prayer Times Card with Golden Corners, Glowing Countdown Capsule & 5 Rows
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = enter1
+                        translationY = (1f - enter1) * 18.dp.toPx()
+                    },
+                shape = RoundedCornerShape(24.dp),
+                color = RamadanCardDark,
+                border = BorderStroke(1.4.dp, RamadanGold.copy(alpha = 0.72f))
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    RamadanCornerOrnamentsOverlay(modifier = Modifier.matchParentSize(), accentAlpha = 0.65f)
 
-                val iconBoxBg = when {
-                    isSelected && isDark -> Color(0xFF3A371A)
-                    isSelected && !isDark -> Color(0xFFFEF3C7)
-                    isDark -> Color(0xFF16322B)
-                    else -> Color(0xFFF3F6F4)
-                }
-
-                val statusText = when {
-                    isNowWindow -> if (isAr) "الآن" else "Now"
-                    isPassed -> if (isAr) "مضت" else "Passed"
-                    else -> if (isAr) "قادمة" else "Upcoming"
-                }
-                val statusBg = when {
-                    isNowWindow -> if (isDark) Color(0xFF3F3B1B) else Color(0xFFFEF3C7)
-                    isPassed -> if (isDark) Color(0xFF1F302C) else Color(0xFFEFF2F4)
-                    else -> if (isDark) Color(0xFF0E3D31) else Color(0xFFD1FAE5)
-                }
-                val statusFg = when {
-                    isNowWindow -> if (isDark) Color(0xFFF5D77A) else Color(0xFFB45309)
-                    isPassed -> extra.subtleText
-                    else -> if (isDark) Color(0xFF34D399) else Color(0xFF059669)
-                }
-
-                Surface(
-                    onClick = { manualSelectedPhase = phase },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = cardFill,
-                    border = BorderStroke(
-                        width = if (isSelected) 1.8.dp else 1.dp,
-                        color = cardBorder
-                    ),
-                    shadowElevation = if (isSelected) 4.dp else 1.dp
-                ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        Text(
+                            text = if (isAr) "مواقيت الصلاة في رمضان" else "Ramadan Prayer Times",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 20.sp
+                            ),
+                            color = RamadanGoldLight
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Glowing Golden Countdown Capsule
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color.Transparent,
+                            border = BorderStroke(1.3.dp, RamadanGoldLight)
                         ) {
-                            // Rounded-square prayer icon tile
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(iconBoxBg),
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(Color(0xFFB58824), RamadanGoldLight, Color(0xFFC99B2E))
+                                        )
+                                    )
+                                    .padding(horizontal = 20.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = iconEmoji,
-                                    fontSize = 22.sp
-                                )
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = if (isAr) phase.nameAr else phase.nameEn,
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 16.sp
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    if (isNextUpcoming) {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = Color(0xFF0F766E)
-                                        ) {
-                                            Text(
-                                                text = if (isAr) "القادمة" else "Next",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.5.sp
-                                                ),
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
+                                val capLabel = if (isAr) {
+                                    if (isUpcoming) "🌙 ${selectedPhase.nameAr} بعد $hmsText"
+                                    else "🌙 مرّ على ${selectedPhase.nameAr} $hmsText"
+                                } else {
+                                    if (isUpcoming) "🌙 ${selectedPhase.nameEn} in $hmsText"
+                                    else "🌙 ${selectedPhase.nameEn} +$hmsText"
                                 }
                                 Text(
-                                    text = pTimeStr,
+                                    text = capLabel,
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = extra.subtleText
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = RamadanBgTop
                                 )
                             }
                         }
 
-                        // Status Pill ("مضت" / "الآن" / "قادمة")
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = statusBg
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // 5 Separate Rounded Prayer Rows (Selected/Upcoming highlighted in warm gold!)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                ),
-                                color = statusFg,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                            )
+                            SkyPrayerPhase.values().forEach { phase ->
+                                val isSelected = (phase == selectedPhase)
+                                val isNextUpcoming = (phase == nextUpcomingPhase)
+                                val pMs = prayerTimesMap[phase.key]?.timeInMillis
+                                val pTimeStr = pMs?.let { formatArTime(it) } ?: "--:--"
+                                val iconEmoji = when (phase) {
+                                    SkyPrayerPhase.FAJR -> "🌅"
+                                    SkyPrayerPhase.DHUHR -> "☀️"
+                                    SkyPrayerPhase.ASR -> "🌤️"
+                                    SkyPrayerPhase.MAGHRIB -> "🏮"
+                                    SkyPrayerPhase.ISHA -> "🌙"
+                                }
+
+                                Surface(
+                                    onClick = { manualSelectedPhase = phase },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isSelected) Color.Transparent else RamadanCardElevated,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.6.dp else 1.dp,
+                                        color = if (isSelected) RamadanGoldLight else RamadanGold.copy(alpha = 0.35f)
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (isSelected) {
+                                                    Modifier.background(
+                                                        Brush.horizontalGradient(
+                                                            colors = listOf(Color(0xFF8C6B20), Color(0xFFB58C2E), Color(0xFF7D5D19))
+                                                        )
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(text = iconEmoji, fontSize = 19.sp)
+                                            Text(
+                                                text = if (isAr) phase.nameAr else phase.nameEn,
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 16.sp
+                                                ),
+                                                color = if (isSelected) RamadanGoldLight else Color.White
+                                            )
+                                            if (isNextUpcoming) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = RamadanGold.copy(alpha = 0.25f),
+                                                    border = BorderStroke(0.8.dp, RamadanGoldLight)
+                                                ) {
+                                                    Text(
+                                                        text = if (isAr) "القادمة" else "Next",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 10.sp
+                                                        ),
+                                                        color = RamadanGoldLight,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            text = pTimeStr,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) RamadanGoldLight else Color.White.copy(alpha = 0.92f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 3. Compact Bottom Strip: Suhoor & Imsak
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = RamadanCardDark,
+                border = BorderStroke(1.1.dp, RamadanGold.copy(alpha = 0.60f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isAr) "سحور اليوم: $suhoorStr" else "Suhoor: $suhoorStr",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = RamadanGoldLight
+                    )
+                    Text(text = "•", color = RamadanGold, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isAr) "الإمساك: $imsakStr" else "Imsak: $imsakStr",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = RamadanGoldLight
+                    )
+                }
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            // 1. INDEPENDENT DYNAMIC MOSQUE SKY HEADER (282.dp, 3D-shaded sun/moon, clouds & doves)
+            DynamicMosqueSkyCanvas(
+                phase = selectedPhase,
+                hijriDate = hijriLabel,
+                cityName = store.cityName.ifBlank { if (isAr) "القاهرة" else "Cairo" },
+                phaseTitle = if (isAr) "صلاة ${selectedPhase.nameAr}" else "${selectedPhase.nameEn} Prayer",
+                liveClockText = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(nowMs)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(282.dp)
+                    .graphicsLayer {
+                        alpha = enter0
+                        translationY = (1f - enter0) * 18.dp.toPx()
+                    }
+                    .clip(RoundedCornerShape(24.dp))
+            )
+
+            // Subtle golden bottom divider accent matching the screenshots
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .height(2.dp)
+                    .graphicsLayer { alpha = enter0 * 0.85f }
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, Color(0xFFD4AF37), Color.Transparent)
+                        )
+                    )
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 2. ZERO-OVERLAP INTERACTIVE COUNTDOWN CARD (22.dp corners)
+            MiqatSurfaceCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = enter1
+                        translationY = (1f - enter1) * 20.dp.toPx()
+                    },
+                cornerRadius = 22.dp,
+                containerColor = MaterialTheme.colorScheme.surface,
+                borderColor = extra.gold.copy(alpha = 0.65f),
+                borderWidth = 1.3.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isUpcoming) Icons.Rounded.Schedule else Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = extra.gold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isAr) {
+                                if (isUpcoming) "متبقي على صلاة ${selectedPhase.nameAr}"
+                                else "مرّ على صلاة ${selectedPhase.nameAr} منذ"
+                            } else {
+                                if (isUpcoming) "Time until ${selectedPhase.nameEn}"
+                                else "Elapsed since ${selectedPhase.nameEn}"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = hmsText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isUpcoming) MaterialTheme.colorScheme.onSurface else extra.gold,
+                        letterSpacing = 2.sp
+                    )
+
+                    if (selectedPrayerMs != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val formattedTime = timeFmt.format(Date(selectedPrayerMs))
+                        Text(
+                            text = if (isAr) "موعد الأذان اليوم: $formattedTime" else "Adhan Today: $formattedTime",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = extra.subtleText
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 3. VERTICAL PRAYER TIMES LIST MATCHING REFERENCE SCREENSHOT (32767.jpg)
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .graphicsLayer {
+                        alpha = enter2
+                        translationY = (1f - enter2) * 14.dp.toPx()
+                    },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isAr) "مواقيت الصلاة اليوم" else "Today's Prayer Times",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.5.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = if (isAr) "اضغط على أي صلاة للمعاينة" else "Tap any prayer to preview",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = extra.subtleText
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = enter2
+                        translationY = (1f - enter2) * 18.dp.toPx()
+                    },
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                val isDark = store.isDarkMode
+                SkyPrayerPhase.values().forEach { phase ->
+                    val isSelected = (phase == selectedPhase)
+                    val isNextUpcoming = (phase == nextUpcomingPhase)
+                    val pMs = prayerTimesMap[phase.key]?.timeInMillis
+                    val pTimeStr = pMs?.let { formatArTime(it) } ?: "--:--"
+                    val isNowWindow = pMs != null && abs(nowMs - pMs) <= 15L * 60_000L
+                    val isPassed = pMs != null && !isNowWindow && pMs < nowMs
+
+                    val iconEmoji = when (phase) {
+                        SkyPrayerPhase.FAJR -> "🌕"
+                        SkyPrayerPhase.DHUHR -> "☀️"
+                        SkyPrayerPhase.ASR -> "🌤️"
+                        SkyPrayerPhase.MAGHRIB -> "🌇"
+                        SkyPrayerPhase.ISHA -> "🌙"
+                    }
+
+                    val cardFill = when {
+                        isSelected && isDark -> Color(0xFF282814)
+                        isSelected && !isDark -> Color(0xFFFFFBEB)
+                        isDark -> Color(0xFF0C221D)
+                        else -> Color.White
+                    }
+                    val cardBorder = if (isSelected) Color(0xFFD4AF37) else extra.cardBorder
+
+                    val iconBoxBg = when {
+                        isSelected && isDark -> Color(0xFF3A371A)
+                        isSelected && !isDark -> Color(0xFFFEF3C7)
+                        isDark -> Color(0xFF16322B)
+                        else -> Color(0xFFF3F6F4)
+                    }
+
+                    val statusText = when {
+                        isNowWindow -> if (isAr) "الآن" else "Now"
+                        isPassed -> if (isAr) "مضت" else "Passed"
+                        else -> if (isAr) "قادمة" else "Upcoming"
+                    }
+                    val statusBg = when {
+                        isNowWindow -> if (isDark) Color(0xFF3F3B1B) else Color(0xFFFEF3C7)
+                        isPassed -> if (isDark) Color(0xFF1F302C) else Color(0xFFEFF2F4)
+                        else -> if (isDark) Color(0xFF0E3D31) else Color(0xFFD1FAE5)
+                    }
+                    val statusFg = when {
+                        isNowWindow -> if (isDark) Color(0xFFF5D77A) else Color(0xFFB45309)
+                        isPassed -> extra.subtleText
+                        else -> if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+                    }
+
+                    Surface(
+                        onClick = { manualSelectedPhase = phase },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = cardFill,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.8.dp else 1.dp,
+                            color = cardBorder
+                        ),
+                        shadowElevation = if (isSelected) 4.dp else 1.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                // Rounded-square prayer icon tile
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(iconBoxBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = iconEmoji,
+                                        fontSize = 22.sp
+                                    )
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isAr) phase.nameAr else phase.nameEn,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 16.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (isNextUpcoming) {
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = Color(0xFF0F766E)
+                                            ) {
+                                                Text(
+                                                    text = if (isAr) "القادمة" else "Next",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 10.5.sp
+                                                    ),
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = pTimeStr,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = extra.subtleText
+                                    )
+                                }
+                            }
+
+                            // Status Pill ("مضت" / "الآن" / "قادمة")
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = statusBg
+                            ) {
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    ),
+                                    color = statusFg,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }
