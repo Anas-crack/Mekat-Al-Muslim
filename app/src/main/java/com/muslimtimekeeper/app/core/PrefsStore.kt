@@ -1039,6 +1039,25 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("dev_announcement_banner", "") ?: ""
         set(v) = prefs.edit().putString("dev_announcement_banner", v).apply()
 
+    var devWelcomePopupEnabled: Boolean
+        get() = prefs.getBoolean("dev_welcome_popup_enabled", true)
+        set(v) = prefs.edit().putBoolean("dev_welcome_popup_enabled", v).apply()
+
+    var devWelcomePopupMessage: String
+        get() = prefs.getString(
+            "dev_welcome_popup_message",
+            "صدقة جارية على روح جدتي، ادعوا لها بالرحمة والمغفرة 🤲"
+        ) ?: "صدقة جارية على روح جدتي، ادعوا لها بالرحمة والمغفرة 🤲"
+        set(v) = prefs.edit().putString("dev_welcome_popup_message", v).apply()
+
+    var devWelcomePopupAuthor: String
+        get() = prefs.getString("dev_welcome_popup_author", "أنس نايت") ?: "أنس نايت"
+        set(v) = prefs.edit().putString("dev_welcome_popup_author", v).apply()
+
+    var devWelcomePopupSeenHash: String
+        get() = prefs.getString("dev_welcome_popup_seen_hash", "") ?: ""
+        set(v) = prefs.edit().putString("dev_welcome_popup_seen_hash", v).apply()
+
     var devAiVisionEnabled: Boolean
         get() = prefs.getBoolean("dev_ai_vision_enabled", true)
         set(v) = prefs.edit().putBoolean("dev_ai_vision_enabled", v).apply()

@@ -348,6 +348,24 @@ object ExamModeDialog {
         return sb.toString()
     }
 
+    private fun encodeImageUriToJpegBytes(context: Context, uri: Uri): ByteArray? {
+        return try {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            val maxDim = maxOf(opts.outWidth, opts.outHeight).coerceAtLeast(1)
+            var sample = 1
+            while (maxDim / sample > 1280) sample *= 2
+            val decOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decOpts) } ?: return null
+            val baos = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+            bmp.recycle()
+            baos.toByteArray()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun encodeImageUriToBase64Jpeg(context: Context, uri: Uri): String? {
         return try {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -447,7 +465,7 @@ object ExamModeDialog {
 
             val combinedParts = mutableListOf(line)
             var look = idx + 1
-            while (look < allLines.size && look <= idx + 2) {
+            while (look < allLines.size && look <= idx + 4) {
                 val nxt = allLines[look]
                 val nxtHasDate = dateRegex.find(nxt) != null
                 val nxtHasDay = dayKeywords.any { nxt.contains(it, ignoreCase = true) }
@@ -508,6 +526,25 @@ object ExamModeDialog {
             }
             result.add(ExamDayEntry(c.timeInMillis, dateFmt.format(c.time), finalDay, finalSubs))
         }
+        // Column-by-column fallback: if OCR listed all dates/days first and subjects separately below, pair them!
+        val placeholderLabel = if (isAr) "مادة الامتحان" else "Exam Subject"
+        if (result.isNotEmpty() && result.count { it.subjects.startsWith(placeholderLabel) } >= (result.size + 1) / 2) {
+            val extractedSubjects = allLines.filter { ln ->
+                val hasD = dateRegex.find(ln) != null || dayKeywords.any { ln.contains(it, ignoreCase = true) }
+                !hasD && subjectKeywords.any { ln.contains(it, ignoreCase = true) }
+            }.map { it.replace(Regex("[|\\t]+"), "، ").trim(' ', '-', ':', '،', ',') }
+            if (extractedSubjects.isNotEmpty()) {
+                val perDay = maxOf(1, (extractedSubjects.size + result.size - 1) / result.size)
+                val paired = mutableListOf<ExamDayEntry>()
+                for ((ri, entry) in result.withIndex()) {
+                    val fromI = (ri * perDay).coerceAtMost(extractedSubjects.size)
+                    val toI = ((ri + 1) * perDay).coerceAtMost(extractedSubjects.size)
+                    val subsForDay = if (fromI < toI) extractedSubjects.subList(fromI, toI).joinToString("، ") else entry.subjects
+                    paired.add(entry.copy(subjects = subsForDay))
+                }
+                return paired.sortedBy { it.dateMs }
+            }
+        }
         return result.sortedBy { it.dateMs }
     }
 
@@ -518,7 +555,7 @@ object ExamModeDialog {
         onPickExamImage: ((Uri) -> Unit) -> Unit = {}
     ) {
         // v5.5.1: Gorgeous Miqat-styled Dialog for Adults (>20) choosing "لنفسي" or "لابني"
-        if (store.userAge > 20 && store.examModeTarget.isBlank()) {
+        if ((store.userAge > 20 || !store.examSetupDone) && store.examModeTarget.isBlank()) {
             val arAsk = store.isArabic
             val dm = context.resources.displayMetrics.density
             fun sdp(v: Int): Int = (v * dm).toInt()
@@ -856,6 +893,22 @@ object ExamModeDialog {
                 textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399")); gravity = Gravity.CENTER
             }
             infoCard.addView(endSummaryTv)
+            val targetBadge = when (store.examModeTarget) {
+                "child" -> Strings.tr(store.appLanguage, "👦 الوضع الحالي: لابني — اضغط للتبديل (لنفسي / لابني)", "👦 Mode: For My Child — Tap to switch")
+                "self" -> Strings.tr(store.appLanguage, "👨‍🎓 الوضع الحالي: لنفسي — اضغط للتبديل (لنفسي / لابني)", "👨‍🎓 Mode: For Myself — Tap to switch")
+                else -> Strings.tr(store.appLanguage, "🎓 اختيار المستفيد (لنفسي أم لابني؟)", "🎓 Choose Target (Myself or My Child)")
+            }
+            col.addView(TextView(context).apply {
+                text = targetBadge
+                textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F5D77A")); gravity = Gravity.CENTER
+                background = cardBg("#D4AF37"); setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                setOnClickListener {
+                    store.examModeTarget = ""
+                    dlg.dismiss()
+                    show(context, store, onLaunchVoice, onPickExamImage)
+                }
+            })
             col.addView(infoCard)
 
             val daysCard = LinearLayout(context).apply {
@@ -947,11 +1000,12 @@ object ExamModeDialog {
                     scanStatusTv.text = Strings.tr(store.appLanguage, "⏳ جاري قراءة صورة الجدول واستخراج الأيام والمواد تلقائياً...", "⏳ Scanning timetable image...")
                     scanStatusTv.setTextColor(Color.parseColor("#FDE68A"))
                     Thread {
-                        val b64 = encodeImageUriToBase64Jpeg(context, pickedUri)
+                        val jpegBytes = encodeImageUriToJpegBytes(context, pickedUri)
+                        val b64 = if (jpegBytes != null) Base64.encodeToString(jpegBytes, Base64.NO_WRAP) else null
                         val curY = Calendar.getInstance().get(Calendar.YEAR)
-                        val rawExtracted = if (b64 != null) {
-                            MuslimAiEngine.extractExamScheduleFromImageBase64(b64, curY, ar)
-                        } else null
+                        val (rawExtracted, ocrErr) = if (jpegBytes != null && b64 != null) {
+                            MuslimAiEngine.extractExamScheduleFromImageMultipart(jpegBytes, b64, curY, ar)
+                        } else (null to (if (ar) "تعذّر فتح الصورة" else "Could not open image"))
                         val parsed = if (!rawExtracted.isNullOrBlank()) {
                             parseExtractedSchedule(rawExtracted, ar)
                         } else emptyList()
@@ -978,10 +1032,11 @@ object ExamModeDialog {
                                 )
                                 scanStatusTv.setTextColor(Color.parseColor("#34D399"))
                             } else {
+                                val reasonTxt = if (!ocrErr.isNullOrBlank()) " ($ocrErr)" else ""
                                 scanStatusTv.text = Strings.tr(
                                     store.appLanguage,
-                                    "⚠️ لم تتضح الكتابة في الصورة — تأكد من وضوح الإضاءة أو اتصال الإنترنت، أو عدّل الأيام يدوياً بالأسفل.",
-                                    "⚠️ Could not read text clearly. Check lighting/internet or edit days below."
+                                    "⚠️ تعذّر استخراج الجدول تلقائياً$reasonTxt — تأكد من اتصال الإنترنت أو أضف مفتاح Gemini AI في وضع المطور لقراءة فورية 100%، أو عدّل الأيام بالأسفل.",
+                                    "⚠️ Could not auto-extract timetable$reasonTxt — check internet or edit days below."
                                 )
                                 scanStatusTv.setTextColor(Color.parseColor("#FCA5A5"))
                             }
@@ -997,7 +1052,7 @@ object ExamModeDialog {
                 setOnClickListener {
                     val selectedGrade = gradeOptions[gradeSpinner.selectedItemPosition.coerceIn(0, gradeOptions.size - 1)]
                     val ageVal = ageIn.text.toString().trim().toIntOrNull()
-                    if (ageVal != null && ageVal in 5..95) store.userAge = ageVal
+                    if (ageVal != null && ageVal in 5..95 && store.examModeTarget != "child") store.userAge = ageVal
                     val entries = dayInputs.map { (ms, pair, et) -> ExamDayEntry(ms, pair.first, pair.second, et.text.toString().trim()) }
                     val endCal = (startCal.clone() as Calendar).apply {
                         add(Calendar.DAY_OF_YEAR, (daysCount - 1).coerceAtLeast(0))

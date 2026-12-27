@@ -1450,6 +1450,174 @@ object MuslimAiEngine {
      * Calls Gemini Vision (gemini-2.0-flash) or OpenAI Vision (gpt-4o-mini) if an API key is configured,
      * returning strict JSON array: [{"date":"YYYY-MM-DD","day":"السبت","subjects":["عربي"],"time":"09:00 - 11:00"}]
      */
+    /**
+     * v5.5.2 High-Reliability Exam Timetable Reader (Works on ANY Arabic/English timetable photo).
+     * 1. Gemini / OpenAI Vision if custom API key is set.
+     * 2. Binary multipart/form-data upload to OCR.space (OCREngine=1, language=ara, isTable=true/false, scale=true)
+     *    — avoids URL-encoding bloat & Engine-2 Arabic incompatibility!
+     * 3. Pollinations Vision fallback.
+     * Returns Pair(extractedPayload, diagnosticReason).
+     */
+    fun extractExamScheduleFromImageMultipart(
+        jpegBytes: ByteArray,
+        base64Jpeg: String,
+        defaultYear: Int,
+        isAr: Boolean
+    ): Pair<String?, String?> {
+        if (jpegBytes.isEmpty() || base64Jpeg.isBlank()) {
+            return null to (if (isAr) "تعذّر قراءة ملف الصورة" else "Empty image file")
+        }
+        val instruction =
+            "Read this exam timetable image carefully. Extract EVERY exam day row into a strict JSON array ONLY (no markdown fences, no extra text). " +
+            "Schema: [{\"date\":\"YYYY-MM-DD\",\"day\":\"Arabic day name like السبت\",\"subjects\":[\"Subject 1\",\"Subject 2\"],\"time\":\"09:00 - 11:00\"}]. " +
+            "If the year is not visible, use $defaultYear. Preserve exact Arabic subject names and exam hours. Return [] if unreadable."
+
+        // 1. Gemini Vision API (if key set)
+        if (customApiKey.startsWith("AIza")) {
+            try {
+                val parts = JSONArray()
+                    .put(JSONObject().put("text", instruction))
+                    .put(
+                        JSONObject().put(
+                            "inline_data",
+                            JSONObject().put("mime_type", "image/jpeg").put("data", base64Jpeg)
+                        )
+                    )
+                val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts))).toString()
+                val resp = httpPostJson(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$customApiKey",
+                    body,
+                    timeoutMs = 25000
+                )
+                if (!resp.isNullOrBlank()) {
+                    val txt = JSONObject(resp)
+                        .optJSONArray("candidates")?.optJSONObject(0)
+                        ?.optJSONObject("content")?.optJSONArray("parts")
+                        ?.optJSONObject(0)?.optString("text", "").orEmpty()
+                    if (txt.contains("[") && txt.contains("]")) {
+                        return txt.substring(txt.indexOf('['), txt.lastIndexOf(']') + 1) to null
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        // 2. OpenAI / OpenRouter Vision API (if key set)
+        if (customApiKey.startsWith("sk-")) {
+            try {
+                val endpoint = if (customApiKey.startsWith("sk-or-")) {
+                    "https://openrouter.ai/api/v1/chat/completions"
+                } else {
+                    "https://api.openai.com/v1/chat/completions"
+                }
+                val model = if (customApiKey.startsWith("sk-or-")) "google/gemini-2.0-flash-001" else "gpt-4o-mini"
+                val contentArr = JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", instruction))
+                    .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$base64Jpeg")))
+                val body = JSONObject()
+                    .put("model", model)
+                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr)))
+                    .toString()
+                val resp = httpPostJson(endpoint, body, headers = mapOf("Authorization" to "Bearer $customApiKey"), timeoutMs = 25000)
+                if (!resp.isNullOrBlank()) {
+                    val txt = JSONObject(resp)
+                        .optJSONArray("choices")?.optJSONObject(0)
+                        ?.optJSONObject("message")?.optString("content", "").orEmpty()
+                    if (txt.contains("[") && txt.contains("]")) {
+                        return txt.substring(txt.indexOf('['), txt.lastIndexOf(']') + 1) to null
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        // 3. Binary multipart/form-data OCR.space (OCREngine=1 supports Arabic tables natively!)
+        var lastOcrErr: String? = null
+        val ocrEndpoints = listOf("https://api.ocr.space/parse/image")
+        for (ep in ocrEndpoints) {
+            for (isTableMode in listOf(true, false)) {
+                var conn: HttpURLConnection? = null
+                try {
+                    val boundary = "----MiqatOcrBoundary${System.currentTimeMillis()}"
+                    val crlf = "\r\n"
+                    conn = (URL(ep).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        doOutput = true
+                        doInput = true
+                        useCaches = false
+                        connectTimeout = 25000
+                        readTimeout = 30000
+                        setRequestProperty("apikey", "helloworld")
+                        setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                        setRequestProperty("User-Agent", "MiqatAlMuslim/5.5.2")
+                    }
+                    conn.outputStream.use { os ->
+                        fun writeField(name: String, value: String) {
+                            os.write("--$boundary$crlf".toByteArray(Charsets.UTF_8))
+                            os.write("Content-Disposition: form-data; name=\"$name\"$crlf$crlf".toByteArray(Charsets.UTF_8))
+                            os.write("$value$crlf".toByteArray(Charsets.UTF_8))
+                        }
+                        writeField("language", "ara")
+                        writeField("OCREngine", "1")
+                        writeField("isTable", if (isTableMode) "true" else "false")
+                        writeField("scale", "true")
+                        writeField("detectOrientation", "true")
+                        writeField("isOverlayRequired", "false")
+                        writeField("filetype", "JPG")
+
+                        os.write("--$boundary$crlf".toByteArray(Charsets.UTF_8))
+                        os.write("Content-Disposition: form-data; name=\"file\"; filename=\"timetable.jpg\"$crlf".toByteArray(Charsets.UTF_8))
+                        os.write("Content-Type: image/jpeg$crlf$crlf".toByteArray(Charsets.UTF_8))
+                        os.write(jpegBytes)
+                        os.write(crlf.toByteArray(Charsets.UTF_8))
+                        os.write("--$boundary--$crlf".toByteArray(Charsets.UTF_8))
+                        os.flush()
+                    }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val raw = stream?.bufferedReader(Charsets.UTF_8)?.readText().orEmpty()
+                    if (code in 200..299 && raw.isNotBlank()) {
+                        val obj = JSONObject(raw)
+                        val parsedText = obj.optJSONArray("ParsedResults")?.optJSONObject(0)
+                            ?.optString("ParsedText", "").orEmpty().trim()
+                        if (parsedText.isNotBlank()) {
+                            return "OCR_TEXT:$parsedText" to null
+                        }
+                        val errMsg = obj.optJSONArray("ErrorMessage")?.optString(0).orEmpty()
+                        if (errMsg.isNotBlank()) lastOcrErr = errMsg
+                    } else {
+                        lastOcrErr = "HTTP $code"
+                    }
+                } catch (e: Exception) {
+                    lastOcrErr = e.message ?: "Network error"
+                } finally {
+                    try { conn?.disconnect() } catch (_: Exception) {}
+                }
+            }
+        }
+
+        // 4. Pollinations Vision fallback
+        try {
+            val contentArr = JSONArray()
+                .put(JSONObject().put("type", "text").put("text", instruction))
+                .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$base64Jpeg")))
+            val body = JSONObject()
+                .put("model", "openai")
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr)))
+                .toString()
+            val resp = httpPostJson("https://text.pollinations.ai/openai", body, timeoutMs = 22000)
+            if (!resp.isNullOrBlank()) {
+                val txt = JSONObject(resp)
+                    .optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("message")?.optString("content", "").orEmpty()
+                if (txt.contains("[") && txt.contains("]")) {
+                    val extractedJson = txt.substring(txt.indexOf('['), txt.lastIndexOf(']') + 1)
+                    if (extractedJson.length > 10) return extractedJson to null
+                }
+            }
+        } catch (_: Exception) {}
+
+        return null to lastOcrErr
+    }
+
     fun extractExamScheduleFromImageBase64(base64Jpeg: String, defaultYear: Int, isAr: Boolean): String? {
         if (base64Jpeg.isBlank()) return null
         val instruction =

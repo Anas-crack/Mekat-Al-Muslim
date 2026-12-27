@@ -1208,9 +1208,120 @@ class MainActivity : AppCompatActivity() {
             !store.onboardingDemoDone -> uiHandler.postDelayed({ showAppDemoDialog(afterDemoContinueSetup = false) }, 250L)
             else -> {
                 if (store.autoLocationEnabled) detectLocationAndCityAsync(silent = true)
-                uiHandler.postDelayed({ checkForAppUpdateOnStartup() }, 1400L)
+                uiHandler.postDelayed({ showDevWelcomePopup(forcePreview = false) }, 450L)
+                uiHandler.postDelayed({ checkForAppUpdateOnStartup() }, 1800L)
             }
         }
+    }
+
+    private fun showDevWelcomePopup(forcePreview: Boolean = false) {
+        if (isFinishing || isDestroyed) return
+        if (!forcePreview && !store.devWelcomePopupEnabled) return
+        val msg = store.devWelcomePopupMessage.trim()
+        val author = store.devWelcomePopupAuthor.trim()
+        if (msg.isEmpty()) return
+
+        val contentHash = "${msg.hashCode()}_${author.hashCode()}"
+        if (!forcePreview && store.devWelcomePopupSeenHash == contentHash) return
+        if (!forcePreview) {
+            store.devWelcomePopupSeenHash = contentHash
+        }
+
+        val arW = store.isArabic
+        val dlg = Dialog(this)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dlg.setCancelable(true)
+
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = if (arW) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(24), dp(24), dp(20))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#08221A"), Color.parseColor("#0B162C"))
+            ).apply {
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(2), Color.parseColor("#D4AF37"))
+            }
+        }
+
+        shell.addView(TextView(this).apply {
+            text = "🕌 🤲"
+            textSize = 36f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        })
+
+        shell.addView(TextView(this).apply {
+            text = Strings.tr(store.appLanguage, "رسالة من مطوّر التطبيق", "A Note from the Developer")
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#34D399"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(10))
+        })
+
+        val msgCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#14FFFFFF"))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.parseColor("#66D4AF37"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+        }
+
+        msgCard.addView(TextView(this).apply {
+            text = msg
+            textSize = 16.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(5).toFloat(), 1.22f)
+        })
+        shell.addView(msgCard)
+
+        if (author.isNotEmpty()) {
+            shell.addView(TextView(this).apply {
+                text = Strings.tr(store.appLanguage, "مع تحيات المطور: $author ✨", "With regards from Developer: $author ✨")
+                textSize = 13.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#F5D77A"))
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, dp(18))
+            })
+        }
+
+        shell.addView(TextView(this).apply {
+            text = Strings.tr(store.appLanguage, "🤲 آمين يا رب العالمين — دخول للتطبيق", "🤲 Ameen — Enter App")
+            textSize = 14.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#047857"), Color.parseColor("#10B981"))
+            ).apply {
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.parseColor("#D4AF37"))
+            }
+            setPadding(dp(18), dp(13), dp(18), dp(13))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener { dlg.dismiss() }
+        })
+
+        dlg.setContentView(shell)
+        dlg.window?.setLayout((resources.displayMetrics.widthPixels * 0.90f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+        dlg.show()
     }
 
     private var autoUpdateCheckedOnce = false
@@ -10198,9 +10309,71 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(8))
         })
 
-        // A. Home App Announcement Banner
+        // A. First-Launch Welcome / Sadaqah Jariyah Popup (Editable Message & Developer Name)
+        val swWelcomePopup = Switch(this).apply {
+            text = "🕌 إظهار نافذة الرسالة الترحيبية (صدقة جارية) عند فتح التطبيق لأول مرة"
+            isChecked = store.devWelcomePopupEnabled
+            setTextColor(textPrimary())
+            setPadding(0, dp(4), 0, dp(6))
+            setOnCheckedChangeListener { _, checked -> store.devWelcomePopupEnabled = checked }
+        }
+        appCtrlCard.addView(swWelcomePopup)
+
         appCtrlCard.addView(TextView(this).apply {
-            text = "📢 رسالة / تنبيه عام أعلى الصفحة الرئيسية (اتركه فارغاً لإخفائه):"
+            text = "🤲 نص نافذة الرسالة الترحيبية (تظهر للمستخدم مرة واحدة عند فتح التطبيق):"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, dp(4), 0, dp(4))
+        })
+        val welcomeMsgIn = EditText(this).apply {
+            hint = "صدقة جارية على روح جدتي، ادعوا لها بالرحمة والمغفرة 🤲"
+            setText(store.devWelcomePopupMessage)
+            minLines = 2
+            maxLines = 4
+            setTextColor(textPrimary())
+            setHintTextColor(textMuted())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        appCtrlCard.addView(welcomeMsgIn)
+
+        appCtrlCard.addView(TextView(this).apply {
+            text = "✍️ اسم المطور في التوقيع (مع تحيات المطور: ...):"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, dp(2), 0, dp(4))
+        })
+        val welcomeAuthorIn = EditText(this).apply {
+            hint = "أنس نايت"
+            setText(store.devWelcomePopupAuthor)
+            setSingleLine(true)
+            setTextColor(textPrimary())
+            setHintTextColor(textMuted())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        appCtrlCard.addView(welcomeAuthorIn)
+
+        val welcomeBtnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        }
+        welcomeBtnRow.addView(makeBtn("👁️ معاينة الرسالة الآن", "#047857", "#10B981", "#FFFFFF") {
+            store.devWelcomePopupMessage = welcomeMsgIn.text.toString().trim()
+            store.devWelcomePopupAuthor = welcomeAuthorIn.text.toString().trim()
+            showDevWelcomePopup(forcePreview = true)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        })
+        welcomeBtnRow.addView(makeBtn("🔄 إعادة إظهارها", "#D97706", "#F59E0B", "#FFFFFF") {
+            store.devWelcomePopupSeenHash = ""
+            Toast.makeText(this, "✅ ستظهر الرسالة الترحيبية مجدداً عند الفتح القادم", Toast.LENGTH_SHORT).show()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        })
+        appCtrlCard.addView(welcomeBtnRow)
+
+        // A2. Optional Home Top Banner
+        appCtrlCard.addView(TextView(this).apply {
+            text = "📢 شريط تنبيه اختياري أعلى الصفحة الرئيسية (اتركه فارغاً لإخفائه):"
             textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, dp(4), 0, dp(4))
         })
         val bannerIn = EditText(this).apply {
@@ -10237,6 +10410,8 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
         }
         saveAppTextsRow.addView(makeBtn("💾 حفظ نصوص التطبيق", "#0284C7", "#0EA5E9", "#FFFFFF") {
+            store.devWelcomePopupMessage = welcomeMsgIn.text.toString().trim()
+            store.devWelcomePopupAuthor = welcomeAuthorIn.text.toString().trim()
             store.devAnnouncementBanner = bannerIn.text.toString().trim()
             store.devCustomPrivacyTerms = privacyIn.text.toString().trim()
             cachedComposeTabs.clear()
