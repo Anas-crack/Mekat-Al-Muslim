@@ -343,7 +343,7 @@ class MainActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(14))
-            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 24)
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#38BDF8", 24)
         }
         val hdrRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -455,7 +455,7 @@ class MainActivity : AppCompatActivity() {
                     background = if (isSel) {
                         gradientBg("#059669", "#10B981", 14)
                     } else {
-                        solidBg(if (store.isDarkMode) "#1E293B" else "#E2E8F0", 14, "#38BDF8")
+                        solidBg(if (isUiDark()) "#1E293B" else "#E2E8F0", 14, "#38BDF8")
                     }
                     setPadding(dp(14), dp(8), dp(14), dp(8))
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -474,7 +474,7 @@ class MainActivity : AppCompatActivity() {
 
             val cCard = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, if (ch.isBanned) "#EF4444" else "#10B981", 18)
+                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), if (ch.isBanned) "#EF4444" else "#10B981", 18)
                 setPadding(dp(12), dp(12), dp(12), dp(14))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
             }
@@ -642,7 +642,7 @@ class MainActivity : AppCompatActivity() {
             if (restrictedList.isNotEmpty()) {
                 val blkBox = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = solidBg(if (store.isDarkMode) "#2A1215" else "#FEE2E2", 14, "#EF4444")
+                    background = solidBg(if (isUiDark()) "#2A1215" else "#FEE2E2", 14, "#EF4444")
                     setPadding(dp(10), dp(8), dp(10), dp(8))
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
                 }
@@ -870,7 +870,7 @@ class MainActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(20), dp(22), dp(18))
-            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 26)
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#38BDF8", 26)
         }
         box.addView(TextView(this).apply {
             text = Strings.tr(store.appLanguage, "👥 اختر الفئة العمرية ونوع الحساب", "👥 Choose Age Group & Role")
@@ -1141,13 +1141,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Translucent Glass Palette over Phone Wallpaper (Pure Native Kotlin — Zero AGSL/WebView Lag!)
-    private fun bgCanvas(): Int = when (activeSeason()) {
-        "RAMADAN" -> Color.parseColor("#071A15")
-        "EID" -> Color.parseColor("#06241C")
-        else -> Color.parseColor(if (store.isDarkMode) "#071A15" else "#F7F3EB")
-    }
+    // Unified Cohesive Palette across ALL tabs (Compose & Non-Compose) — Zero Blinding White!
     private fun activeSeason(): String = PrayerCalculator.getActiveSeason(store.hijriOffsetDays, store.seasonThemeOverride)
+
+    private fun isUiDark(): Boolean = when (activeSeason()) {
+        "RAMADAN" -> true
+        "EID" -> false
+        else -> store.isDarkMode
+    }
 
     private fun currentSeasonalTheme(): SeasonalTheme = when (activeSeason()) {
         "RAMADAN" -> SeasonalTheme.RAMADAN
@@ -1155,33 +1156,58 @@ class MainActivity : AppCompatActivity() {
         else -> SeasonalTheme.DEFAULT
     }
 
-    private fun bgBar(): Int {
-        return when (activeSeason()) {
-            "RAMADAN" -> Color.parseColor("#04241B")
-            "EID" -> Color.parseColor("#06382B")
-            else -> Color.parseColor(if (store.isDarkMode) "#04241B" else "#06382B")
-        }
+    private fun bgCanvas(): Int = when (activeSeason()) {
+        "RAMADAN" -> Color.parseColor("#071A15")
+        "EID" -> Color.parseColor("#F5EFE4")
+        else -> Color.parseColor(if (store.isDarkMode) "#071A15" else "#F2ECE0")
     }
+
+    private fun bgBar(): Int = when (activeSeason()) {
+        "RAMADAN" -> Color.parseColor("#04241B")
+        "EID" -> Color.parseColor("#2A9D8F")
+        else -> Color.parseColor(if (store.isDarkMode) "#04241B" else "#0C5944")
+    }
+
     private fun bgCard(): Int = when (activeSeason()) {
         "RAMADAN" -> Color.parseColor("#0E2A22")
-        "EID" -> Color.parseColor("#0D3B2E")
-        else -> Color.parseColor(if (store.isDarkMode) "#0E2A22" else "#FFFFFF")
+        "EID" -> Color.parseColor("#FCF8F0")
+        else -> Color.parseColor(if (store.isDarkMode) "#0E2A22" else "#FBF7EE")
     }
+
     private fun borderCol(): Int = when (activeSeason()) {
         "RAMADAN" -> Color.parseColor("#AAD4AF37")
-        "EID" -> Color.parseColor("#D4AF37")
-        else -> Color.parseColor(if (store.isDarkMode) "#1E493C" else "#E5DEC9")
+        "EID" -> Color.parseColor("#E2D6C2")
+        else -> Color.parseColor(if (store.isDarkMode) "#1E493C" else "#DDD3BF")
     }
-    private fun textPrimary(): Int = Color.parseColor(if (store.isDarkMode) "#F4F7F5" else "#102A22")
-    private fun textMuted(): Int = Color.parseColor(if (store.isDarkMode) "#A7C0B6" else "#546B63")
-    private fun btnNeutralBg(): String = if (store.isDarkMode) "#13362C" else "#EFE8D8"
-    private fun btnNeutralFg(): String = if (store.isDarkMode) "#F4F7F5" else "#06382B"
-    private fun accentCol(): Int {
-        return when (activeSeason()) {
-            "RAMADAN" -> Color.parseColor("#D4AF37")
-            "EID" -> Color.parseColor("#D4AF37")
-            else -> Color.parseColor(if (store.isDarkMode) "#D4AF37" else "#0C5944")
-        }
+
+    private fun textPrimary(): Int = when (activeSeason()) {
+        "RAMADAN" -> Color.parseColor("#F4F7F5")
+        "EID" -> Color.parseColor("#183834")
+        else -> Color.parseColor(if (store.isDarkMode) "#F4F7F5" else "#142E26")
+    }
+
+    private fun textMuted(): Int = when (activeSeason()) {
+        "RAMADAN" -> Color.parseColor("#A7C0B6")
+        "EID" -> Color.parseColor("#58726D")
+        else -> Color.parseColor(if (store.isDarkMode) "#A7C0B6" else "#516860")
+    }
+
+    private fun btnNeutralBg(): String = when (activeSeason()) {
+        "RAMADAN" -> "#13362C"
+        "EID" -> "#E4F2EE"
+        else -> if (store.isDarkMode) "#13362C" else "#EAE2D2"
+    }
+
+    private fun btnNeutralFg(): String = when (activeSeason()) {
+        "RAMADAN" -> "#F4F7F5"
+        "EID" -> "#183834"
+        else -> if (store.isDarkMode) "#F4F7F5" else "#0C5944"
+    }
+
+    private fun accentCol(): Int = when (activeSeason()) {
+        "RAMADAN" -> Color.parseColor("#D4AF37")
+        "EID" -> Color.parseColor("#2A9D8F")
+        else -> Color.parseColor(if (store.isDarkMode) "#D4AF37" else "#0C5944")
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
@@ -1359,7 +1385,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(22), dp(20), dp(18))
-            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#10B981", 24)
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#10B981", 24)
         }
         box.addView(TextView(this).apply {
             text = "🚀"
@@ -1381,7 +1407,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FDE68A"))
             gravity = Gravity.CENTER
-            background = solidBg(if (store.isDarkMode) "#1E293B" else "#E2E8F0", 12, "#F59E0B")
+            background = solidBg(if (isUiDark()) "#1E293B" else "#E2E8F0", 12, "#F59E0B")
             setPadding(dp(14), dp(6), dp(14), dp(6))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(10)
@@ -1407,7 +1433,7 @@ class MainActivity : AppCompatActivity() {
                 text = snippet
                 textSize = 12f
                 setTextColor(textMuted())
-                background = solidBg(if (store.isDarkMode) "#0F172A" else "#F1F5F9", 12, "#334155")
+                background = solidBg(if (isUiDark()) "#0F172A" else "#F1F5F9", 12, "#334155")
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(12)
@@ -1440,7 +1466,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(textPrimary())
             gravity = Gravity.CENTER
-            background = solidBg(if (store.isDarkMode) "#1E293B" else "#E2E8F0", 16, "#475569")
+            background = solidBg(if (isUiDark()) "#1E293B" else "#E2E8F0", 16, "#475569")
             setPadding(dp(14), dp(11), dp(14), dp(11))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             setOnClickListener {
@@ -1489,7 +1515,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(22), dp(20), dp(22), dp(20))
-            background = solidBg(if (store.isDarkMode) "#0F172A" else "#FFFFFF", 18, "#38BDF8")
+            background = solidBg(if (isUiDark()) "#0F172A" else "#FBF7EE", 18, "#38BDF8")
         }
         box.addView(ProgressBar(this).apply {
             isIndeterminate = true
@@ -2053,7 +2079,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         var step = 0
-        val isDark = store.isDarkMode
+        val isDark = isUiDark()
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(15), dp(18), dp(15))
@@ -2220,7 +2246,7 @@ class MainActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(20), dp(22), dp(18))
-            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 26)
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#38BDF8", 26)
         }
         box.addView(TextView(this).apply {
             text = Strings.tr(store.appLanguage, "👤 ملفك الشخصي في ميقات المسلم", "👤 Your Profile")
@@ -2289,7 +2315,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun makeMiqatDialogCard(borderHex: String = "#D4AF37"): LinearLayout {
-        val isDark = store.isDarkMode
+        val isDark = isUiDark()
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(20), dp(22), dp(18))
@@ -2310,7 +2336,7 @@ class MainActivity : AppCompatActivity() {
         accentHex: String = "#D4AF37",
         onPositive: () -> Unit
     ) {
-        val isDark = store.isDarkMode
+        val isDark = isUiDark()
         val box = makeMiqatDialogCard(accentHex)
         box.addView(TextView(this).apply {
             text = title
@@ -2390,7 +2416,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openAudioReciterPickerDialog(isIqama: Boolean) {
         val ar = store.isArabic
-        val isDark = store.isDarkMode
+        val isDark = isUiDark()
         val presets = if (isIqama) com.muslimtimekeeper.app.core.PrayerAudioManager.iqamaPresets
                       else com.muslimtimekeeper.app.core.PrayerAudioManager.adhanPresets
         val currentMode = if (isIqama) store.iqamaAudioMode else store.adhanAudioMode
@@ -2421,7 +2447,7 @@ class MainActivity : AppCompatActivity() {
                 background = GradientDrawable().apply {
                     setColor(Color.parseColor(
                         if (isSel) (if (isDark) "#0E3B2E" else "#DCFCE7")
-                        else (if (isDark) "#0E251F" else "#FFFFFF")
+                        else (if (isDark) "#0E251F" else "#FBF7EE")
                     ))
                     cornerRadius = dp(14).toFloat()
                     setStroke(dp(if (isSel) 2 else 1), Color.parseColor(if (isSel) "#D4AF37" else "#1E4B3E"))
@@ -2495,7 +2521,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openAddFajrContactDialog() {
         val ar = store.isArabic
-        val isDark = store.isDarkMode
+        val isDark = isUiDark()
         val box = makeMiqatDialogCard("#D4AF37")
         box.addView(TextView(this).apply {
             text = if (ar) "📞 إضافة صديق إلى قائمة الفجر" else "📞 Add Friend to Fajr Wake-Up List"
@@ -3062,7 +3088,7 @@ class MainActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 22)
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#38BDF8", 22)
             setPadding(dp(16), dp(16), dp(16), dp(16))
             layoutDirection = if (Strings.isRtl(store.appLanguage)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         }
@@ -3106,7 +3132,7 @@ class MainActivity : AppCompatActivity() {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                     background = GradientDrawable().apply {
                         setColor(
-                            if (store.isDarkMode) Color.parseColor(if (isCurrent) "#10352D" else "#09211C")
+                            if (isUiDark()) Color.parseColor(if (isCurrent) "#10352D" else "#09211C")
                             else Color.parseColor(if (isCurrent) "#E2F7EE" else "#F4FBF8")
                         )
                         setStroke(dp(1), Color.parseColor(if (sess.pinned) "#D4AF37" else if (isCurrent) "#10B981" else "#1E3A34"))
@@ -3235,7 +3261,7 @@ class MainActivity : AppCompatActivity() {
                 setStroke(dp(1), Color.parseColor("#34D399"))
             } else {
                 orientation = GradientDrawable.Orientation.TL_BR
-                colors = if (store.isDarkMode) {
+                colors = if (isUiDark()) {
                     intArrayOf(Color.parseColor("#0A2220"), Color.parseColor("#0D2D2A"))
                 } else {
                     intArrayOf(Color.parseColor("#F8FAFC"), Color.parseColor("#F0FDF4"))
@@ -3340,7 +3366,7 @@ class MainActivity : AppCompatActivity() {
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(if (store.isDarkMode) "#0B2420" else "#F2FBF7"))
+                setColor(Color.parseColor(if (isUiDark()) "#0B2420" else "#F2FBF7"))
                 setStroke(dp(1), Color.parseColor(accentHex))
                 cornerRadius = dp(18).toFloat()
             }
@@ -3390,7 +3416,7 @@ class MainActivity : AppCompatActivity() {
         // Sleek animated filling progress bar (شكل تعبئة متدرج متحرك)
         val fillTrack = FrameLayout(this).apply {
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(if (store.isDarkMode) "#163530" else "#D0E8DE"))
+                setColor(Color.parseColor(if (isUiDark()) "#163530" else "#D0E8DE"))
                 cornerRadius = dp(6).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8))
@@ -3549,7 +3575,7 @@ class MainActivity : AppCompatActivity() {
         // Curved Dark Neon Header Card with User's Official Muslim AI Logo + Clear History Button
         val hdrCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 24)
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#38BDF8", 24)
             setPadding(dp(12), dp(10), dp(12), dp(12))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
         }
@@ -3614,8 +3640,8 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(if (store.isDarkMode) "#081C18" else "#E6F4EE"))
-                setStroke(dp(1), Color.parseColor(if (store.isDarkMode) "#1E3A34" else "#B8DDD0"))
+                setColor(Color.parseColor(if (isUiDark()) "#081C18" else "#E6F4EE"))
+                setStroke(dp(1), Color.parseColor(if (isUiDark()) "#1E3A34" else "#B8DDD0"))
                 cornerRadius = dp(16).toFloat()
             }
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -3627,7 +3653,7 @@ class MainActivity : AppCompatActivity() {
         val fastTabBtn = TextView(this).apply {
             text = if (ar) "⚡ النموذج السريع" else "⚡ Fast Model"
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
-            setTextColor(if (!isDeep) Color.WHITE else Color.parseColor(if (store.isDarkMode) "#94A3B8" else "#335C50"))
+            setTextColor(if (!isDeep) Color.WHITE else Color.parseColor(if (isUiDark()) "#94A3B8" else "#335C50"))
             background = if (!isDeep) gradientBg("#059669", "#10B981", 13) else null
             setPadding(dp(10), dp(8), dp(10), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -3641,7 +3667,7 @@ class MainActivity : AppCompatActivity() {
         val deepTabBtn = TextView(this).apply {
             text = if (ar) "🔬 البحث العميق بالأدلة" else "🔬 Deep Research"
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
-            setTextColor(if (isDeep) Color.parseColor("#04140F") else Color.parseColor(if (store.isDarkMode) "#94A3B8" else "#335C50"))
+            setTextColor(if (isDeep) Color.parseColor("#04140F") else Color.parseColor(if (isUiDark()) "#94A3B8" else "#335C50"))
             background = if (isDeep) gradientBg("#D4AF37", "#F5D77A", 13) else null
             setPadding(dp(10), dp(8), dp(10), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -3698,7 +3724,7 @@ class MainActivity : AppCompatActivity() {
         // Curved Floating Input Bar with Neon Rim
         val inputBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#10B981", 24)
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#10B981", 24)
             setPadding(dp(12), dp(8), dp(10), dp(10))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
         }
@@ -3741,7 +3767,7 @@ class MainActivity : AppCompatActivity() {
         quickQs.forEach { q ->
             chipRow.addView(TextView(this).apply {
                 text = q; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
-                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 16)
+                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#38BDF8", 16)
                 setPadding(dp(12), dp(7), dp(12), dp(9))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
                 setOnClickListener { submitMuslimAiQuestion(q) }
@@ -3956,7 +3982,7 @@ class MainActivity : AppCompatActivity() {
         val labels = listOf(s("tab_home"), s("tab_quran"), s("tab_tasbeeh"), s("tab_schedule"), s("tab_prayer"), s("tab_manage"), s("tab_ai"))
         val navBar = LiquidGlassNavBar(
             context = this,
-            isDarkMode = store.isDarkMode,
+            isDarkMode = isUiDark(),
             isRtl = Strings.isRtl(store.appLanguage),
             labels = labels,
             seasonTheme = activeSeason(),
@@ -4050,7 +4076,7 @@ class MainActivity : AppCompatActivity() {
             )
             setContent {
                 MiqatTheme(
-                    darkTheme = store.isDarkMode,
+                    darkTheme = isUiDark(),
                     isRtl = Strings.isRtl(store.appLanguage),
                     seasonalTheme = currentSeasonalTheme()
                 ) {
@@ -4125,7 +4151,7 @@ class MainActivity : AppCompatActivity() {
             context = this,
             isArabic = store.isArabic,
             seasonTheme = activeSeason(),
-            isDarkMode = store.isDarkMode,
+            isDarkMode = isUiDark(),
             rootItems = rootItems,
             onLeafSelected = { item -> handleRadialAction(item.id) },
             onCenterExamClick = if (store.isEligibleForExamMode()) {
@@ -4214,7 +4240,7 @@ class MainActivity : AppCompatActivity() {
 
         val hdr = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 24)
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#F59E0B", 24)
             setPadding(dp(18), dp(18), dp(18), dp(20))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
         }
@@ -4274,7 +4300,7 @@ class MainActivity : AppCompatActivity() {
         rows.forEach { r ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, if (r.granted) "#10B981" else "#EF4444", 20)
+                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), if (r.granted) "#10B981" else "#EF4444", 20)
                 setPadding(dp(14), dp(12), dp(14), dp(14))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
             }
@@ -4663,7 +4689,7 @@ class MainActivity : AppCompatActivity() {
             )
             setContent {
                 MiqatTheme(
-                    darkTheme = store.isDarkMode,
+                    darkTheme = isUiDark(),
                     isRtl = Strings.isRtl(store.appLanguage),
                     seasonalTheme = currentSeasonalTheme()
                 ) {
@@ -4711,7 +4737,7 @@ class MainActivity : AppCompatActivity() {
             )
             setContent {
                 MiqatTheme(
-                    darkTheme = store.isDarkMode,
+                    darkTheme = isUiDark(),
                     isRtl = Strings.isRtl(store.appLanguage),
                     seasonalTheme = currentSeasonalTheme()
                 ) {
@@ -4754,7 +4780,7 @@ class MainActivity : AppCompatActivity() {
             val cardBg = when {
                 showGmOnHome || season3d == "RAMADAN" -> gradientBg("#DD0E1B31", "#DD091322", 24).apply { setStroke(dp(1), Color.parseColor("#AAD4AF37")) }
                 season3d == "EID" -> gradientBg("#064E3B", "#B45309", 22).apply { setStroke(dp(2), Color.parseColor("#FDE047")) }
-                else -> gradientBg(if (store.isDarkMode) "#0F2942" else "#0284C7", if (store.isDarkMode) "#164E63" else "#0E7490", 22).apply {
+                else -> gradientBg(if (isUiDark()) "#0F2942" else "#0284C7", if (isUiDark()) "#164E63" else "#0E7490", 22).apply {
                     setStroke(dp(1), Color.parseColor("#557DD3FC"))
                 }
             }
@@ -4800,7 +4826,7 @@ class MainActivity : AppCompatActivity() {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER_HORIZONTAL
                         setPadding(dp(22), dp(22), dp(22), dp(18))
-                        background = solidBg(if (store.isDarkMode) "#0F172A" else "#FFFFFF", 22, "#F59E0B")
+                        background = solidBg(if (isUiDark()) "#0F172A" else "#FBF7EE", 22, "#F59E0B")
                     }
                     zoomBox.addView(ImageView(this@MainActivity).apply {
                         setImageResource(RanksManager.getDrawableResId(this@MainActivity, activeBadge.drawableName))
@@ -4839,7 +4865,7 @@ class MainActivity : AppCompatActivity() {
             })
             infoCol.addView(TextView(this).apply {
                 text = if (ar3d) activeBadge.titleAr else activeBadge.titleEn
-                textSize = 18.5f; setTypeface(null, Typeface.BOLD); setTextColor(if (store.isDarkMode) Color.WHITE else textPrimary()); gravity = Gravity.CENTER
+                textSize = 18.5f; setTypeface(null, Typeface.BOLD); setTextColor(if (isUiDark()) Color.WHITE else textPrimary()); gravity = Gravity.CENTER
             })
             val pBarBg = FrameLayout(this).apply {
                 background = solidBg("#660F172A", 10)
@@ -4897,7 +4923,7 @@ class MainActivity : AppCompatActivity() {
         val heroBg = when (seasonNow) {
             "RAMADAN" -> gradientBg("#DD101E36", "#DD091322", 24).apply { setStroke(dp(1), Color.parseColor("#AAD4AF37")) }
             "EID" -> gradientBg("#064E3B", "#B45309", 22).apply { setStroke(dp(2), Color.parseColor("#FDE047")) }
-            else -> gradientBg(if (store.isDarkMode) "#880F2942" else "#B80284C7", if (store.isDarkMode) "#780C4A6E" else "#A80369A1", 22).apply { setStroke(dp(1), Color.parseColor("#557DD3FC")) }
+            else -> gradientBg(if (isUiDark()) "#880F2942" else "#B80284C7", if (isUiDark()) "#780C4A6E" else "#A80369A1", 22).apply { setStroke(dp(1), Color.parseColor("#557DD3FC")) }
         }
         val heroFrame = FrameLayout(this).apply {
             background = heroBg
@@ -5575,7 +5601,7 @@ class MainActivity : AppCompatActivity() {
             ).apply { bottomMargin = dp(10) }
             setContent {
                 MiqatTheme(
-                    darkTheme = store.isDarkMode,
+                    darkTheme = isUiDark(),
                     isRtl = Strings.isRtl(store.appLanguage),
                     seasonalTheme = currentSeasonalTheme()
                 ) {
@@ -5828,7 +5854,7 @@ class MainActivity : AppCompatActivity() {
                 val cRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = solidBg(if (store.isDarkMode) "#0E251F" else "#F3F7F5", 12, "#1E4B3E")
+                    background = solidBg(if (isUiDark()) "#0E251F" else "#F3F7F5", 12, "#1E4B3E")
                     setPadding(dp(12), dp(8), dp(10), dp(8))
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -5897,7 +5923,7 @@ class MainActivity : AppCompatActivity() {
         })
         fajrCard.addView(makeBtn(
             if (ar) "⌨️ أو إدخال رقم يدوياً" else "⌨️ Or Enter Number Manually",
-            btnNeutralBg(), btnNeutralBg(), if (store.isDarkMode) "#F4F7F5" else "#102A22"
+            btnNeutralBg(), btnNeutralBg(), if (isUiDark()) "#F4F7F5" else "#102A22"
         ) {
             openAddFajrContactDialog()
         })
@@ -6104,7 +6130,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 setContent {
                     MiqatTheme(
-                        darkTheme = store.isDarkMode,
+                        darkTheme = isUiDark(),
                         isRtl = Strings.isRtl(store.appLanguage),
                         seasonalTheme = currentSeasonalTheme()
                     ) {
@@ -6184,7 +6210,7 @@ class MainActivity : AppCompatActivity() {
                     inputType = InputType.TYPE_CLASS_NUMBER
                     setText(store.khatmahTargetCount.toString())
                     setTextColor(textPrimary()); setHintTextColor(textMuted())
-                    background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#D97706")
+                    background = solidBg(if (isUiDark()) "#1E293B" else "#F1F5F9", 12, "#D97706")
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                 }
@@ -6193,7 +6219,7 @@ class MainActivity : AppCompatActivity() {
                     inputType = InputType.TYPE_CLASS_NUMBER
                     setText(store.khatmahTargetDays.toString())
                     setTextColor(textPrimary()); setHintTextColor(textMuted())
-                    background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#D97706")
+                    background = solidBg(if (isUiDark()) "#1E293B" else "#F1F5F9", 12, "#D97706")
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                 }
@@ -7294,9 +7320,9 @@ class MainActivity : AppCompatActivity() {
                         val meta = categories[pos]
                         val tile = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                            val tileBg = if (store.isDarkMode) meta.bgDark else meta.bgLight
+                            val tileBg = if (isUiDark()) meta.bgDark else meta.bgLight
                             background = gradientBg(tileBg, tileBg, 18).apply {
-                                setStroke(dp(1), Color.parseColor(if (store.isDarkMode) "#334155" else "#CBD5E1"))
+                                setStroke(dp(1), Color.parseColor(if (isUiDark()) "#334155" else "#CBD5E1"))
                             }
                             setPadding(dp(8), dp(16), dp(8), dp(14))
                             layoutParams = LinearLayout.LayoutParams(0, dp(122), 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
@@ -7415,7 +7441,7 @@ class MainActivity : AppCompatActivity() {
                     val zBox = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                         setPadding(dp(22), dp(22), dp(22), dp(18))
-                        background = solidBg(if (store.isDarkMode) "#0F172A" else "#FFFFFF", 22, "#F5D061")
+                        background = solidBg(if (isUiDark()) "#0F172A" else "#FBF7EE", 22, "#F5D061")
                     }
                     zBox.addView(ImageView(this@MainActivity).apply {
                         setImageResource(RanksManager.getDrawableResId(this@MainActivity, heroBadge.drawableName))
@@ -7633,7 +7659,7 @@ class MainActivity : AppCompatActivity() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     background = solidBg(
-                        if (done) (if (store.isDarkMode) "#14382B" else "#ECFDF5") else (if (store.isDarkMode) "#1E293B" else "#FFFFFF"),
+                        if (done) (if (isUiDark()) "#14382B" else "#ECFDF5") else (if (isUiDark()) "#1E293B" else "#FBF7EE"),
                         16,
                         if (done) "#10B981" else "#64748B"
                     )
@@ -7747,7 +7773,7 @@ class MainActivity : AppCompatActivity() {
             if (store.tasbeehStyleMode == 1) {
                 val circ = CircularTasbeehView(this).apply {
                     isFreeMode = true
-                    isDarkMode = store.isDarkMode
+                    isDarkMode = isUiDark()
                     currentCount = store.getFreeTasbeehCount(selIdx)
                     targetCount = 100
                     accentColor = Color.parseColor(if (activeSeason() == "RAMADAN") "#F5D061" else "#10B981")
@@ -7781,7 +7807,7 @@ class MainActivity : AppCompatActivity() {
             val searchIn = EditText(this).apply {
                 hint = Strings.tr(store.appLanguage, "🔍 ابحث في الـ ${DuaData.propheticFreeTasbeeh.size} ذكراً (مثلاً: استغفر، صلي، الحمد)...", "🔍 Search adhkar...")
                 setTextColor(textPrimary()); setHintTextColor(textMuted())
-                background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#059669")
+                background = solidBg(if (isUiDark()) "#1E293B" else "#F1F5F9", 12, "#059669")
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
             }
@@ -7799,7 +7825,7 @@ class MainActivity : AppCompatActivity() {
                         text = (if (isSel) "✅ " else "${idx + 1}. ") + pair.first + (if (itemCnt > 0) "  ($itemCnt)" else "")
                         textSize = 13.5f; setTypeface(null, if (isSel) Typeface.BOLD else Typeface.NORMAL)
                         setTextColor(if (isSel) Color.parseColor("#10B981") else textPrimary())
-                        background = solidBg(if (isSel) (if (store.isDarkMode) "#10382C" else "#DCFCE7") else (if (store.isDarkMode) "#1E293B" else "#F8FAFC"), 12)
+                        background = solidBg(if (isSel) (if (isUiDark()) "#10382C" else "#DCFCE7") else (if (isUiDark()) "#1E293B" else "#F8FAFC"), 12)
                         setPadding(dp(12), dp(9), dp(12), dp(9))
                         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
                         setOnClickListener { freeTasbeehSelectedIdx = idx; renderTab(2) }
@@ -7849,7 +7875,7 @@ class MainActivity : AppCompatActivity() {
                     val doneW = store.isDailyMissionDone("dua_${w.id}")
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                        background = solidBg(if (doneW) (if (store.isDarkMode) "#14382B" else "#ECFDF5") else (if (store.isDarkMode) "#1E293B" else "#F8FAFC"), 14, if (doneW) "#10B981" else "#7C3AED")
+                        background = solidBg(if (doneW) (if (isUiDark()) "#14382B" else "#ECFDF5") else (if (isUiDark()) "#1E293B" else "#F8FAFC"), 14, if (doneW) "#10B981" else "#7C3AED")
                         setPadding(dp(12), dp(12), dp(12), dp(12))
                         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                         setOnClickListener { selectedDuaWirdIdx = idx; selectedDuaItemIdx = 0; renderTab(2) }
@@ -8042,9 +8068,9 @@ class MainActivity : AppCompatActivity() {
         }
         val readCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val cBg = if (store.isDarkMode) "#111C30" else "#FFFDF7"
+            val cBg = if (isUiDark()) "#111C30" else "#FFFDF7"
             background = gradientBg(cBg, cBg, 18).apply {
-                setStroke(dp(1), Color.parseColor(if (store.isDarkMode) "#334155" else "#E2E8F0"))
+                setStroke(dp(1), Color.parseColor(if (isUiDark()) "#334155" else "#E2E8F0"))
             }
             setPadding(dp(16), dp(14), dp(16), dp(12))
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
@@ -8053,16 +8079,16 @@ class MainActivity : AppCompatActivity() {
             text = if (ar) item.textAr else item.textEn
             textSize = adhkarFontSp
             setTypeface(null, Typeface.BOLD)
-            setTextColor(if (store.isDarkMode) Color.parseColor("#F8FAFC") else Color.parseColor("#0F172A"))
+            setTextColor(if (isUiDark()) Color.parseColor("#F8FAFC") else Color.parseColor("#0F172A"))
             gravity = Gravity.CENTER
             setLineSpacing(dp(6).toFloat(), 1.22f)
             setPadding(0, dp(4), 0, dp(10))
         })
         val fadlTv = TextView(this).apply {
             text = "✨ " + (if (ar) item.fadlAr else item.fadlEn)
-            textSize = 12.5f; setTextColor(if (store.isDarkMode) Color.parseColor("#A7F3D0") else Color.parseColor("#047857"))
+            textSize = 12.5f; setTextColor(if (isUiDark()) Color.parseColor("#A7F3D0") else Color.parseColor("#047857"))
             gravity = Gravity.CENTER
-            background = gradientBg(if (store.isDarkMode) "#1E293B" else "#ECFDF5", if (store.isDarkMode) "#1E293B" else "#ECFDF5", 12)
+            background = gradientBg(if (isUiDark()) "#1E293B" else "#ECFDF5", if (isUiDark()) "#1E293B" else "#ECFDF5", 12)
             setPadding(dp(10), dp(7), dp(10), dp(7))
             visibility = if (showFadlInTasbeeh) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
@@ -8170,7 +8196,7 @@ class MainActivity : AppCompatActivity() {
         if (store.tasbeehStyleMode == 1) {
             val circView = CircularTasbeehView(this).apply {
                 isFreeMode = false
-                isDarkMode = store.isDarkMode
+                isDarkMode = isUiDark()
                 currentCount = tasbeehSessionCount
                 targetCount = item.target
                 accentColor = Color.parseColor(if (activeSeason() == "RAMADAN") "#F5D061" else "#10B981")
@@ -8765,7 +8791,7 @@ class MainActivity : AppCompatActivity() {
             val pRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(8), dp(7), dp(8), dp(7))
-                background = gradientBg(if (store.isDarkMode) "#280F172A" else "#28E2E8F0", if (store.isDarkMode) "#280F172A" else "#28E2E8F0", 10)
+                background = gradientBg(if (isUiDark()) "#280F172A" else "#28E2E8F0", if (isUiDark()) "#280F172A" else "#28E2E8F0", 10)
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
             }
             val pInfo = LinearLayout(this).apply {
@@ -8836,7 +8862,7 @@ class MainActivity : AppCompatActivity() {
                         val exBox = LinearLayout(this@MainActivity).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(20), dp(18), dp(20), dp(16))
-                            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 26)
+                            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#F59E0B", 26)
                         }
                         exBox.addView(TextView(this@MainActivity).apply {
                             text = Strings.tr(store.appLanguage, "🕌 هل تأخرت عن صلاة $pLoc لعذر؟", "🕌 Excuse for $pLoc Prayer?")
@@ -8936,7 +8962,7 @@ class MainActivity : AppCompatActivity() {
         val salRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = gradientBg(if (store.isDarkMode) "#33064E3B" else "#33A7F3D0", if (store.isDarkMode) "#33064E3B" else "#33A7F3D0", 10)
+            background = gradientBg(if (isUiDark()) "#33064E3B" else "#33A7F3D0", if (isUiDark()) "#33064E3B" else "#33A7F3D0", 10)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) }
         }
         val salInfo = LinearLayout(this).apply {
@@ -9101,7 +9127,7 @@ class MainActivity : AppCompatActivity() {
                             val tBox = LinearLayout(this@MainActivity).apply {
                                 orientation = LinearLayout.VERTICAL
                                 setPadding(dp(20), dp(18), dp(20), dp(16))
-                                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 26)
+                                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, isUiDark(), "#F59E0B", 26)
                             }
                             tBox.addView(TextView(this@MainActivity).apply {
                                 text = Strings.tr(store.appLanguage, "📝 سبب عدم إتمام «${item.title}»", "📝 Reason for «${item.title}»")
@@ -9381,7 +9407,7 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(6); bottomMargin = dp(14)
             }
         }
-        val ring = DataQuotaRingView(this).apply { setQuota(ratio, store.isDarkMode) }
+        val ring = DataQuotaRingView(this).apply { setQuota(ratio, isUiDark()) }
         val centerBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
@@ -9536,7 +9562,7 @@ class MainActivity : AppCompatActivity() {
                     lBox.addView(TextView(this@MainActivity).apply {
                         text = if (store.isArabic) "🔗 الربط بحساب الوالد" else "🔗 Link to Parent"
                         textSize = 17f; setTypeface(null, Typeface.BOLD)
-                        setTextColor(Color.parseColor(if (store.isDarkMode) "#F5D77A" else "#064E3B"))
+                        setTextColor(Color.parseColor(if (isUiDark()) "#F5D77A" else "#064E3B"))
                         gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12))
                     })
                     val inp = EditText(this@MainActivity).apply {
@@ -9648,7 +9674,7 @@ class MainActivity : AppCompatActivity() {
         }
         val wifiBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            background = solidBg(if (store.isDarkMode) "#0E2A22" else "#ECFDF5", 14, "#10B981")
+            background = solidBg(if (isUiDark()) "#0E2A22" else "#ECFDF5", 14, "#10B981")
             setPadding(dp(10), dp(12), dp(10), dp(12))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) }
             addView(TextView(this@MainActivity).apply {
@@ -9659,7 +9685,7 @@ class MainActivity : AppCompatActivity() {
         }
         val mobileBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            background = solidBg(if (store.isDarkMode) "#261E0A" else "#FFFBEB", 14, "#D4AF37")
+            background = solidBg(if (isUiDark()) "#261E0A" else "#FFFBEB", 14, "#D4AF37")
             setPadding(dp(10), dp(12), dp(10), dp(12))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) }
             addView(TextView(this@MainActivity).apply {
@@ -9682,7 +9708,7 @@ class MainActivity : AppCompatActivity() {
         val appSearchNetIn = EditText(this).apply {
             hint = if (store.isArabic) "🔍 ابحث عن تطبيق لعرض استهلاكه..." else "🔍 Search app data usage..."
             textSize = 12.5f; setTextColor(textPrimary()); setHintTextColor(textMuted())
-            background = solidBg(if (store.isDarkMode) "#102820" else "#F7F3EB", 12, "#D4AF37")
+            background = solidBg(if (isUiDark()) "#102820" else "#F7F3EB", 12, "#D4AF37")
             setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -9750,7 +9776,7 @@ class MainActivity : AppCompatActivity() {
                 // Dual-color proportional bar (Emerald = Wi-Fi, Gold = Mobile)
                 val barTrack = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    background = solidBg(if (store.isDarkMode) "#1E293B" else "#E2E8F0", 6)
+                    background = solidBg(if (isUiDark()) "#1E293B" else "#E2E8F0", 6)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6))
                 }
                 val totalFrac = (item.totalBytes.toFloat() / maxBytes.toFloat()).coerceIn(0.05f, 1f)
@@ -10941,7 +10967,7 @@ class MainActivity : AppCompatActivity() {
                     val b = lvl.badges[bi]
                     val tile = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                        background = solidBg(if (store.isDarkMode) "#1E293B" else "#F1F5F9", 12, "#F59E0B")
+                        background = solidBg(if (isUiDark()) "#1E293B" else "#F1F5F9", 12, "#F59E0B")
                         setPadding(dp(8), dp(8), dp(8), dp(8))
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
                     }

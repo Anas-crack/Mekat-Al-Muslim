@@ -1,12 +1,7 @@
 package com.muslimtimekeeper.app.ui.compose.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -24,7 +19,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +38,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -57,6 +57,7 @@ import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardElevated
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanGold
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanGoldLight
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanTextSecondary
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -66,126 +67,221 @@ val RamadanNightBackgroundBrush: Brush = Brush.verticalGradient(
 )
 
 /**
- * Draws a traditional hanging golden Islamic lantern with warm inner glow,
- * dotted chain, cap dome, arched glass panes, and bottom finial.
+ * Wall-clock 60fps animation timer (immune to Android Animator Duration Scale = 0x!).
+ */
+@Composable
+private fun rememberRamadanWallClockSeconds(): Float {
+    var sec by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val startNs = System.nanoTime()
+        while (true) {
+            sec = (System.nanoTime() - startNs) / 1_000_000_000f
+            delay(16L)
+        }
+    }
+    return sec
+}
+
+/**
+ * Draws a grand, animated hanging Islamic brass lantern (v5.7.3):
+ * - Smoothly swings like a hanging pendulum around its ceiling anchor (`rotate`).
+ * - Features a realistic multi-layer flickering candle/fire flame inside.
+ * - Radiates a warm breathing golden aura glow around the glass chamber.
  */
 fun DrawScope.drawRamadanLantern(
     cx: Float,
     topY: Float,
     chainLength: Float,
     scale: Float = 1f,
-    glowPulse: Float = 1f
+    glowPulse: Float = 1f,
+    animSec: Float = 0f,
+    phaseOffset: Float = 0f
 ) {
     val gold = RamadanGold
     val goldBright = RamadanGoldLight
-    val bodyTop = topY + chainLength
-    val w = 22f * scale
-    val h = 34f * scale
+    val swingDeg = sin(animSec * 1.65f + phaseOffset) * 6.5f
+    val flicker = (0.86f + 0.14f * sin(animSec * 11.5f + phaseOffset * 2.1f) +
+            0.08f * cos(animSec * 17.3f + phaseOffset)).coerceIn(0.70f, 1.15f)
+    val glowStrength = (glowPulse * flicker).coerceIn(0.65f, 1.25f)
 
-    // Dotted hanging chain
-    drawLine(
-        color = gold.copy(alpha = 0.78f),
-        start = Offset(cx, topY),
-        end = Offset(cx, bodyTop),
-        strokeWidth = 1.6f * scale,
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.5f * scale, 2.5f * scale), 0f)
-    )
-    // Hanging ring
-    drawCircle(
-        color = gold,
-        radius = 3.2f * scale,
-        center = Offset(cx, bodyTop),
-        style = Stroke(width = 1.5f * scale)
-    )
+    rotate(degrees = swingDeg, pivot = Offset(cx, topY)) {
+        val bodyTop = topY + chainLength
+        val w = 26f * scale
+        val h = 40f * scale
 
-    // Soft outer ambient golden glow around the lantern
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                goldBright.copy(alpha = 0.34f * glowPulse),
-                gold.copy(alpha = 0.14f * glowPulse),
-                Color.Transparent
+        // Dotted hanging brass chain
+        drawLine(
+            color = gold.copy(alpha = 0.85f),
+            start = Offset(cx, topY),
+            end = Offset(cx, bodyTop),
+            strokeWidth = 1.9f * scale,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * scale, 2.5f * scale), 0f)
+        )
+        // Top hanging ring
+        drawCircle(
+            color = goldBright,
+            radius = 3.8f * scale,
+            center = Offset(cx, bodyTop),
+            style = Stroke(width = 1.8f * scale)
+        )
+
+        val glassCenterY = bodyTop + 15f * scale + h * 0.36f
+
+        // 1. Wide Outer Breathing Golden Aura Glow
+        val outerGlowR = (w * 3.1f * (0.95f + 0.08f * sin(animSec * 2.6f + phaseOffset))).coerceAtLeast(1f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFFFD54F).copy(alpha = (0.42f * glowStrength).coerceIn(0f, 1f)),
+                    Color(0xFFFFA726).copy(alpha = (0.20f * glowStrength).coerceIn(0f, 1f)),
+                    gold.copy(alpha = (0.07f * glowStrength).coerceIn(0f, 1f)),
+                    Color.Transparent
+                ),
+                center = Offset(cx, glassCenterY),
+                radius = outerGlowR
             ),
-            center = Offset(cx, bodyTop + h * 0.56f),
-            radius = w * 2.15f
-        ),
-        radius = w * 2.15f,
-        center = Offset(cx, bodyTop + h * 0.56f)
-    )
-
-    // Dome cap
-    val capPath = Path().apply {
-        moveTo(cx, bodyTop + 2f * scale)
-        cubicTo(
-            cx + w * 0.35f, bodyTop + 5f * scale,
-            cx + w * 0.62f, bodyTop + 10f * scale,
-            cx + w * 0.72f, bodyTop + 13f * scale
+            radius = outerGlowR,
+            center = Offset(cx, glassCenterY)
         )
-        lineTo(cx - w * 0.72f, bodyTop + 13f * scale)
-        cubicTo(
-            cx - w * 0.62f, bodyTop + 10f * scale,
-            cx - w * 0.35f, bodyTop + 5f * scale,
-            cx, bodyTop + 2f * scale
+
+        // 2. Ornate Pointed Brass Dome Cap
+        val capPath = Path().apply {
+            moveTo(cx, bodyTop + 1.5f * scale)
+            cubicTo(
+                cx + w * 0.38f, bodyTop + 5f * scale,
+                cx + w * 0.68f, bodyTop + 10.5f * scale,
+                cx + w * 0.82f, bodyTop + 15f * scale
+            )
+            lineTo(cx - w * 0.82f, bodyTop + 15f * scale)
+            cubicTo(
+                cx - w * 0.68f, bodyTop + 10.5f * scale,
+                cx - w * 0.38f, bodyTop + 5f * scale,
+                cx, bodyTop + 1.5f * scale
+            )
+            close()
+        }
+        drawPath(
+            capPath,
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color(0xFF9C7619), goldBright, Color(0xFF9C7619)),
+                startX = cx - w * 0.82f,
+                endX = cx + w * 0.82f
+            )
         )
-        close()
-    }
-    drawPath(capPath, color = gold)
+        drawPath(capPath, color = goldBright.copy(alpha = 0.85f), style = Stroke(width = 1.1f * scale))
 
-    // Hexagonal glowing lantern body
-    val bodyRectTop = bodyTop + 13f * scale
-    val bodyRectBottom = bodyTop + 13f * scale + h * 0.72f
-    val bodyPath = Path().apply {
-        moveTo(cx - w * 0.64f, bodyRectTop)
-        lineTo(cx + w * 0.64f, bodyRectTop)
-        lineTo(cx + w * 0.52f, bodyRectBottom)
-        lineTo(cx - w * 0.52f, bodyRectBottom)
-        close()
-    }
-    drawPath(
-        path = bodyPath,
-        brush = Brush.verticalGradient(
-            colors = listOf(gold.copy(alpha = 0.85f), goldBright, gold.copy(alpha = 0.9f)),
-            startY = bodyRectTop,
-            endY = bodyRectBottom
+        // 3. Translucent Glowing Glass Lantern Chamber
+        val bodyRectTop = bodyTop + 15f * scale
+        val bodyRectBottom = bodyRectTop + h * 0.72f
+        val bodyPath = Path().apply {
+            moveTo(cx - w * 0.72f, bodyRectTop)
+            lineTo(cx + w * 0.72f, bodyRectTop)
+            lineTo(cx + w * 0.56f, bodyRectBottom)
+            lineTo(cx - w * 0.56f, bodyRectBottom)
+            close()
+        }
+        drawPath(
+            path = bodyPath,
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFFFF8DC),
+                    Color(0xFFFFCA28).copy(alpha = 0.95f),
+                    Color(0xFFD48B1A).copy(alpha = 0.92f)
+                ),
+                center = Offset(cx, glassCenterY),
+                radius = (h * 0.68f).coerceAtLeast(1f)
+            )
         )
-    )
-    drawPath(bodyPath, color = gold, style = Stroke(width = 1.6f * scale))
 
-    // Inner bright flame core
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.92f), goldBright.copy(alpha = 0.55f), Color.Transparent),
-            center = Offset(cx, (bodyRectTop + bodyRectBottom) * 0.52f),
-            radius = w * 0.48f
-        ),
-        radius = w * 0.48f,
-        center = Offset(cx, (bodyRectTop + bodyRectBottom) * 0.52f)
-    )
+        // 4. REAL FLICKERING MULTI-LAYER FIRE/CANDLE FLAME INSIDE!
+        val flameBaseY = bodyRectBottom - 3.5f * scale
+        val flameSwayX = sin(animSec * 9.2f + phaseOffset) * 1.9f * scale
+        val flameH = (h * 0.44f * flicker).coerceAtLeast(4f)
+        val flameW = w * 0.30f
 
-    // Vertical decorative ribs
-    drawLine(
-        color = Color(0xFF5A4310).copy(alpha = 0.65f),
-        start = Offset(cx - w * 0.22f, bodyRectTop),
-        end = Offset(cx - w * 0.18f, bodyRectBottom),
-        strokeWidth = 1.2f * scale
-    )
-    drawLine(
-        color = Color(0xFF5A4310).copy(alpha = 0.65f),
-        start = Offset(cx + w * 0.22f, bodyRectTop),
-        end = Offset(cx + w * 0.18f, bodyRectBottom),
-        strokeWidth = 1.2f * scale
-    )
+        // Outer orange-amber flame teardrop
+        val outerFlame = Path().apply {
+            moveTo(cx, flameBaseY)
+            cubicTo(
+                cx - flameW, flameBaseY - flameH * 0.22f,
+                cx - flameW * 0.75f + flameSwayX * 0.5f, flameBaseY - flameH * 0.68f,
+                cx + flameSwayX, flameBaseY - flameH
+            )
+            cubicTo(
+                cx + flameW * 0.75f + flameSwayX * 0.5f, flameBaseY - flameH * 0.68f,
+                cx + flameW, flameBaseY - flameH * 0.22f,
+                cx, flameBaseY
+            )
+            close()
+        }
+        drawPath(
+            outerFlame,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFFFF6D00), Color(0xFFFFAB00), Color(0xFFFFE082)),
+                startY = flameBaseY - flameH,
+                endY = flameBaseY
+            )
+        )
 
-    // Base & pointed finial
-    val basePath = Path().apply {
-        moveTo(cx - w * 0.56f, bodyRectBottom)
-        lineTo(cx + w * 0.56f, bodyRectBottom)
-        lineTo(cx + w * 0.24f, bodyRectBottom + 6f * scale)
-        lineTo(cx, bodyRectBottom + 11f * scale)
-        lineTo(cx - w * 0.24f, bodyRectBottom + 6f * scale)
-        close()
+        // Inner bright white-gold flame core
+        val innerH = flameH * 0.62f
+        val innerW = flameW * 0.52f
+        val innerFlame = Path().apply {
+            moveTo(cx, flameBaseY - 1.2f * scale)
+            cubicTo(
+                cx - innerW, flameBaseY - innerH * 0.25f,
+                cx - innerW * 0.6f + flameSwayX * 0.35f, flameBaseY - innerH * 0.72f,
+                cx + flameSwayX * 0.6f, flameBaseY - innerH
+            )
+            cubicTo(
+                cx + innerW * 0.6f + flameSwayX * 0.35f, flameBaseY - innerH * 0.72f,
+                cx + innerW, flameBaseY - innerH * 0.25f,
+                cx, flameBaseY - 1.2f * scale
+            )
+            close()
+        }
+        drawPath(innerFlame, color = Color(0xFFFFFDE7).copy(alpha = 0.96f))
+
+        // 5. Ornate Brass Frame & Arched Ribs over the glass
+        drawPath(bodyPath, color = Color(0xFF7D5A12), style = Stroke(width = 2.0f * scale))
+        drawLine(
+            color = Color(0xFF5A3F0B).copy(alpha = 0.78f),
+            start = Offset(cx - w * 0.26f, bodyRectTop),
+            end = Offset(cx - w * 0.20f, bodyRectBottom),
+            strokeWidth = 1.4f * scale
+        )
+        drawLine(
+            color = Color(0xFF5A3F0B).copy(alpha = 0.78f),
+            start = Offset(cx + w * 0.26f, bodyRectTop),
+            end = Offset(cx + w * 0.20f, bodyRectBottom),
+            strokeWidth = 1.4f * scale
+        )
+        // Small brass candle holder pedestal inside bottom
+        drawRect(
+            color = Color(0xFF6B4C0E),
+            topLeft = Offset(cx - w * 0.16f, flameBaseY),
+            size = Size(w * 0.32f, 3.2f * scale)
+        )
+
+        // 6. Sculpted Brass Base & Pointed Finial
+        val basePath = Path().apply {
+            moveTo(cx - w * 0.64f, bodyRectBottom)
+            lineTo(cx + w * 0.64f, bodyRectBottom)
+            lineTo(cx + w * 0.28f, bodyRectBottom + 7.5f * scale)
+            lineTo(cx, bodyRectBottom + 13.5f * scale)
+            lineTo(cx - w * 0.28f, bodyRectBottom + 7.5f * scale)
+            close()
+        }
+        drawPath(
+            basePath,
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color(0xFF9C7619), goldBright, Color(0xFF9C7619)),
+                startX = cx - w * 0.64f,
+                endX = cx + w * 0.64f
+            )
+        )
+        drawCircle(goldBright, 2.2f * scale, Offset(cx, bodyRectBottom + 14.5f * scale))
     }
-    drawPath(basePath, color = gold)
 }
 
 /**
@@ -372,16 +468,8 @@ fun RamadanHeroArchCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "ramadanHeroGlow")
-    val glowPulse by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2400, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "lanternPulse"
-    )
+    val animSec = rememberRamadanWallClockSeconds()
+    val glowPulse = (0.95f + 0.16f * sin(animSec * 2.4f)).coerceIn(0.75f, 1.15f)
 
     Box(
         modifier = modifier
@@ -423,11 +511,11 @@ fun RamadanHeroArchCard(
             drawPath(leftGarland, color = RamadanGold.copy(alpha = 0.55f), style = Stroke(1.3.dp.toPx(), pathEffect = dashEffect))
             drawPath(rightGarland, color = RamadanGold.copy(alpha = 0.55f), style = Stroke(1.3.dp.toPx(), pathEffect = dashEffect))
 
-            // 4 Hanging lanterns flanking the pointed arch
-            drawRamadanLantern(w * 0.095f, 0f, h * 0.14f, scale = 0.92f, glowPulse = glowPulse)
-            drawRamadanLantern(w * 0.19f, 0f, h * 0.09f, scale = 0.68f, glowPulse = glowPulse)
-            drawRamadanLantern(w * 0.81f, 0f, h * 0.09f, scale = 0.68f, glowPulse = glowPulse)
-            drawRamadanLantern(w * 0.905f, 0f, h * 0.14f, scale = 0.92f, glowPulse = glowPulse)
+            // 4 Large, Swinging Glowing Lanterns with flickering flames flanking the pointed arch!
+            drawRamadanLantern(w * 0.095f, 0f, h * 0.13f, scale = 1.18f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 0.0f)
+            drawRamadanLantern(w * 0.215f, 0f, h * 0.075f, scale = 0.88f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 1.4f)
+            drawRamadanLantern(w * 0.785f, 0f, h * 0.075f, scale = 0.88f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 2.7f)
+            drawRamadanLantern(w * 0.905f, 0f, h * 0.13f, scale = 1.18f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 4.1f)
 
             // Ornate pointed Islamic arch frame
             val pad = 8.dp.toPx()
@@ -549,7 +637,7 @@ fun RamadanHeroArchCard(
                     // Glowing golden sweep arc
                     val sweep = (progressFraction.coerceIn(0.05f, 1f)) * 360f
                     drawArc(
-                        color = RamadanGold.copy(alpha = 0.30f * glowPulse),
+                        color = RamadanGold.copy(alpha = (0.30f * glowPulse).coerceIn(0f, 1f)),
                         startAngle = -90f,
                         sweepAngle = sweep,
                         useCenter = false,
@@ -767,16 +855,8 @@ fun RamadanMosqueNightHeader(
     phaseKey: String = "Isha",
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "mosqueHeaderAnim")
-    val glowPulse by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "mosquePulse"
-    )
+    val animSec = rememberRamadanWallClockSeconds()
+    val glowPulse = (0.95f + 0.16f * sin(animSec * 2.5f)).coerceIn(0.75f, 1.15f)
 
     // Dynamic Prayer-Time Sky Palette (Fajr, Dhuhr, Asr, Maghrib, Isha)
     val isDayPhase = phaseKey.equals("Dhuhr", ignoreCase = true) || phaseKey.equals("Asr", ignoreCase = true)
@@ -855,8 +935,9 @@ fun RamadanMosqueNightHeader(
                     Triple(0.28f, 0.30f, 3.2f), Triple(0.73f, 0.32f, 3.6f),
                     Triple(0.42f, 0.38f, 2.2f), Triple(0.60f, 0.36f, 2.4f)
                 )
-                stars.forEach { (sx, sy, sr) ->
-                    drawFourPointStar(w * sx, h * sy, sr.dp.toPx(), RamadanGoldLight.copy(alpha = starAlpha * glowPulse))
+                stars.forEachIndexed { idx, (sx, sy, sr) ->
+                    val tw = (starAlpha * (0.65f + 0.35f * sin(animSec * 3.1f + idx * 1.3f))).coerceIn(0.10f, 1f)
+                    drawFourPointStar(w * sx, h * sy, sr.dp.toPx(), RamadanGoldLight.copy(alpha = tw))
                 }
             }
 
@@ -880,11 +961,11 @@ fun RamadanMosqueNightHeader(
                 drawRamadanCrescent(celCx, celCy, 13.dp.toPx(), maskColor = skyMid)
             }
 
-            // 4 Hanging Golden Lanterns (2 left, 2 right)
-            drawRamadanLantern(w * 0.075f, 0f, h * 0.25f, scale = 0.90f, glowPulse = glowPulse)
-            drawRamadanLantern(w * 0.165f, 0f, h * 0.15f, scale = 0.68f, glowPulse = glowPulse)
-            drawRamadanLantern(w * 0.835f, 0f, h * 0.15f, scale = 0.68f, glowPulse = glowPulse)
-            drawRamadanLantern(w * 0.925f, 0f, h * 0.25f, scale = 0.90f, glowPulse = glowPulse)
+            // 4 Large, Prominent, Swinging Glowing Sky Lanterns with flickering flames!
+            drawRamadanLantern(w * 0.085f, 0f, h * 0.21f, scale = 1.32f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 0.2f)
+            drawRamadanLantern(w * 0.205f, 0f, h * 0.12f, scale = 0.98f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 1.7f)
+            drawRamadanLantern(w * 0.795f, 0f, h * 0.12f, scale = 0.98f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 3.0f)
+            drawRamadanLantern(w * 0.915f, 0f, h * 0.21f, scale = 1.32f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 4.4f)
 
             // MOSQUE SILHOUETTE (seated cleanly in lower 46% of header — zero overlap with title!)
             val baseLine = h * 0.98f
@@ -1060,16 +1141,8 @@ fun RamadanAdhkarTopHeader(
     subtitle: String,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "adhkarHeaderGlow")
-    val glowPulse by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2400, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "adhkarPulse"
-    )
+    val animSec = rememberRamadanWallClockSeconds()
+    val glowPulse = (0.95f + 0.16f * sin(animSec * 2.4f)).coerceIn(0.75f, 1.15f)
 
     Box(
         modifier = modifier
@@ -1110,11 +1183,11 @@ fun RamadanAdhkarTopHeader(
             drawFourPointStar(w * 0.25f, h * 0.55f, 3.dp.toPx(), RamadanGold.copy(alpha = 0.8f))
             drawFourPointStar(w * 0.75f, h * 0.54f, 3.dp.toPx(), RamadanGold.copy(alpha = 0.8f))
 
-            // 4 Hanging lanterns
-            drawRamadanLantern(w * 0.09f, 0f, h * 0.24f, scale = 0.82f, glowPulse = glowPulse)
-            drawRamadanLantern(w * 0.19f, 0f, h * 0.14f, scale = 0.60f, glowPulse = glowPulse)
-            drawRamadanLantern(w * 0.81f, 0f, h * 0.14f, scale = 0.60f, glowPulse = glowPulse)
-            drawRamadanLantern(w * 0.91f, 0f, h * 0.24f, scale = 0.82f, glowPulse = glowPulse)
+            // 4 Large Swinging Glowing Lanterns with flickering flames!
+            drawRamadanLantern(w * 0.095f, 0f, h * 0.20f, scale = 1.06f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 0.4f)
+            drawRamadanLantern(w * 0.205f, 0f, h * 0.10f, scale = 0.78f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 1.9f)
+            drawRamadanLantern(w * 0.795f, 0f, h * 0.10f, scale = 0.78f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 3.2f)
+            drawRamadanLantern(w * 0.905f, 0f, h * 0.20f, scale = 1.06f, glowPulse = glowPulse, animSec = animSec, phaseOffset = 4.6f)
         }
 
         Column(

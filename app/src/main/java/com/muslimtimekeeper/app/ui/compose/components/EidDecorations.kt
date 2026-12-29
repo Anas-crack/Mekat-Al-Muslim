@@ -180,7 +180,7 @@ fun DrawScope.drawEidBalloon(
         brush = Brush.radialGradient(
             colors = listOf(Color.White.copy(alpha = 0.60f), color, color.copy(alpha = 0.90f)),
             center = Offset(cx - radius * 0.28f, cy - radius * 0.30f),
-            radius = radius * 1.35f
+            radius = (radius * 1.35f).coerceAtLeast(1f)
         ),
         topLeft = Offset(cx - radius * 0.88f, cy - radius * 1.08f),
         size = Size(radius * 1.76f, radius * 2.16f)
@@ -229,14 +229,15 @@ private fun DrawScope.drawEidFirework(
 
         // Center flash at burst start
         if (bt < 0.25f) {
-            val flashAlpha = (1f - bt / 0.25f) * 0.85f
+            val flashAlpha = ((1f - bt / 0.25f) * 0.85f).coerceIn(0f, 1f)
+            val flashR = (maxRadius * 0.55f).coerceAtLeast(1f)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = flashAlpha), primaryColor.copy(alpha = flashAlpha * 0.5f), Color.Transparent),
+                    colors = listOf(Color.White.copy(alpha = flashAlpha), primaryColor.copy(alpha = (flashAlpha * 0.5f).coerceIn(0f, 1f)), Color.Transparent),
                     center = Offset(cx, cy),
-                    radius = maxRadius * 0.55f
+                    radius = flashR
                 ),
-                radius = maxRadius * 0.55f,
+                radius = flashR,
                 center = Offset(cx, cy)
             )
         }
@@ -453,9 +454,9 @@ fun EidHomeTopHeader(
             }
 
             // Twinkling confetti dots
-            val sparkle = 0.55f + 0.45f * sin(animSec * 3.5f)
+            val sparkle = (0.55f + 0.45f * sin(animSec * 3.5f)).coerceIn(0.05f, 1f)
             drawCircle(EidCoralPrimary.copy(alpha = sparkle), 2.5.dp.toPx(), Offset(w * 0.28f, h * 0.26f))
-            drawCircle(EidMintPrimary.copy(alpha = 1f - sparkle * 0.4f), 2.5.dp.toPx(), Offset(w * 0.70f, h * 0.24f))
+            drawCircle(EidMintPrimary.copy(alpha = (1f - sparkle * 0.4f).coerceIn(0.05f, 1f)), 2.5.dp.toPx(), Offset(w * 0.70f, h * 0.24f))
             drawCircle(Color(0xFFF6BD60).copy(alpha = sparkle), 2.2.dp.toPx(), Offset(w * 0.48f, h * 0.34f))
 
             // Cute Kahk & Biscuits plate
@@ -584,11 +585,11 @@ fun EidHeroCountdownCard(
 
             // Gently drifting confetti sparkles
             val driftY = sin(animSec * 2.2f) * 4.dp.toPx()
-            val pulse = 0.55f + 0.45f * sin(animSec * 3.8f)
+            val pulse = (0.55f + 0.45f * sin(animSec * 3.8f)).coerceIn(0.05f, 1f)
             drawCircle(Color(0xFFF6BD60).copy(alpha = pulse), 2.8.dp.toPx(), Offset(w * 0.14f, h * 0.60f + driftY))
-            drawCircle(Color(0xFF8ECAE6).copy(alpha = 1f - pulse * 0.35f), 2.8.dp.toPx(), Offset(w * 0.86f, h * 0.56f - driftY))
+            drawCircle(Color(0xFF8ECAE6).copy(alpha = (1f - pulse * 0.35f).coerceIn(0.05f, 1f)), 2.8.dp.toPx(), Offset(w * 0.86f, h * 0.56f - driftY))
             drawCircle(Color(0xFFF28482).copy(alpha = pulse), 2.5.dp.toPx(), Offset(w * 0.22f, h * 0.28f - driftY * 0.6f))
-            drawCircle(Color(0xFFF6BD60).copy(alpha = 1f - pulse * 0.35f), 2.5.dp.toPx(), Offset(w * 0.78f, h * 0.26f + driftY * 0.6f))
+            drawCircle(Color(0xFFF6BD60).copy(alpha = (1f - pulse * 0.35f).coerceIn(0.05f, 1f)), 2.5.dp.toPx(), Offset(w * 0.78f, h * 0.26f + driftY * 0.6f))
         }
 
         Column(
@@ -936,7 +937,7 @@ fun EidMosqueDynamicHeader(
                     Triple(0.15f, 0.30f, 1.8f), Triple(0.84f, 0.31f, 2.1f)
                 )
                 stars.forEachIndexed { i, (sx, sy, sr) ->
-                    val tw = 0.45f + 0.55f * sin(animSec * 3.2f + i * 1.4f)
+                    val tw = (0.45f + 0.55f * sin(animSec * 3.2f + i * 1.4f)).coerceIn(0.05f, 1f)
                     drawCircle(Color(0xFFFFF8DC).copy(alpha = tw), sr.dp.toPx(), Offset(w * sx, h * sy))
                 }
 
@@ -1075,7 +1076,7 @@ fun EidMosqueDynamicHeader(
                     brush = Brush.radialGradient(
                         colors = listOf(wallMain, wallWarm, wallDeep),
                         center = Offset(cxD - radius * 0.30f, drumTopY - radius * 0.72f),
-                        radius = radius * 1.65f
+                        radius = (radius * 1.65f).coerceAtLeast(1f)
                     )
                 )
                 drawPath(domePath, color = lineCol, style = Stroke(1.1.dp.toPx()))
@@ -1359,9 +1360,9 @@ fun EidAdhkarTopHeader(
                 flagCount = 3, flagSize = 10.dp.toPx(), animSec = animSec, phaseOffset = 1.5f
             )
 
-            val pulse = 0.55f + 0.45f * sin(animSec * 3.4f)
+            val pulse = (0.55f + 0.45f * sin(animSec * 3.4f)).coerceIn(0.05f, 1f)
             drawCircle(EidCoralPrimary.copy(alpha = pulse), 2.5.dp.toPx(), Offset(w * 0.22f, h * 0.24f))
-            drawCircle(EidMintPrimary.copy(alpha = 1f - pulse * 0.4f), 2.5.dp.toPx(), Offset(w * 0.78f, h * 0.24f))
+            drawCircle(EidMintPrimary.copy(alpha = (1f - pulse * 0.4f).coerceIn(0.05f, 1f)), 2.5.dp.toPx(), Offset(w * 0.78f, h * 0.24f))
             drawCircle(Color(0xFFF6BD60), 2.5.dp.toPx(), Offset(w * 0.15f, h * 0.86f))
             drawCircle(Color(0xFF8ECAE6), 2.5.dp.toPx(), Offset(w * 0.85f, h * 0.86f))
 

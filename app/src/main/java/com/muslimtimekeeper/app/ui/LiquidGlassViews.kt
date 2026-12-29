@@ -58,17 +58,17 @@ class LiquidGlassNavBar(
 
     private val bubbleLight: Int = when (seasonTheme) {
         "RAMADAN" -> Color.parseColor("#FDE68A")
-        "EID" -> Color.parseColor("#34D399")
+        "EID" -> Color.parseColor("#6ED4C6")
         else -> Color.parseColor("#4EC59B")
     }
     private val bubbleMid: Int = when (seasonTheme) {
         "RAMADAN" -> Color.parseColor("#D4A136")
-        "EID" -> Color.parseColor("#059669")
+        "EID" -> Color.parseColor("#2A9D8F")
         else -> Color.parseColor("#2A8A6E")
     }
     private val bubbleDeep: Int = when (seasonTheme) {
         "RAMADAN" -> Color.parseColor("#784C0C")
-        "EID" -> Color.parseColor("#064E3B")
+        "EID" -> Color.parseColor("#1A6E64")
         else -> Color.parseColor("#134E42")
     }
 
@@ -160,21 +160,21 @@ class LiquidGlassNavBar(
                 0f, barTop, 0f, h.toFloat(),
                 when (seasonTheme) {
                     "RAMADAN" -> Color.parseColor("#EB12223C")
-                    "EID" -> Color.parseColor("#E00E3D2F")
-                    else -> Color.parseColor(if (isDarkMode) "#E0192940" else "#ECE0E6EE")
+                    "EID" -> Color.parseColor("#F5FAF5EC")
+                    else -> Color.parseColor(if (isDarkMode) "#E0192940" else "#F5F7F1E5")
                 },
                 when (seasonTheme) {
                     "RAMADAN" -> Color.parseColor("#F5070E1D")
-                    "EID" -> Color.parseColor("#EC062018")
-                    else -> Color.parseColor(if (isDarkMode) "#EE0B1424" else "#F2CBD5E1")
+                    "EID" -> Color.parseColor("#FAF0E7D8")
+                    else -> Color.parseColor(if (isDarkMode) "#EE0B1424" else "#FAEDE3D0")
                 },
                 Shader.TileMode.CLAMP
             )
             barBorderPaint.strokeWidth = dp(1.4f)
             barBorderPaint.color = when (seasonTheme) {
                 "RAMADAN" -> Color.parseColor("#BBD4AF37")
-                "EID" -> Color.parseColor("#AA34D399")
-                else -> Color.parseColor(if (isDarkMode) "#7794A3B8" else "#AA94A3B8")
+                "EID" -> Color.parseColor("#AA2A9D8F")
+                else -> Color.parseColor(if (isDarkMode) "#7794A3B8" else "#AAA89980")
             }
             barBevelPaint.strokeWidth = dp(2.2f)
             barBevelPaint.color = Color.argb(if (isDarkMode) 75 else 110, 0, 0, 0)
@@ -204,11 +204,12 @@ class LiquidGlassNavBar(
     }
 
     private fun updateTabColors(animate: Boolean) {
-        val idleColor = if (isDarkMode || seasonTheme == "RAMADAN") Color.parseColor("#CBD5E1") else Color.parseColor("#334155")
+        val effectiveDark = seasonTheme == "RAMADAN" || (isDarkMode && seasonTheme != "EID")
+        val idleColor = if (effectiveDark) Color.parseColor("#CBD5E1") else Color.parseColor("#4B635B")
         val selLabelColor = when (seasonTheme) {
             "RAMADAN" -> Color.parseColor("#FDE68A")
-            "EID" -> Color.parseColor("#34D399")
-            else -> if (isDarkMode) Color.parseColor("#6EE7B7") else Color.parseColor("#0F766E")
+            "EID" -> Color.parseColor("#2A9D8F")
+            else -> if (isDarkMode) Color.parseColor("#6EE7B7") else Color.parseColor("#0C5944")
         }
         for (idx in iconViews.indices) {
             val isSel = (idx == selectedIndex)
@@ -373,8 +374,8 @@ object NeonGlassStyle {
         cornerDp: Int = 22
     ): GradientDrawable {
         val d = context.resources.displayMetrics.density
-        val c1 = Color.parseColor(if (isDark) "#0E2A22" else "#FFFFFF")
-        val c2 = Color.parseColor(if (isDark) "#091F19" else "#F7FBF9")
+        val c1 = Color.parseColor(if (isDark) "#0E2A22" else "#FBF7EE")
+        val c2 = Color.parseColor(if (isDark) "#091F19" else "#F3ECDF")
         val unifiedHex = when (neonHex.uppercase()) {
             "#38BDF8", "#0284C7", "#0EA5E9", "#60A5FA" -> "#D4AF37"
             "#10B981", "#059669" -> if (isDark) "#22A07B" else "#0C5944"

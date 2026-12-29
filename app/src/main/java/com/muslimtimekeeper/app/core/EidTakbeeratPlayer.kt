@@ -12,21 +12,26 @@ import androidx.compose.runtime.setValue
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 
 /**
- * Real Eid Takbeerat Audio Player (v5.7.1):
- * - Downloads a high-quality Eid Takbeerat MP3 once from verified public-domain archives
- *   (handling HTTP 301/302/307/308 redirects automatically) and caches it locally in filesDir.
- * - Plays immediately offline on all subsequent taps with seamless looping.
- * - Exposes reactive Compose state (`isPlaying`, `isLoading`, `isCached`) for Home UI sync.
+ * Real Eid Takbeerat Audio Player (v5.7.3):
+ * - Primary: Dynamically resolves the direct MP3 from MakkahLive (fast Cloudflare CDN, works reliably on Egyptian Wi-Fi).
+ * - Secondary: Verified public-domain Eid Takbeerat MP3 archives with proper RFC-safe redirect URL encoding.
+ * - Tertiary: Direct MediaPlayer HTTP streaming fallback if disk caching is interrupted.
+ * - Caches locally in filesDir so all subsequent plays work instantaneously offline with seamless looping.
  */
 object EidTakbeeratPlayer {
 
-    private val candidateUrls = listOf(
-        // 1. Sheikh Yusuf Othman Al-Kurdi — Crisp, melodious Eid Takbeerat (~786 KB, fast download, loops seamlessly)
+    private const val MAKKAH_LIVE_PAGE = "https://makkahlive.net/en/audio/eid-takbeer"
+    private const val USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+
+    private val fallbackDirectUrls = listOf(
+        // Sheikh Yusuf Othman Al-Kurdi — Crisp, melodious Eid Takbeerat (~786 KB)
         "https://archive.org/download/20240119_20240119_2359/401%20%D8%A5%D8%A8%D8%AF%D8%A7%D8%B9%20%D9%81%D9%8A%20%D8%AA%D9%83%D8%A8%D9%8A%D8%B1%D8%A7%D8%AA%20%D8%A7%D9%84%D8%B9%D9%8A%D8%AF%20%D8%A8%D8%B5%D9%88%D8%AA%20%D9%8A%D9%88%D8%B3%D9%81%20%D8%B9%D8%AB%D9%85%D8%A7%D9%86.mp3",
-        // 2. Fallback: Reciter Muhammad Al-Ghazali — Eid Takbeerat
+        // Reciter Muhammad Al-Ghazali — Eid Takbeerat
         "https://archive.org/download/20240216_20240216_1434/402%202%20-%20%D8%AA%D9%83%D8%A8%D9%8A%D8%B1%D8%A7%D8%AA%20%D8%A7%D9%84%D8%B9%D9%8A%D8%AF.mp3"
     )
 
@@ -42,7 +47,7 @@ object EidTakbeeratPlayer {
     private fun cacheFile(context: Context): File {
         val dir = File(context.filesDir, "prayer_audio")
         if (!dir.exists()) dir.mkdirs()
-        return File(dir, "eid_takbeerat_v1.mp3")
+        return File(dir, "eid_takbeerat_v2.mp3")
     }
 
     fun isCached(context: Context): Boolean {
@@ -66,18 +71,30 @@ object EidTakbeeratPlayer {
 
         isLoading = true
         Thread {
-            val ok = downloadWithFallback(localFile)
-            mainHandler.post {
-                isLoading = false
-                if (ok && localFile.exists() && localFile.length() > 16_384L) {
+            val dynamicCandidates = buildCandidateUrlList()
+            val downloaded = downloadFromList(dynamicCandidates, localFile)
+            if (downloaded && localFile.exists() && localFile.length() > 16_384L) {
+                mainHandler.post {
+                    isLoading = false
                     playLocalFile(appCtx, localFile, isArabic)
+                }
+            } else {
+                // Fallback: try direct MediaPlayer streaming on the first resolved candidate URL
+                val streamUrl = dynamicCandidates.firstOrNull()
+                if (!streamUrl.isNullOrBlank()) {
+                    mainHandler.post {
+                        playStreamFallback(appCtx, streamUrl, isArabic)
+                    }
                 } else {
-                    Toast.makeText(
-                        appCtx,
-                        if (isArabic) "تأكد من اتصال الإنترنت لتحميل صوت تكبيرات العيد أول مرة"
-                        else "Please connect to the internet to download Eid Takbeerat audio",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    mainHandler.post {
+                        isLoading = false
+                        Toast.makeText(
+                            appCtx,
+                            if (isArabic) "تعذّر تحميل صوت تكبيرات العيد، تأكد من اتصال الإنترنت وحاول مرة أخرى"
+                            else "Could not download Eid Takbeerat audio. Please check your connection and retry.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             }
         }.start()
@@ -118,7 +135,6 @@ object EidTakbeeratPlayer {
             mediaPlayer = mp
             isPlaying = true
         } catch (_: Throwable) {
-            // If cached file was somehow corrupted, delete it so next tap re-downloads cleanly
             try { file.delete() } catch (_: Throwable) {}
             stop()
             Toast.makeText(
@@ -130,10 +146,124 @@ object EidTakbeeratPlayer {
         }
     }
 
-    private fun downloadWithFallback(destFile: File): Boolean {
-        val tmpFile = File(destFile.parentFile, "${destFile.name}.tmp")
-        for (rawUrl in candidateUrls) {
+    private fun playStreamFallback(context: Context, url: String, isArabic: Boolean) {
+        stop()
+        try {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(url)
+                isLooping = true
+                setOnPreparedListener { player ->
+                    isLoading = false
+                    isPlaying = true
+                    player.start()
+                }
+                setOnErrorListener { _, _, _ ->
+                    isLoading = false
+                    stop()
+                    Toast.makeText(
+                        context,
+                        if (isArabic) "تعذّر تحميل صوت تكبيرات العيد، حاول مرة أخرى بعد لحظة"
+                        else "Could not load Eid Takbeerat audio, please try again shortly",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    true
+                }
+                prepareAsync()
+            }
+            mediaPlayer = mp
+        } catch (_: Throwable) {
+            isLoading = false
+            stop()
+            Toast.makeText(
+                context,
+                if (isArabic) "تعذّر تحميل صوت تكبيرات العيد، حاول مرة أخرى بعد لحظة"
+                else "Could not load Eid Takbeerat audio, please try again shortly",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    /**
+     * Resolves fast Cloudflare-hosted direct MP3 links from MakkahLive first,
+     * followed by verified public archive mirrors.
+     */
+    private fun buildCandidateUrlList(): List<String> {
+        val list = mutableListOf<String>()
+        try {
+            val extracted = extractMp3UrlsFromPage(MAKKAH_LIVE_PAGE)
+            list.addAll(extracted)
+        } catch (_: Throwable) {
+        }
+        list.addAll(fallbackDirectUrls)
+        return list.distinct()
+    }
+
+    private fun extractMp3UrlsFromPage(pageUrl: String): List<String> {
+        val results = mutableListOf<String>()
+        val conn = (URL(pageUrl).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 10_000
+            readTimeout = 12_000
+            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*")
+        }
+        try {
+            if (conn.responseCode !in 200..299) return results
+            val html = conn.inputStream.bufferedReader().use { it.readText() }
+            val regex = Regex("""(?:src|href)\s*=\s*["']([^"']+\.mp3(?:\?[^"']*)?)["']""", RegexOption.IGNORE_CASE)
+            val base = URL(pageUrl)
+            for (m in regex.findAll(html)) {
+                val raw = m.groupValues[1].trim()
+                if (raw.isNotEmpty()) {
+                    val resolved = resolveSafeUrl(base, raw)
+                    if (resolved != null) results.add(resolved)
+                }
+            }
+            // Also match bare https://...mp3 in inline scripts/JSON
+            val bareRegex = Regex("""https?://[^\s"'<>\\]+\.mp3(?:\?[^\s"'<>\\]*)?""", RegexOption.IGNORE_CASE)
+            for (m in bareRegex.findAll(html)) {
+                val candidate = m.value.trim()
+                if (candidate.isNotEmpty()) results.add(candidate)
+            }
+        } finally {
+            conn.disconnect()
+        }
+        return results.distinct()
+    }
+
+    private fun resolveSafeUrl(base: URL, location: String): String? {
+        return try {
+            val cleaned = location.trim().replace(" ", "%20")
+            val resolved = URL(base, cleaned)
+            URI(
+                resolved.protocol,
+                resolved.userInfo,
+                resolved.host,
+                resolved.port,
+                resolved.path,
+                resolved.query,
+                resolved.ref
+            ).toASCIIString()
+        } catch (_: Throwable) {
             try {
+                URL(base, location.trim().replace(" ", "%20")).toString()
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+
+    private fun downloadFromList(urls: List<String>, destFile: File): Boolean {
+        val tmpFile = File(destFile.parentFile, "${destFile.name}.tmp")
+        for (rawUrl in urls) {
+            try {
+                if (tmpFile.exists()) tmpFile.delete()
                 if (downloadSingleUrl(rawUrl, tmpFile) && tmpFile.length() > 16_384L) {
                     if (destFile.exists()) destFile.delete()
                     if (tmpFile.renameTo(destFile)) return true
@@ -148,18 +278,21 @@ object EidTakbeeratPlayer {
     private fun downloadSingleUrl(startUrl: String, outFile: File): Boolean {
         var currentUrl = startUrl
         var redirects = 0
-        while (redirects < 6) {
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+        while (redirects < 8) {
+            val urlObj = URL(currentUrl)
+            val conn = (urlObj.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 30_000
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Android; MiqatAlMuslim)")
+                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("Accept", "audio/mpeg, audio/*, */*")
+                setRequestProperty("Referer", MAKKAH_LIVE_PAGE)
             }
             try {
                 val code = conn.responseCode
                 if (code in 301..303 || code == 307 || code == 308) {
                     val loc = conn.getHeaderField("Location") ?: return false
-                    currentUrl = URL(URL(currentUrl), loc).toString()
+                    currentUrl = resolveSafeUrl(urlObj, loc) ?: return false
                     redirects++
                     continue
                 }
