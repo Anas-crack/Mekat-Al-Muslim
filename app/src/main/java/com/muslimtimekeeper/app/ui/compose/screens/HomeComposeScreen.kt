@@ -39,6 +39,10 @@ import com.muslimtimekeeper.app.core.RanksManager
 import com.muslimtimekeeper.app.ui.compose.components.CircularPrayerCountdownCard
 import com.muslimtimekeeper.app.ui.compose.components.IslamicArchHeader
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.components.EidHeroCountdownCard
+import com.muslimtimekeeper.app.ui.compose.components.EidHomeTopHeader
+import com.muslimtimekeeper.app.ui.compose.components.EidPrayerStripRow
+import com.muslimtimekeeper.app.ui.compose.components.EidTakbeeratPromoCard
 import com.muslimtimekeeper.app.ui.compose.components.RamadanHeroArchCard
 import com.muslimtimekeeper.app.ui.compose.components.RamadanHomeTopBar
 import com.muslimtimekeeper.app.ui.compose.components.RamadanNightBackgroundBrush
@@ -51,6 +55,12 @@ import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardElevated
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanGold
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanGoldLight
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanTextSecondary
+import com.muslimtimekeeper.app.ui.compose.theme.EidCoralLight
+import com.muslimtimekeeper.app.ui.compose.theme.EidCoralPrimary
+import com.muslimtimekeeper.app.ui.compose.theme.EidCreamBg
+import com.muslimtimekeeper.app.ui.compose.theme.EidMintLight
+import com.muslimtimekeeper.app.ui.compose.theme.EidMintPrimary
+import com.muslimtimekeeper.app.ui.compose.theme.EidTextPrimary
 import com.muslimtimekeeper.app.ui.compose.theme.SeasonalTheme
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -92,6 +102,7 @@ fun HomeComposeScreen(
     val isAr = store.isArabic
     val extra = LocalMiqatColors.current
     val isRamadanTheme = LocalSeasonalTheme.current == SeasonalTheme.RAMADAN
+    val isEidTheme = LocalSeasonalTheme.current == SeasonalTheme.EID
 
     // Live 1-second tick for real-time countdown
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -202,14 +213,18 @@ fun HomeComposeScreen(
         "Assalamu Alaikum, $nm"
     }
 
-    val rootModifier = if (isRamadanTheme) {
-        Modifier
+    val rootModifier = when {
+        isRamadanTheme -> Modifier
             .fillMaxSize()
             .background(RamadanNightBackgroundBrush)
             .verticalScroll(rememberScrollState())
             .padding(bottom = 20.dp)
-    } else {
-        Modifier
+        isEidTheme -> Modifier
+            .fillMaxSize()
+            .background(EidCreamBg)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 20.dp)
+        else -> Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
@@ -217,11 +232,11 @@ fun HomeComposeScreen(
     }
 
     Column(modifier = rootModifier) {
-        // 1. Top Header (Royal Ramadan Top Bar when Ramadan Theme is active, otherwise Islamic Arch Header)
-        if (isRamadanTheme) {
-            RamadanHomeTopBar(hijriDate = hijriDate, isAr = isAr)
-        } else {
-            IslamicArchHeader(
+        // 1. Top Header (Ramadan / Eid / Default Islamic Arch Header)
+        when {
+            isRamadanTheme -> RamadanHomeTopBar(hijriDate = hijriDate, isAr = isAr)
+            isEidTheme -> EidHomeTopHeader(hijriDate = hijriDate, isAr = isAr)
+            else -> IslamicArchHeader(
                 greeting = greeting,
                 hijriDate = hijriDate,
                 gregorianDate = gregorianDate,
@@ -270,8 +285,8 @@ fun HomeComposeScreen(
                 }
             }
 
-            // Seasonal Eid Hero Banner (Ramadan now uses the full Royal Ramadan Hero Arch Card below!)
-            if (activeSeason == "EID" || (activeSeason == "RAMADAN" && !isRamadanTheme)) {
+            // Legacy seasonal banner (only shown when neither Royal Ramadan nor Joyful Eid theme is active)
+            if ((activeSeason == "EID" && !isEidTheme) || (activeSeason == "RAMADAN" && !isRamadanTheme)) {
                 val isRamadan = activeSeason == "RAMADAN"
                 val todayMap = remember(store.latitude, store.longitude, store.timezoneOffset) {
                     PrayerCalculator.calculateToday(store.latitude, store.longitude, store.timezoneOffset)
@@ -532,6 +547,39 @@ fun HomeComposeScreen(
                     prayers = stripItems,
                     onOpenPrayerTab = onOpenPrayerTab
                 )
+            } else if (isEidTheme) {
+                val remHrs = (remainingMs / 3_600_000L).toInt()
+                val remMins = ((remainingMs % 3_600_000L) / 60_000L).toInt()
+                val remReadable = if (isAr) {
+                    if (remHrs > 0) "$remHrs ساعة و $remMins دقيقة" else "$remMins دقيقة"
+                } else {
+                    if (remHrs > 0) "${remHrs}h ${remMins}m" else "${remMins}m"
+                }
+                EidHeroCountdownCard(
+                    titleLabel = if (isAr) "الصلاة القادمة: ${progressInfo.nextName}" else "Next: ${progressInfo.nextName}",
+                    subtitleLabel = if (isAr) "المتبقي لموعد أذان ${progressInfo.nextName}" else "Remaining until ${progressInfo.nextName}",
+                    countdownHms = countdownHms,
+                    remainingReadable = remReadable,
+                    progressFraction = elapsedFrac,
+                    nextExactTime = nextExactTime,
+                    isAr = isAr,
+                    onCardClick = onOpenPrayerTab,
+                    onTakbeeratClick = onOpenAdhkar
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                val stripItems = fiveKeys.map { key ->
+                    val cal = prayerMap[key]
+                    val pName = PrayerCalculator.localizedName(key, isAr)
+                    val pTime = if (cal != null) PrayerCalculator.formatExactTime(cal.timeInMillis, isAr) else "--:--"
+                    val isNext = progressInfo.nextName.equals(pName, ignoreCase = true)
+                    Triple(pName, pTime.replace(" AM", "").replace(" PM", ""), isNext)
+                }
+                EidPrayerStripRow(
+                    prayers = stripItems,
+                    onOpenPrayerTab = onOpenPrayerTab
+                )
             } else {
                 CircularPrayerCountdownCard(
                     nextPrayerLabel = if (isAr) "الصلاة القادمة" else "Next Prayer",
@@ -628,14 +676,23 @@ fun HomeComposeScreen(
                 ) {
                     for (colIdx in 0..3) {
                         val action = quickActions[rowIdx * 4 + colIdx]
+                        val eidIsCoral = ((rowIdx + colIdx) % 2 == 1)
                         MiqatSurfaceCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .miqatSmoothEnter(delayMs = (rowIdx * 4 + colIdx) * 32L + 40L)
                                 .clickable { action.onClick() },
                             cornerRadius = 18.dp,
-                            containerColor = if (isRamadanTheme) RamadanCardElevated else MaterialTheme.colorScheme.surface,
-                            borderColor = if (isRamadanTheme) RamadanGold.copy(alpha = 0.65f) else extra.cardBorder,
+                            containerColor = when {
+                                isRamadanTheme -> RamadanCardElevated
+                                isEidTheme -> if (eidIsCoral) EidCoralLight else EidMintLight
+                                else -> MaterialTheme.colorScheme.surface
+                            },
+                            borderColor = when {
+                                isRamadanTheme -> RamadanGold.copy(alpha = 0.65f)
+                                isEidTheme -> if (eidIsCoral) EidCoralPrimary.copy(alpha = 0.35f) else EidMintPrimary.copy(alpha = 0.35f)
+                                else -> extra.cardBorder
+                            },
                             borderWidth = if (isRamadanTheme) 1.1.dp else 1.dp
                         ) {
                             Column(
@@ -648,13 +705,23 @@ fun HomeComposeScreen(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(if (isRamadanTheme) RamadanGold.copy(alpha = 0.16f) else action.tint.copy(alpha = 0.14f)),
+                                        .background(
+                                            when {
+                                                isRamadanTheme -> RamadanGold.copy(alpha = 0.16f)
+                                                isEidTheme -> Color.White.copy(alpha = 0.85f)
+                                                else -> action.tint.copy(alpha = 0.14f)
+                                            }
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = action.icon,
                                         contentDescription = action.title,
-                                        tint = if (isRamadanTheme) RamadanGoldLight else action.tint,
+                                        tint = when {
+                                            isRamadanTheme -> RamadanGoldLight
+                                            isEidTheme -> if (eidIsCoral) EidCoralPrimary else EidMintPrimary
+                                            else -> action.tint
+                                        },
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -671,6 +738,11 @@ fun HomeComposeScreen(
                     }
                 }
                 if (rowIdx == 0) Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            if (isEidTheme) {
+                Spacer(modifier = Modifier.height(14.dp))
+                EidTakbeeratPromoCard(isAr = isAr, onClick = onOpenAdhkar)
             }
 
             Spacer(modifier = Modifier.height(16.dp))

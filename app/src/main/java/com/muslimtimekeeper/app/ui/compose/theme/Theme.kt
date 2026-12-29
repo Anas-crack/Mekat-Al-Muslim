@@ -98,6 +98,24 @@ private val MiqatRamadanColorScheme = darkColorScheme(
     outline = RamadanGold.copy(alpha = 0.55f)
 )
 
+private val MiqatEidColorScheme = lightColorScheme(
+    primary = EidMintPrimary,
+    onPrimary = Color.White,
+    primaryContainer = EidMintLight,
+    onPrimaryContainer = EidTextPrimary,
+    secondary = EidCoralPrimary,
+    onSecondary = Color.White,
+    secondaryContainer = EidCoralLight,
+    onSecondaryContainer = EidTextPrimary,
+    background = EidCreamBg,
+    onBackground = EidTextPrimary,
+    surface = EidCardWhite,
+    onSurface = EidTextPrimary,
+    surfaceVariant = EidCoralLight,
+    onSurfaceVariant = EidTextSecondary,
+    outline = EidBorderSoft
+)
+
 @Composable
 fun MiqatTheme(
     darkTheme: Boolean,
@@ -106,8 +124,10 @@ fun MiqatTheme(
     content: @Composable () -> Unit
 ) {
     val isRamadan = seasonalTheme == SeasonalTheme.RAMADAN
+    val isEid = seasonalTheme == SeasonalTheme.EID
     val colorScheme = when {
         isRamadan -> MiqatRamadanColorScheme
+        isEid -> MiqatEidColorScheme
         darkTheme -> MiqatDarkColorScheme
         else -> MiqatLightColorScheme
     }
@@ -121,6 +141,16 @@ fun MiqatTheme(
             warmCardBg = RamadanCardElevated,
             pillIndicator = RamadanGold.copy(alpha = 0.24f),
             subtleText = RamadanTextSecondary
+        )
+        isEid -> MiqatExtendedColors(
+            gold = EidCoralPrimary,
+            goldLight = EidPeachPastel,
+            headerDark = EidMintPrimary,
+            headerMid = EidSkyPastel,
+            cardBorder = EidBorderSoft,
+            warmCardBg = EidCoralLight,
+            pillIndicator = EidMintLight,
+            subtleText = EidTextSecondary
         )
         darkTheme -> MiqatExtendedColors(
             gold = GoldAccent,

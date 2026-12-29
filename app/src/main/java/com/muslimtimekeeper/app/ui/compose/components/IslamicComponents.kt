@@ -46,6 +46,11 @@ import com.muslimtimekeeper.app.ui.compose.theme.RamadanGold
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanGoldLight
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanNavBg
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanTextSecondary
+import com.muslimtimekeeper.app.ui.compose.theme.EidBorderSoft
+import com.muslimtimekeeper.app.ui.compose.theme.EidCardWhite
+import com.muslimtimekeeper.app.ui.compose.theme.EidMintLight
+import com.muslimtimekeeper.app.ui.compose.theme.EidMintPrimary
+import com.muslimtimekeeper.app.ui.compose.theme.EidTextSecondary
 import com.muslimtimekeeper.app.ui.compose.theme.SeasonalTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -725,6 +730,7 @@ fun MiqatBottomNavBar(
 ) {
     val extra = LocalMiqatColors.current
     val isRamadan = LocalSeasonalTheme.current == SeasonalTheme.RAMADAN
+    val isEid = LocalSeasonalTheme.current == SeasonalTheme.EID
     val items = listOf(
         MiqatNavItem(0, if (isArabic) "الرئيسية" else "Home", Icons.Rounded.Home),
         MiqatNavItem(1, if (isArabic) "المصحف" else "Quran", Icons.Rounded.MenuBook),
@@ -740,10 +746,18 @@ fun MiqatBottomNavBar(
             .fillMaxWidth()
             .shadow(12.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = if (isRamadan) RamadanNavBg else MaterialTheme.colorScheme.surface,
+        color = when {
+            isRamadan -> RamadanNavBg
+            isEid -> EidCardWhite
+            else -> MaterialTheme.colorScheme.surface
+        },
         border = BorderStroke(
             width = if (isRamadan) 1.2.dp else 1.dp,
-            color = if (isRamadan) RamadanGold.copy(alpha = 0.72f) else extra.cardBorder
+            color = when {
+                isRamadan -> RamadanGold.copy(alpha = 0.72f)
+                isEid -> EidBorderSoft
+                else -> extra.cardBorder
+            }
         )
     ) {
         Row(
@@ -758,6 +772,7 @@ fun MiqatBottomNavBar(
                 val pillColor by animateColorAsState(
                     targetValue = when {
                         active && isRamadan -> RamadanGold.copy(alpha = 0.30f)
+                        active && isEid -> EidMintLight
                         active -> extra.pillIndicator
                         else -> Color.Transparent
                     },
@@ -767,8 +782,10 @@ fun MiqatBottomNavBar(
                 val iconTint by animateColorAsState(
                     targetValue = when {
                         active && isRamadan -> RamadanGoldLight
+                        active && isEid -> EidMintPrimary
                         active -> MaterialTheme.colorScheme.primary
                         isRamadan -> RamadanTextSecondary
+                        isEid -> EidTextSecondary
                         else -> extra.subtleText
                     },
                     animationSpec = tween(220),
@@ -824,8 +841,10 @@ fun MiqatBottomNavBar(
                         ),
                         color = when {
                             active && isRamadan -> RamadanGoldLight
+                            active && isEid -> EidMintPrimary
                             active -> MaterialTheme.colorScheme.primary
                             isRamadan -> RamadanTextSecondary
+                            isEid -> EidTextSecondary
                             else -> extra.subtleText
                         },
                         maxLines = 1,

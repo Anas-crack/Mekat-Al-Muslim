@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -29,7 +30,9 @@ import androidx.compose.ui.unit.sp
 import com.muslimtimekeeper.app.core.PrayerCalculator
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.components.EidMosqueDynamicHeader
 import com.muslimtimekeeper.app.ui.compose.components.RamadanCornerOrnamentsOverlay
+import com.muslimtimekeeper.app.ui.compose.components.drawEidKahkPlate
 import com.muslimtimekeeper.app.ui.compose.components.RamadanMosqueNightHeader
 import com.muslimtimekeeper.app.ui.compose.components.RamadanNightBackgroundBrush
 import com.muslimtimekeeper.app.ui.compose.theme.LocalMiqatColors
@@ -40,6 +43,15 @@ import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardElevated
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanGold
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanGoldLight
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanTextSecondary
+import com.muslimtimekeeper.app.ui.compose.theme.EidBorderSoft
+import com.muslimtimekeeper.app.ui.compose.theme.EidCardWhite
+import com.muslimtimekeeper.app.ui.compose.theme.EidCoralLight
+import com.muslimtimekeeper.app.ui.compose.theme.EidCoralPrimary
+import com.muslimtimekeeper.app.ui.compose.theme.EidCreamBg
+import com.muslimtimekeeper.app.ui.compose.theme.EidMintLight
+import com.muslimtimekeeper.app.ui.compose.theme.EidMintPrimary
+import com.muslimtimekeeper.app.ui.compose.theme.EidTextPrimary
+import com.muslimtimekeeper.app.ui.compose.theme.EidTextSecondary
 import com.muslimtimekeeper.app.ui.compose.theme.SeasonalTheme
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -287,6 +299,7 @@ fun PrayerSkyComposeHeaderAndSelector(
     }
 
     val isRamadanTheme = LocalSeasonalTheme.current == SeasonalTheme.RAMADAN
+    val isEidTheme = LocalSeasonalTheme.current == SeasonalTheme.EID
     val nextUpcomingPhase = remember(prayerTimesMap, nowMs / 30_000L) {
         SkyPrayerPhase.values().firstOrNull { phase ->
             val ms = prayerTimesMap[phase.key]?.timeInMillis
@@ -318,11 +331,12 @@ fun PrayerSkyComposeHeaderAndSelector(
                 .fillMaxWidth()
                 .background(RamadanNightBackgroundBrush)
         ) {
-            // 1. Royal Ramadan Night Mosque Header (Zero overlap, 4 lanterns, crescent, mosque silhouette)
+            // 1. Dynamic Royal Ramadan Mosque Header (changes sky & sun/moon smoothly by selected prayer!)
             RamadanMosqueNightHeader(
                 isAr = isAr,
                 hijriDate = hijriLabel,
                 cityName = store.cityName.ifBlank { if (isAr) "القاهرة" else "Cairo" },
+                phaseKey = selectedPhase.key,
                 modifier = Modifier.graphicsLayer {
                     alpha = enter0
                     translationY = (1f - enter0) * 16.dp.toPx()
@@ -516,6 +530,204 @@ fun PrayerSkyComposeHeaderAndSelector(
                         text = if (isAr) "الإمساك: $imsakStr" else "Imsak: $imsakStr",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = RamadanGoldLight
+                    )
+                }
+            }
+        }
+    } else if (isEidTheme) {
+        val sunriseMs = prayerTimesMap["Sunrise"]?.timeInMillis ?: prayerTimesMap["Fajr"]?.timeInMillis?.plus(95L * 60_000L)
+        val eidPrayerStr = sunriseMs?.let { formatArTime(it + 15L * 60_000L) } ?: "06:15 ص"
+
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(EidCreamBg)
+        ) {
+            // 1. Dynamic Eid Mosque Header (sky changes by prayer time + white sunlit mosque + palms + bunting + balloons)
+            EidMosqueDynamicHeader(
+                phaseKey = selectedPhase.key,
+                isAr = isAr,
+                hijriDate = hijriLabel,
+                cityName = store.cityName.ifBlank { if (isAr) "القاهرة" else "Cairo" },
+                modifier = Modifier.graphicsLayer {
+                    alpha = enter0
+                    translationY = (1f - enter0) * 16.dp.toPx()
+                }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 2. White Rounded Prayer Card titled "مواقيت الصلاة في العيد"
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = enter1
+                        translationY = (1f - enter1) * 18.dp.toPx()
+                    },
+                shape = RoundedCornerShape(24.dp),
+                color = EidCardWhite,
+                border = BorderStroke(1.dp, EidBorderSoft),
+                shadowElevation = 3.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (isAr) "مواقيت الصلاة في العيد" else "Eid Prayer Times",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 20.sp
+                        ),
+                        color = EidTextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    // Light Mint geometric divider ornament
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(modifier = Modifier.width(36.dp).height(1.2.dp).background(EidMintPrimary.copy(alpha = 0.35f)))
+                        Text(text = "❖", color = EidMintPrimary, fontSize = 13.sp)
+                        Box(modifier = Modifier.width(36.dp).height(1.2.dp).background(EidMintPrimary.copy(alpha = 0.35f)))
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Soft Peach Countdown Capsule with Sun Icon
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = EidCoralLight,
+                        border = BorderStroke(1.dp, EidCoralPrimary.copy(alpha = 0.35f))
+                    ) {
+                        val capLabel = if (isAr) {
+                            if (isUpcoming) "☀️ ${selectedPhase.nameAr} بعد $hmsText"
+                            else "☀️ مرّ على ${selectedPhase.nameAr} $hmsText"
+                        } else {
+                            if (isUpcoming) "☀️ ${selectedPhase.nameEn} in $hmsText"
+                            else "☀️ ${selectedPhase.nameEn} +$hmsText"
+                        }
+                        Text(
+                            text = capLabel,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = EidTextPrimary,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 5 Separate White Rounded Prayer Rows (Selected/Upcoming highlighted in Mint Light + Mint Border)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SkyPrayerPhase.values().forEach { phase ->
+                            val isSelected = (phase == selectedPhase)
+                            val isNextUpcoming = (phase == nextUpcomingPhase)
+                            val pMs = prayerTimesMap[phase.key]?.timeInMillis
+                            val pTimeStr = pMs?.let { formatArTime(it) } ?: "--:--"
+                            val iconEmoji = when (phase) {
+                                SkyPrayerPhase.FAJR -> "🌅"
+                                SkyPrayerPhase.DHUHR -> "☀️"
+                                SkyPrayerPhase.ASR -> "🌤️"
+                                SkyPrayerPhase.MAGHRIB -> "🌇"
+                                SkyPrayerPhase.ISHA -> "🌙"
+                            }
+
+                            Surface(
+                                onClick = { manualSelectedPhase = phase },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) EidMintLight else EidCardWhite,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.6.dp else 1.dp,
+                                    color = if (isSelected) EidMintPrimary else EidBorderSoft
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(text = iconEmoji, fontSize = 19.sp)
+                                        Text(
+                                            text = if (isAr) phase.nameAr else phase.nameEn,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 16.sp
+                                            ),
+                                            color = EidTextPrimary
+                                        )
+                                        if (isSelected || isNextUpcoming) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(EidMintPrimary)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = pTimeStr,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) EidMintPrimary else EidTextPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 3. Cute Bottom Pill Card: Eid Prayer Time with Kahk & Tea Icon
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = EidCardWhite,
+                border = BorderStroke(1.dp, EidBorderSoft),
+                shadowElevation = 2.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(text = "🍪☕", fontSize = 18.sp)
+                        Text(
+                            text = if (isAr) "صلاة العيد: $eidPrayerStr" else "Eid Prayer: $eidPrayerStr",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp
+                            ),
+                            color = EidTextPrimary
+                        )
+                    }
+                    Text(
+                        text = if (isAr) "عيد مبارك ✨" else "Eid Mubarak ✨",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = EidMintPrimary
                     )
                 }
             }

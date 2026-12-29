@@ -1,6 +1,8 @@
 package com.muslimtimekeeper.app.ui.compose.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -762,6 +764,7 @@ fun RamadanMosqueNightHeader(
     isAr: Boolean,
     hijriDate: String,
     cityName: String,
+    phaseKey: String = "Isha",
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "mosqueHeaderAnim")
@@ -775,6 +778,59 @@ fun RamadanMosqueNightHeader(
         label = "mosquePulse"
     )
 
+    // Dynamic Prayer-Time Sky Palette (Fajr, Dhuhr, Asr, Maghrib, Isha)
+    val isDayPhase = phaseKey.equals("Dhuhr", ignoreCase = true) || phaseKey.equals("Asr", ignoreCase = true)
+    val isSunsetPhase = phaseKey.equals("Maghrib", ignoreCase = true)
+    val showStars = phaseKey.equals("Fajr", ignoreCase = true) || phaseKey.equals("Maghrib", ignoreCase = true) || phaseKey.equals("Isha", ignoreCase = true)
+
+    val targetTop = when {
+        phaseKey.equals("Fajr", ignoreCase = true) -> Color(0xFF0B1D3A)
+        phaseKey.equals("Dhuhr", ignoreCase = true) -> Color(0xFF0D4F6B)
+        phaseKey.equals("Asr", ignoreCase = true) -> Color(0xFF1A4B5C)
+        phaseKey.equals("Maghrib", ignoreCase = true) -> Color(0xFF2B1B3D)
+        else -> Color(0xFF061324)
+    }
+    val targetMid = when {
+        phaseKey.equals("Fajr", ignoreCase = true) -> Color(0xFF1F3B63)
+        phaseKey.equals("Dhuhr", ignoreCase = true) -> Color(0xFF1B7A8C)
+        phaseKey.equals("Asr", ignoreCase = true) -> Color(0xFF3E6E66)
+        phaseKey.equals("Maghrib", ignoreCase = true) -> Color(0xFF7A3844)
+        else -> Color(0xFF0B233E)
+    }
+    val targetLow = when {
+        phaseKey.equals("Fajr", ignoreCase = true) -> Color(0xFF4F5D75)
+        phaseKey.equals("Dhuhr", ignoreCase = true) -> Color(0xFF4CA8A8)
+        phaseKey.equals("Asr", ignoreCase = true) -> Color(0xFFC48B45)
+        phaseKey.equals("Maghrib", ignoreCase = true) -> Color(0xFFD97736)
+        else -> Color(0xFF103353)
+    }
+    val skyTop by animateColorAsState(targetTop, tween(650), label = "ramSkyTop")
+    val skyMid by animateColorAsState(targetMid, tween(650), label = "ramSkyMid")
+    val skyLow by animateColorAsState(targetLow, tween(650), label = "ramSkyLow")
+
+    val celXFrac by animateFloatAsState(
+        targetValue = when {
+            phaseKey.equals("Fajr", ignoreCase = true) -> 0.28f
+            phaseKey.equals("Dhuhr", ignoreCase = true) -> 0.50f
+            phaseKey.equals("Asr", ignoreCase = true) -> 0.72f
+            phaseKey.equals("Maghrib", ignoreCase = true) -> 0.76f
+            else -> 0.34f
+        },
+        animationSpec = tween(650),
+        label = "ramCelX"
+    )
+    val celYFrac by animateFloatAsState(
+        targetValue = when {
+            phaseKey.equals("Fajr", ignoreCase = true) -> 0.44f
+            phaseKey.equals("Dhuhr", ignoreCase = true) -> 0.34f
+            phaseKey.equals("Asr", ignoreCase = true) -> 0.40f
+            phaseKey.equals("Maghrib", ignoreCase = true) -> 0.52f
+            else -> 0.40f
+        },
+        animationSpec = tween(650),
+        label = "ramCelY"
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -782,7 +838,7 @@ fun RamadanMosqueNightHeader(
             .clip(RoundedCornerShape(24.dp))
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF061324), Color(0xFF0B233E), Color(0xFF103353), Color(0xFF081B2C))
+                    colors = listOf(skyTop, skyMid, skyLow, Color(0xFF081B2C))
                 )
             )
     ) {
@@ -790,19 +846,39 @@ fun RamadanMosqueNightHeader(
             val w = size.width
             val h = size.height
 
-            // Twinkling starfield
-            val stars = listOf(
-                Triple(0.18f, 0.14f, 3.5f), Triple(0.32f, 0.08f, 2.2f),
-                Triple(0.67f, 0.10f, 3.0f), Triple(0.81f, 0.17f, 2.5f),
-                Triple(0.28f, 0.30f, 3.2f), Triple(0.73f, 0.32f, 3.6f),
-                Triple(0.42f, 0.38f, 2.2f), Triple(0.60f, 0.36f, 2.4f)
-            )
-            stars.forEach { (sx, sy, sr) ->
-                drawFourPointStar(w * sx, h * sy, sr.dp.toPx(), RamadanGoldLight.copy(alpha = 0.78f * glowPulse))
+            // Twinkling starfield (visible during Fajr, Maghrib & Isha)
+            if (showStars) {
+                val starAlpha = if (isSunsetPhase) 0.45f else 0.78f
+                val stars = listOf(
+                    Triple(0.18f, 0.14f, 3.5f), Triple(0.32f, 0.08f, 2.2f),
+                    Triple(0.67f, 0.10f, 3.0f), Triple(0.81f, 0.17f, 2.5f),
+                    Triple(0.28f, 0.30f, 3.2f), Triple(0.73f, 0.32f, 3.6f),
+                    Triple(0.42f, 0.38f, 2.2f), Triple(0.60f, 0.36f, 2.4f)
+                )
+                stars.forEach { (sx, sy, sr) ->
+                    drawFourPointStar(w * sx, h * sy, sr.dp.toPx(), RamadanGoldLight.copy(alpha = starAlpha * glowPulse))
+                }
             }
 
-            // Luminous golden crescent above left dome
-            drawRamadanCrescent(w * 0.36f, h * 0.41f, 13.dp.toPx(), maskColor = Color(0xFF0C2643))
+            // Dynamic Celestial Body: Glowing Sun for Dhuhr/Asr/Maghrib, Luminous Crescent for Fajr/Isha
+            val celCx = w * celXFrac
+            val celCy = h * celYFrac
+            if (isDayPhase || isSunsetPhase) {
+                val sunCore = if (isSunsetPhase) Color(0xFFFFB74D) else Color(0xFFFFF3C4)
+                val sunGlow = if (isSunsetPhase) Color(0xFFE65100) else RamadanGoldLight
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(sunCore.copy(alpha = 0.75f), sunGlow.copy(alpha = 0.25f), Color.Transparent),
+                        center = Offset(celCx, celCy),
+                        radius = 36.dp.toPx()
+                    ),
+                    radius = 36.dp.toPx(),
+                    center = Offset(celCx, celCy)
+                )
+                drawCircle(color = sunCore, radius = 14.dp.toPx(), center = Offset(celCx, celCy))
+            } else {
+                drawRamadanCrescent(celCx, celCy, 13.dp.toPx(), maskColor = skyMid)
+            }
 
             // 4 Hanging Golden Lanterns (2 left, 2 right)
             drawRamadanLantern(w * 0.075f, 0f, h * 0.25f, scale = 0.90f, glowPulse = glowPulse)

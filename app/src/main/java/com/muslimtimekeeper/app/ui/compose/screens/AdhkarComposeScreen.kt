@@ -58,6 +58,8 @@ import com.muslimtimekeeper.app.core.FreeTasbeehData
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.core.TasbeehItem
 import com.muslimtimekeeper.app.ui.compose.components.MiqatSurfaceCard
+import com.muslimtimekeeper.app.ui.compose.components.EidAdhkarTopHeader
+import com.muslimtimekeeper.app.ui.compose.components.EidCircularCounterRing
 import com.muslimtimekeeper.app.ui.compose.components.RamadanAdhkarTopHeader
 import com.muslimtimekeeper.app.ui.compose.components.RamadanCircularCounterRing
 import com.muslimtimekeeper.app.ui.compose.components.RamadanCornerOrnamentsOverlay
@@ -69,6 +71,11 @@ import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardDark
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanCardElevated
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanGold
 import com.muslimtimekeeper.app.ui.compose.theme.RamadanGoldLight
+import com.muslimtimekeeper.app.ui.compose.theme.EidBorderSoft
+import com.muslimtimekeeper.app.ui.compose.theme.EidCardWhite
+import com.muslimtimekeeper.app.ui.compose.theme.EidCoralPrimary
+import com.muslimtimekeeper.app.ui.compose.theme.EidCreamBg
+import com.muslimtimekeeper.app.ui.compose.theme.EidMintPrimary
 import com.muslimtimekeeper.app.ui.compose.theme.SeasonalTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -239,24 +246,35 @@ private fun AdhkarHubView(
 ) {
     val extra = LocalMiqatColors.current
     val isRamadanTheme = LocalSeasonalTheme.current == SeasonalTheme.RAMADAN
+    val isEidTheme = LocalSeasonalTheme.current == SeasonalTheme.EID
     val scrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (isRamadanTheme) Modifier.background(RamadanNightBackgroundBrush)
-                else Modifier.background(MaterialTheme.colorScheme.background)
+                when {
+                    isRamadanTheme -> Modifier.background(RamadanNightBackgroundBrush)
+                    isEidTheme -> Modifier.background(EidCreamBg)
+                    else -> Modifier.background(MaterialTheme.colorScheme.background)
+                }
             )
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // Header Banner (Royal Ramadan Adhkar Header when Ramadan Theme is active)
+        // Header Banner (Ramadan / Eid / Default)
         if (isRamadanTheme) {
             RamadanAdhkarTopHeader(
                 title = if (isAr) "أذكار رمضان" else "Ramadan Adhkar",
                 subtitle = if (isAr) "اختر القسم لتلاوة كل ذكر مع دليله وعدّاده بهدوء وسلاسة"
                 else "Choose a category for focused remembrance",
+                modifier = Modifier.miqatSmoothEnter(delayMs = 0L)
+            )
+        } else if (isEidTheme) {
+            EidAdhkarTopHeader(
+                title = if (isAr) "أذكار وتكبيرات العيد" else "Eid Adhkar & Takbeerat",
+                subtitle = if (isAr) "عيد مبارك • تقبل الله منا ومنكم" else "Eid Mubarak • Taqabbal Allah",
+                isAr = isAr,
                 modifier = Modifier.miqatSmoothEnter(delayMs = 0L)
             )
         } else {
@@ -502,6 +520,7 @@ private fun FocusedDhikrReaderView(
 ) {
     val extra = LocalMiqatColors.current
     val isRamadanTheme = LocalSeasonalTheme.current == SeasonalTheme.RAMADAN
+    val isEidTheme = LocalSeasonalTheme.current == SeasonalTheme.EID
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val items = section.items
@@ -542,8 +561,11 @@ private fun FocusedDhikrReaderView(
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (isRamadanTheme) Modifier.background(RamadanNightBackgroundBrush)
-                else Modifier.background(MaterialTheme.colorScheme.background)
+                when {
+                    isRamadanTheme -> Modifier.background(RamadanNightBackgroundBrush)
+                    isEidTheme -> Modifier.background(EidCreamBg)
+                    else -> Modifier.background(MaterialTheme.colorScheme.background)
+                }
             )
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
@@ -670,10 +692,16 @@ private fun FocusedDhikrReaderView(
                 .fillMaxWidth()
                 .weight(1f),
             cornerRadius = 24.dp,
-            containerColor = if (isRamadanTheme) RamadanCardElevated else MaterialTheme.colorScheme.surface,
+            containerColor = when {
+                isRamadanTheme -> RamadanCardElevated
+                isEidTheme -> EidCardWhite
+                else -> MaterialTheme.colorScheme.surface
+            },
             borderColor = when {
+                isDone && isEidTheme -> EidMintPrimary
                 isDone -> RamadanGoldLight
                 isRamadanTheme -> RamadanGold.copy(alpha = 0.72f)
+                isEidTheme -> EidBorderSoft
                 else -> extra.cardBorder
             },
             borderWidth = if (isDone || isRamadanTheme) 1.5.dp else 1.dp
@@ -829,6 +857,17 @@ private fun FocusedDhikrReaderView(
                     topLabel = if (isDone) (if (isAr) "اكتمل الذكر ✓" else "Completed ✓")
                     else (if (isAr) "اضغط للتسبيح" else "Tap to count"),
                     bottomLabel = if (isAr) "الهدف $target" else "Target $target",
+                    circleSize = 160.dp,
+                    onTap = onDhikrCounterTap
+                )
+            } else if (isEidTheme) {
+                EidCircularCounterRing(
+                    count = curCount,
+                    target = target,
+                    topLabel = if (isDone) (if (isAr) "اكتمل الذكر ✓" else "Completed ✓")
+                    else (if (isAr) "اضغط للتسبيح" else "Tap to count"),
+                    bottomLabel = if (isAr) "الهدف $target" else "Target $target",
+                    useCoral = (safeIndex % 2 == 1),
                     circleSize = 160.dp,
                     onTap = onDhikrCounterTap
                 )
