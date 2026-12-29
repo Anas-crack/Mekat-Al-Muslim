@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -452,6 +454,8 @@ fun EidHeroCountdownCard(
     progressFraction: Float,
     nextExactTime: String,
     isAr: Boolean,
+    isTakbeeratPlaying: Boolean = false,
+    isTakbeeratLoading: Boolean = false,
     onCardClick: () -> Unit,
     onTakbeeratClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -589,7 +593,11 @@ fun EidHeroCountdownCard(
                     modifier = Modifier.clickable { onTakbeeratClick() }
                 ) {
                     Text(
-                        text = if (isAr) "تكبيرات العيد ✨" else "Eid Takbeerat ✨",
+                        text = when {
+                            isTakbeeratLoading -> if (isAr) "جاري التحميل..." else "Loading..."
+                            isTakbeeratPlaying -> if (isAr) "إيقاف التكبيرات ⏹️" else "Stop Takbeerat ⏹️"
+                            else -> if (isAr) "تشغيل التكبيرات 🔊" else "Play Takbeerat 🔊"
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
@@ -662,6 +670,9 @@ fun EidPrayerStripRow(
 @Composable
 fun EidTakbeeratPromoCard(
     isAr: Boolean,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    isCached: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -670,9 +681,12 @@ fun EidTakbeeratPromoCard(
             .fillMaxWidth()
             .clickable { onClick() },
         shape = RoundedCornerShape(20.dp),
-        color = EidCardWhite,
-        border = BorderStroke(1.3.dp, EidCoralPrimary.copy(alpha = 0.45f)),
-        shadowElevation = 2.dp
+        color = if (isPlaying) EidMintLight else EidCardWhite,
+        border = BorderStroke(
+            width = if (isPlaying) 1.6.dp else 1.3.dp,
+            color = if (isPlaying) EidMintPrimary else EidCoralPrimary.copy(alpha = 0.45f)
+        ),
+        shadowElevation = if (isPlaying) 4.dp else 2.dp
     ) {
         Row(
             modifier = Modifier
@@ -683,7 +697,7 @@ fun EidTakbeeratPromoCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isAr) "تكبيرات العيد" else "Eid Takbeerat",
+                    text = if (isAr) "تكبيرات العيد المبارك 🔊" else "Eid Takbeerat Audio 🔊",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 16.sp
@@ -692,27 +706,43 @@ fun EidTakbeeratPromoCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = if (isAr) "اقرأ وردّد تكبيرات العيد المبارك مع العائلة" else "Recite Eid Takbeerat with family",
+                    text = when {
+                        isLoading -> if (isAr) "جاري تحميل صوت تكبيرات العيد (يُحفظ للاستماع بدون إنترنت)..." else "Downloading Eid Takbeerat (cached offline)..."
+                        isPlaying -> if (isAr) "التكبيرات تعمل الآن بصوت عذب • اضغط للإيقاف" else "Playing melodious Eid Takbeerat • Tap to stop"
+                        isCached -> if (isAr) "جاهز بدون إنترنت • اضغط للاستماع لتكبيرات العيد" else "Ready offline • Tap to play Eid Takbeerat"
+                        else -> if (isAr) "اضغط لتحميل وتشغيل صوت تكبيرات العيد مع العائلة" else "Tap to download & play Eid Takbeerat"
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = EidTextSecondary
+                    color = if (isPlaying) EidMintPrimary else EidTextSecondary
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(46.dp)
                     .clip(CircleShape)
                     .background(
-                        Brush.linearGradient(listOf(EidCoralPrimary, EidMintPrimary))
+                        Brush.linearGradient(
+                            if (isPlaying) listOf(EidMintPrimary, Color(0xFF1E7E73))
+                            else listOf(EidCoralPrimary, EidMintPrimary)
+                        )
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp)
-                )
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(22.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             }
         }
     }

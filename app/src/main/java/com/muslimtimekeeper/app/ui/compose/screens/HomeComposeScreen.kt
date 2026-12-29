@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muslimtimekeeper.app.core.EidTakbeeratPlayer
 import com.muslimtimekeeper.app.core.PrayerCalculator
 import com.muslimtimekeeper.app.core.PrefsStore
 import com.muslimtimekeeper.app.core.UsagePrecisionHelper
@@ -563,8 +564,10 @@ fun HomeComposeScreen(
                     progressFraction = elapsedFrac,
                     nextExactTime = nextExactTime,
                     isAr = isAr,
+                    isTakbeeratPlaying = EidTakbeeratPlayer.isPlaying,
+                    isTakbeeratLoading = EidTakbeeratPlayer.isLoading,
                     onCardClick = onOpenPrayerTab,
-                    onTakbeeratClick = onOpenAdhkar
+                    onTakbeeratClick = { EidTakbeeratPlayer.toggle(context, isAr) }
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -742,7 +745,15 @@ fun HomeComposeScreen(
 
             if (isEidTheme) {
                 Spacer(modifier = Modifier.height(14.dp))
-                EidTakbeeratPromoCard(isAr = isAr, onClick = onOpenAdhkar)
+                EidTakbeeratPromoCard(
+                    isAr = isAr,
+                    isPlaying = EidTakbeeratPlayer.isPlaying,
+                    isLoading = EidTakbeeratPlayer.isLoading,
+                    isCached = remember(EidTakbeeratPlayer.isLoading, EidTakbeeratPlayer.isPlaying) {
+                        EidTakbeeratPlayer.isCached(context)
+                    },
+                    onClick = { EidTakbeeratPlayer.toggle(context, isAr) }
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
