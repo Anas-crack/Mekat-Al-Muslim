@@ -159,13 +159,13 @@ object EidTakbeeratPlayer {
                 setDataSource(url)
                 isLooping = true
                 setOnPreparedListener { player ->
-                    isLoading = false
-                    isPlaying = true
+                    EidTakbeeratPlayer.isLoading = false
+                    EidTakbeeratPlayer.isPlaying = true
                     player.start()
                 }
                 setOnErrorListener { _, _, _ ->
-                    isLoading = false
-                    stop()
+                    EidTakbeeratPlayer.isLoading = false
+                    EidTakbeeratPlayer.stop()
                     Toast.makeText(
                         context,
                         if (isArabic) "تعذّر تحميل صوت تكبيرات العيد، حاول مرة أخرى بعد لحظة"
