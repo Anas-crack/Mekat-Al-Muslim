@@ -9357,7 +9357,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(12), dp(10), dp(12), dp(4))
         }
-        val subLabels = listOf("🎮 ${s("tab_apps")}", "📶 ${s("tab_data")}", "🛡️ ${s("tab_safety")}")
+        val subLabels = listOf("🎮 ${s("tab_apps")}", "📶 ${s("tab_data")}", "🛡️ ${s("tab_safety")}", if (ar) "🎁 الجوائز" else "🎁 Rewards")
         subLabels.forEachIndexed { idx, lbl ->
             val sel = (manageSubTab == idx)
             val b = Button(this).apply {
@@ -9374,7 +9374,15 @@ class MainActivity : AppCompatActivity() {
         val content = when (manageSubTab) {
             0 -> buildAppsTab()
             1 -> buildDataTab()
-            else -> buildSafetyTab()
+            2 -> buildSafetyTab()
+            else -> ComposeView(this).apply {
+                setContent {
+                    com.muslimtimekeeper.app.ui.compose.screens.MonthlyRewardsRootScreen(
+                        store = store,
+                        initialParentMode = false
+                    )
+                }
+            }
         }
         content.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         wrapper.addView(content)

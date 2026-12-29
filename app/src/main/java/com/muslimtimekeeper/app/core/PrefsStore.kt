@@ -1210,4 +1210,41 @@ class PrefsStore(context: Context) {
         get() = prefs.getString("user_gender", "male") ?: "male"
         set(v) { prefs.edit().putString("user_gender", if (v == "female") "female" else "male").commit() }
 
+
+    // --- Monthly Rewards & Prize Points System (4 Weeks x 10 Points = 40 Points) ---
+    var monthlyRewardsPoints: Int
+        get() = prefs.getInt("monthly_rewards_points", 30).coerceIn(0, 40)
+        set(v) { prefs.edit().putInt("monthly_rewards_points", v.coerceIn(0, 40)).commit() }
+
+    var monthlyRewardsCompletedWeeksCsv: String
+        get() = prefs.getString("monthly_rewards_weeks_csv", "1,2,3") ?: "1,2,3"
+        set(v) { prefs.edit().putString("monthly_rewards_weeks_csv", v).commit() }
+
+    var monthlyRewardsPrayerDone: Boolean
+        get() = prefs.getBoolean("monthly_rewards_prayer_done", false)
+        set(v) { prefs.edit().putBoolean("monthly_rewards_prayer_done", v).commit() }
+
+    var monthlyRewardsAdhkarDone: Boolean
+        get() = prefs.getBoolean("monthly_rewards_adhkar_done", false)
+        set(v) { prefs.edit().putBoolean("monthly_rewards_adhkar_done", v).commit() }
+
+    var monthlyRewardsStudyDone: Boolean
+        get() = prefs.getBoolean("monthly_rewards_study_done", false)
+        set(v) { prefs.edit().putBoolean("monthly_rewards_study_done", v).commit() }
+
+    var monthlyRewardsPendingReview: Boolean
+        get() = prefs.getBoolean("monthly_rewards_pending_review", false)
+        set(v) { prefs.edit().putBoolean("monthly_rewards_pending_review", v).commit() }
+
+    var monthlyRewardsGiftText: String
+        get() = prefs.getString("monthly_rewards_gift_text", "هدية شهرية مميزة ومصروف إضافي 🎉") ?: "هدية شهرية مميزة ومصروف إضافي 🎉"
+        set(v) { prefs.edit().putString("monthly_rewards_gift_text", v).commit() }
+
+    var monthlyRewardsGiftHidden: Boolean
+        get() = prefs.getBoolean("monthly_rewards_gift_hidden", true)
+        set(v) { prefs.edit().putBoolean("monthly_rewards_gift_hidden", v).commit() }
+
+    var monthlyRewardsGiftOpened: Boolean
+        get() = prefs.getBoolean("monthly_rewards_gift_opened", false)
+        set(v) { prefs.edit().putBoolean("monthly_rewards_gift_opened", v).commit() }
 }

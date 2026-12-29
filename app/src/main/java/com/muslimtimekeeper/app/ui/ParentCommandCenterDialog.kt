@@ -112,6 +112,18 @@ object ParentCommandCenterDialog {
                 onRelockVault?.invoke()
             }
         }
+        val rewardsBtn = TextView(context).apply {
+            text = Strings.tr(store.appLanguage, "🎁 الجوائز", "🎁 Rewards")
+            textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#06382B"))
+            background = gradBtn("#F3E5AB", "#D4AF37", 10f)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener {
+                com.muslimtimekeeper.app.ui.compose.screens.MonthlyRewardsDialog.show(context, store, startOnParentTab = true)
+            }
+        }
         val qrBtn = TextView(context).apply {
             text = "📱 QR"
             textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
@@ -125,6 +137,7 @@ object ParentCommandCenterDialog {
             }
         }
         topBar.addView(titleCol)
+        topBar.addView(rewardsBtn)
         topBar.addView(qrBtn)
         topBar.addView(relockBtn)
         topBar.addView(refreshBtn)
