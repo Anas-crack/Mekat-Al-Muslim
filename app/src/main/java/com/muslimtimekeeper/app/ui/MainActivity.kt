@@ -106,7 +106,7 @@ class MainActivity : AppCompatActivity() {
     private var tasbeehSessionCount = 0
     private var adhkarCategory = 0 // 0=Daily, 1=Morning, 2=Evening, 3=Sleep, 4=Waking
     private var adhkarCatIdx = 0
-    private var manageSubTab = 0
+    private var manageSubTab = -1
     private var quranSubTab = 0
     private var quranMenuOpen = true
     private var activeDevPageDialog: Dialog? = null // 0=Apps, 1=Data, 2=Safety
@@ -9351,38 +9351,84 @@ class MainActivity : AppCompatActivity() {
     // --- Tab 5: Management Hub (Apps + Internet Data Quota + Safety & OTA) ---
     private fun buildManageTab(): View {
         val ar = store.isArabic
-        val wrapper = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        val subBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(12), dp(10), dp(12), dp(4))
-        }
-        val subLabels = listOf("🎮 ${s("tab_apps")}", "📶 ${s("tab_data")}", "🛡️ ${s("tab_safety")}", if (ar) "🎁 الجوائز" else "🎁 Rewards")
-        subLabels.forEachIndexed { idx, lbl ->
-            val sel = (manageSubTab == idx)
-            val b = Button(this).apply {
-                text = lbl; isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD)
-                background = if (sel) gradientBg("#0284C7", "#0EA5E9", 12) else gradientBg(btnNeutralBg(), btnNeutralBg(), 12)
-                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
-                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
-                setOnClickListener { manageSubTab = idx; renderTab(5) }
+        if (manageSubTab < 0) {
+            return ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                setContent {
+                    MiqatTheme(
+                        darkTheme = isUiDark(),
+                        isRtl = Strings.isRtl(store.appLanguage),
+                        seasonalTheme = currentSeasonalTheme()
+                    ) {
+                        com.muslimtimekeeper.app.ui.compose.screens.ManageHubComposeScreen(
+                            store = store,
+                            onSelectSubTab = { chosen ->
+                                manageSubTab = chosen
+                                renderTab(5)
+                            }
+                        )
+                    }
+                }
             }
-            subBar.addView(b)
         }
-        wrapper.addView(subBar)
+
+        if (manageSubTab == 3) {
+            return ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                setContent {
+                    com.muslimtimekeeper.app.ui.compose.screens.MonthlyRewardsRootScreen(
+                        store = store,
+                        initialParentMode = false,
+                        onBack = {
+                            manageSubTab = -1
+                            renderTab(5)
+                        }
+                    )
+                }
+            }
+        }
+
+        val wrapper = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val activeTitle = when (manageSubTab) {
+            0 -> if (ar) "📱 مواقيت التطبيقات" else "📱 App Timers"
+            1 -> if (ar) "📶 إدارة الشبكة والبيانات" else "📶 Network & Data"
+            else -> if (ar) "⚙️ إعدادات التطبيق والأمان" else "⚙️ Settings & Safety"
+        }
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(6))
+        }
+        topRow.addView(Button(this).apply {
+            text = if (ar) "→ مركز الإدارة" else "← Management Hub"
+            isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD)
+            background = gradientBg("#06382B", "#0C5944", 12)
+            setTextColor(Color.parseColor("#F3E5AB"))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener { manageSubTab = -1; renderTab(5) }
+        })
+        topRow.addView(TextView(this).apply {
+            text = activeTitle
+            textSize = 15f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(btnNeutralFg()))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        wrapper.addView(topRow)
 
         val content = when (manageSubTab) {
             0 -> buildAppsTab()
             1 -> buildDataTab()
-            2 -> buildSafetyTab()
-            else -> ComposeView(this).apply {
-                setContent {
-                    com.muslimtimekeeper.app.ui.compose.screens.MonthlyRewardsRootScreen(
-                        store = store,
-                        initialParentMode = false
-                    )
-                }
-            }
+            else -> buildSafetyTab()
         }
         content.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         wrapper.addView(content)
