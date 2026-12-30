@@ -8399,6 +8399,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             store.saveScheduleItems(items)
+            com.muslimtimekeeper.app.core.MonthlyRewardsViewModel.refreshFromSchedule()
             if (!store.isAdultPostStudy() && store.smartStudyAutoEnabled && (existing == null || !wasSmartItem)) {
                 val created = com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, store.isArabic)
                 if (created > 0) {
@@ -9096,6 +9097,7 @@ class MainActivity : AppCompatActivity() {
                             if (it.id == item.id) it.copy(doneDate = today, statusDate = today, statusState = "done") else it
                         }
                         store.saveScheduleItems(updated)
+                        com.muslimtimekeeper.app.core.MonthlyRewardsViewModel.refreshFromSchedule()
                         val todaysTasks = updated.filter { it.enabled && (it.days.isEmpty() || todayDow in it.days) }
                         if (todaysTasks.isNotEmpty() && todaysTasks.all { it.doneDate == today || (it.statusDate == today && (it.statusState == "done" || it.statusState == "excused")) }) {
                             if (store.completeDailyMissionOnce("schedule_100", 10)) {
@@ -9121,6 +9123,7 @@ class MainActivity : AppCompatActivity() {
                                 if (it.id == item.id) it.copy(doneDate = "", statusDate = "", statusState = "") else it
                             }
                             store.saveScheduleItems(updated)
+                            com.muslimtimekeeper.app.core.MonthlyRewardsViewModel.refreshFromSchedule()
                             vibrateDhikr(false)
                             renderTab(3)
                         } else {
@@ -9153,6 +9156,7 @@ class MainActivity : AppCompatActivity() {
                                         if (it.id == item.id) it.copy(doneDate = "", statusDate = today, statusState = "excused") else it
                                     }
                                     store.saveScheduleItems(updated)
+                                    com.muslimtimekeeper.app.core.MonthlyRewardsViewModel.refreshFromSchedule()
                                     vibrateDhikr(true)
                                     renderTab(3)
                                 }
@@ -9169,6 +9173,7 @@ class MainActivity : AppCompatActivity() {
                                         if (it.id == item.id) it.copy(doneDate = "", statusDate = today, statusState = "missed") else it
                                     }
                                     store.saveScheduleItems(updated)
+                                    com.muslimtimekeeper.app.core.MonthlyRewardsViewModel.refreshFromSchedule()
                                     vibrateDhikr(false)
                                     renderTab(3)
                                 }
@@ -9208,6 +9213,7 @@ class MainActivity : AppCompatActivity() {
                             it.title == item.title && it.hour == item.hour && it.minute == item.minute
                         }
                         store.saveScheduleItems(finalUpdated)
+                        com.muslimtimekeeper.app.core.MonthlyRewardsViewModel.refreshFromSchedule()
                         if (!store.isAdultPostStudy() && store.smartStudyAutoEnabled && !com.muslimtimekeeper.app.core.SmartStudyScheduler.isSmartStudyItem(item)) {
                             com.muslimtimekeeper.app.core.SmartStudyScheduler.rebuildSmartStudySchedule(store, store.isArabic)
                         }

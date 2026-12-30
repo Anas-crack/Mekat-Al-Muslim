@@ -60,12 +60,12 @@ fun ManageHubComposeScreen(
     val extra = LocalMiqatColors.current
     val scrollState = rememberScrollState()
 
-    val rewardsBadgeAr = if (rewardsState.isPendingParentReview) {
+    val rewardsBadgeAr = if (rewardsState.parentAlertPending) {
         "🔔 بانتظار المراجعة • ${rewardsState.totalPoints}/40"
     } else {
         "${rewardsState.totalPoints} / ${rewardsState.targetPoints} نقطة"
     }
-    val rewardsBadgeEn = if (rewardsState.isPendingParentReview) {
+    val rewardsBadgeEn = if (rewardsState.parentAlertPending) {
         "🔔 Pending Review • ${rewardsState.totalPoints}/40"
     } else {
         "${rewardsState.totalPoints} / ${rewardsState.targetPoints} pts"

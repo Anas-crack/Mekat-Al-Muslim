@@ -1247,4 +1247,8 @@ class PrefsStore(context: Context) {
     var monthlyRewardsGiftOpened: Boolean
         get() = prefs.getBoolean("monthly_rewards_gift_opened", false)
         set(v) { prefs.edit().putBoolean("monthly_rewards_gift_opened", v).commit() }
+
+    var monthlyRewardsChildName: String
+        get() = prefs.getString("monthly_rewards_child_name", "عمر") ?: "عمر"
+        set(v) { prefs.edit().putString("monthly_rewards_child_name", v.ifBlank { "عمر" }).commit() }
 }
